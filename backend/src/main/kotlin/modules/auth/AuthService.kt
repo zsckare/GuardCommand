@@ -92,6 +92,12 @@ class AuthService(
             credentialsRepository.findByEmployeeId(employee.id)
                 ?: throw invalidCredentials()
 
+        if (credentials.emailVerifiedAt == null) {
+            throw UnauthorizedException(
+                code = "EMAIL_NOT_VERIFIED",
+                message = "Email verification is required."
+            )
+        }
         if (
             !passwordHasher.verify(
                 request.password,

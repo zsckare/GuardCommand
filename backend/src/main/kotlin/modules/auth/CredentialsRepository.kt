@@ -89,4 +89,21 @@ class CredentialsRepository {
             updatedAt =
                 this[EmployeeCredentialsTable.updatedAt].toInstant(),
         )
+
+    suspend fun markEmailVerified(
+        employeeId: UUID,
+    ): Boolean = dbQuery {
+
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+
+        EmployeeCredentialsTable.update(
+            where = {
+                EmployeeCredentialsTable.employeeId eq
+                        employeeId
+            }
+        ) {
+            it[emailVerifiedAt] = now
+            it[updatedAt] = now
+        } > 0
+    }
 }

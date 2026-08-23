@@ -48,3 +48,17 @@ data class RefreshResponse(
     val tokenType: String = "Bearer",
     val expiresIn: Long,
 )
+
+@Serializable
+data class VerifyEmailRequest(
+    val token: String,
+)
+
+@Serializable
+data class EmailVerificationResponse(
+    val message: String,
+)
+@Serializable
+data class DevelopmentVerificationTokenResponse(
+    val token: String,
+)

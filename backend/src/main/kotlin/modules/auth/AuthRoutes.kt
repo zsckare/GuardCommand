@@ -44,10 +44,58 @@ fun Route.credentialsRoutes(
 }
 fun Route.authRoutes(
     service: AuthService,
+    emailVerificationService:
+    EmailVerificationService,
 ) {
 
-    route("/api/v1/auth") {
 
+    route("/api/v1/auth") {
+        post("/dev/email-verification/{employeeId}") {
+            val employeeIdRaw =
+                call.parameters["employeeId"]
+                    ?: throw ValidationException(
+                        message = "Employee ID is required."
+                    )
+
+            val employeeId =
+                try {
+                    UUID.fromString(employeeIdRaw)
+                } catch (_: IllegalArgumentException) {
+                    throw ValidationException(
+                        message = "Invalid employee ID."
+                    )
+                }
+
+            val token =
+                emailVerificationService.generate(
+                    employeeId
+                )
+
+            call.respond(
+                HttpStatusCode.Created,
+                DevelopmentVerificationTokenResponse(
+                    token = token
+                )
+            )
+        }
+
+        post("/verify-email") {
+
+            val request =
+                call.receive<VerifyEmailRequest>()
+
+            emailVerificationService.verify(
+                request
+            )
+
+            call.respond(
+                HttpStatusCode.OK,
+                EmailVerificationResponse(
+                    message =
+                        "Email verified successfully."
+                )
+            )
+        }
         post("/login") {
             val request =
                 call.receive<LoginRequest>()

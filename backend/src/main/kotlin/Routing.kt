@@ -4,6 +4,8 @@ import com.common.NotFoundException
 import com.modules.auth.AuthService
 import com.modules.auth.CredentialsRepository
 import com.modules.auth.CredentialsService
+import com.modules.auth.EmailVerificationRepository
+import com.modules.auth.EmailVerificationService
 import com.modules.auth.RefreshTokenRepository
 import com.modules.auth.SessionRepository
 import com.modules.auth.authRoutes
@@ -76,6 +78,21 @@ fun Application.configureRouting() {
             tokenService = tokenService,
         )
 
+    val emailVerificationRepository =
+        EmailVerificationRepository()
+
+    val emailVerificationService =
+        EmailVerificationService(
+            verificationRepository =
+                emailVerificationRepository,
+            credentialsRepository =
+                credentialsRepository,
+            employeeRepository =
+                employeeRepository,
+            secureTokenGenerator =
+                secureTokenGenerator,
+        )
+
     routing {
         get("/") {
             call.respondText("Hello, World!")
@@ -87,6 +104,8 @@ fun Application.configureRouting() {
         companyRoutes(companyService)
         employeeRoutes(employeeService)
         credentialsRoutes(credentialsService)
-        authRoutes(authService)
+        authRoutes(authService,  emailVerificationService =
+            emailVerificationService,
+        )
     }
 }
