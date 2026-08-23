@@ -5,6 +5,7 @@ import com.common.ApiErrorResponse
 import com.common.ApiException
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.callid.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
@@ -16,7 +17,6 @@ fun Application.configureStatusPages() {
     install(StatusPages) {
 
         exception<ApiException> { call, cause ->
-
             call.respond(
                 cause.statusCode,
                 ApiErrorResponse(
@@ -30,8 +30,24 @@ fun Application.configureStatusPages() {
             )
         }
 
-        exception<Throwable> { call, cause ->
+        exception<BadRequestException> { call, cause ->
+            logger.warn(
+                "Invalid request body requestId=${call.callId}: ${cause.message}"
+            )
 
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ApiErrorResponse(
+                    error = ApiError(
+                        code = "INVALID_REQUEST_BODY",
+                        message = "The request body is invalid.",
+                        requestId = call.callId
+                    )
+                )
+            )
+        }
+
+        exception<Throwable> { call, cause ->
             logger.error(
                 "Unhandled exception requestId=${call.callId}",
                 cause

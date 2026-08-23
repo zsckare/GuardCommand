@@ -1,6 +1,7 @@
 package com.modules.company
 
 import com.database.dbQuery
+import com.modules.company.CompaniesTable.tenantCode
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -15,6 +16,7 @@ class CompanyRepository {
     suspend fun create(
         name: String,
         slug: String,
+        tenantCode: String,
     ): Company = dbQuery {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now(ZoneOffset.UTC)
@@ -24,6 +26,7 @@ class CompanyRepository {
             it[CompaniesTable.name] = name
             it[CompaniesTable.slug] = slug
             it[CompaniesTable.status] = CompanyStatus.ACTIVE.name
+            it[CompaniesTable.tenantCode] = tenantCode
             it[CompaniesTable.createdAt] = now
             it[CompaniesTable.updatedAt] = now
         }
@@ -32,11 +35,14 @@ class CompanyRepository {
             id = id,
             name = name,
             slug = slug,
+            tenantCode = tenantCode,
             status = CompanyStatus.ACTIVE,
             createdAt = now.toInstant(),
             updatedAt = now.toInstant(),
         )
     }
+
+
 
     suspend fun findById(id: UUID): Company? = dbQuery {
         CompaniesTable
@@ -92,6 +98,18 @@ class CompanyRepository {
         }
     }
 
+    suspend fun findByTenantCode(
+        tenantCode: String,
+    ): Company? = dbQuery {
+        CompaniesTable
+            .selectAll()
+            .where {
+                CompaniesTable.tenantCode eq tenantCode
+            }
+            .singleOrNull()
+            ?.toCompany()
+    }
+
     private fun ResultRow.toCompany(): Company =
         Company(
             id = this[CompaniesTable.id],
@@ -100,6 +118,7 @@ class CompanyRepository {
             status = CompanyStatus.valueOf(
                 this[CompaniesTable.status]
             ),
+            tenantCode = this[CompaniesTable.tenantCode],
             createdAt = this[CompaniesTable.createdAt].toInstant(),
             updatedAt = this[CompaniesTable.updatedAt].toInstant(),
         )

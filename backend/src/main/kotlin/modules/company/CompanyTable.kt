@@ -14,6 +14,8 @@ object CompaniesTable : Table("companies") {
 
     val status = varchar("status", 50)
 
+    val tenantCode = varchar("tenant_code", 12)
+
     val createdAt = timestampWithTimeZone("created_at")
 
     val updatedAt = timestampWithTimeZone("updated_at")

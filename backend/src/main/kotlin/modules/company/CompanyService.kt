@@ -27,6 +27,10 @@ class CompanyService(
             )
         }
 
+        val tenantCode = request.tenantCode
+            .trim()
+            .uppercase()
+
         if (slug.isBlank()) {
             throw ValidationException(
                 message = "Company slug is required.",
@@ -55,6 +59,7 @@ class CompanyService(
         return repository.create(
             name = name,
             slug = slug,
+            tenantCode = tenantCode,
         )
     }
 

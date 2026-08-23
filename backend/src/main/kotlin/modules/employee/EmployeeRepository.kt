@@ -190,4 +190,37 @@ class EmployeeRepository {
             createdAt = this[EmployeesTable.createdAt].toInstant(),
             updatedAt = this[EmployeesTable.updatedAt].toInstant(),
         )
+
+    suspend fun updateAccessStatus(
+        id: UUID,
+        accessStatus: EmployeeAccessStatus,
+    ): Employee? = dbQuery {
+
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+
+        val updatedRows =
+            EmployeesTable.update(
+                where = {
+                    (EmployeesTable.id eq id) and
+                            (EmployeesTable.isDeleted eq false)
+                }
+            ) {
+                it[EmployeesTable.accessStatus] =
+                    accessStatus.name
+
+                it[EmployeesTable.updatedAt] = now
+            }
+
+        if (updatedRows == 0) {
+            null
+        } else {
+            EmployeesTable
+                .selectAll()
+                .where {
+                    EmployeesTable.id eq id
+                }
+                .singleOrNull()
+                ?.toEmployee()
+        }
+    }
 }

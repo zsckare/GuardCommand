@@ -8,6 +8,7 @@ data class Company(
     val name: String,
     val slug: String,
     val status: CompanyStatus,
+    val tenantCode: String,
     val createdAt: Instant,
     val updatedAt: Instant,
 )

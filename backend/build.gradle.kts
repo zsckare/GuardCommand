@@ -40,6 +40,8 @@ dependencies {
 
     implementation("io.ktor:ktor-server-call-id")
 
+    implementation(libs.argon2)
+
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
 }
