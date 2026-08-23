@@ -1,6 +1,8 @@
 package com.modules.employee
 
 import com.common.ValidationException
+import com.modules.authorization.AuthorizationService
+import com.security.authenticatedUser
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -10,18 +12,26 @@ import java.util.UUID
 
 fun Route.employeeRoutes(
     service: EmployeeService,
+    authorizationService: AuthorizationService
 ) {
     route("/api/v1/employees") {
 
         post {
-            val request = call.receive<CreateEmployeeRequest>()
+            val user = call.authenticatedUser()
 
-            val employee = service.create(request)
-
-            call.respond(
-                HttpStatusCode.Created,
-                employee.toResponse()
+            authorizationService.requirePermission(
+                user.employeeId,
+                "employee.create",
             )
+
+            val request =
+                call.receive<CreateEmployeeRequest>()
+
+            val employee =
+                service.create(
+                    companyId = user.companyId,
+                    request = request,
+                )
         }
 
         get {
@@ -35,8 +45,17 @@ fun Route.employeeRoutes(
                     )
                 )
 
+            val user = call.authenticatedUser()
+
+            authorizationService.requirePermission(
+                employeeId = user.employeeId,
+                permission = "employee.view",
+            )
+
             val employees =
-                service.findAllByCompany(companyId)
+                service.findAllByCompany(
+                    user.companyId
+                )
                     .map { it.toResponse() }
 
             call.respond(employees)
@@ -52,7 +71,11 @@ fun Route.employeeRoutes(
                             "employeeId" to "invalid_format"
                         )
                     )
-
+            val user = call.authenticatedUser()
+            authorizationService.requirePermission(
+                employeeId = user.employeeId,
+                permission = "employee.view",
+            )
             val employee =
                 service.findById(employeeId)
 
@@ -74,7 +97,11 @@ fun Route.employeeRoutes(
 
             val request =
                 call.receive<UpdateEmployeeRequest>()
-
+            val user = call.authenticatedUser()
+            authorizationService.requirePermission(
+                employeeId = user.employeeId,
+                permission = "employee.create",
+            )
             val employee =
                 service.update(
                     id = employeeId,

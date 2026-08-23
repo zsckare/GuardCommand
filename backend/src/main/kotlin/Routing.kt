@@ -10,6 +10,14 @@ import com.modules.auth.RefreshTokenRepository
 import com.modules.auth.SessionRepository
 import com.modules.auth.authRoutes
 import com.modules.auth.credentialsRoutes
+import com.modules.authorization.AuthorizationRepository
+import com.modules.authorization.AuthorizationService
+import com.modules.authorization.EmployeeRoleRepository
+import com.modules.authorization.EmployeeRoleService
+import com.modules.authorization.PermissionRepository
+import com.modules.authorization.RoleRepository
+import com.modules.authorization.RoleService
+import com.modules.authorization.roleRoutes
 import com.modules.company.CompanyRepository
 import com.modules.company.CompanyService
 import com.modules.company.companyRoutes
@@ -93,6 +101,38 @@ fun Application.configureRouting() {
                 secureTokenGenerator,
         )
 
+
+    val roleRepository =
+        RoleRepository()
+
+    val permissionRepository =
+        PermissionRepository()
+    val authorizationRepository =
+        AuthorizationRepository()
+    val roleService =
+        RoleService(
+            roleRepository = roleRepository,
+            companyRepository = companyRepository,
+            authorizationRepository = authorizationRepository,
+            permissionRepository = permissionRepository,
+        )
+
+
+    val employeeRoleRepository =
+        EmployeeRoleRepository()
+
+    val employeeRoleService =
+        EmployeeRoleService(
+            employeeRepository = employeeRepository,
+            roleRepository = roleRepository,
+            employeeRoleRepository = employeeRoleRepository,
+        )
+    val authorizationService =
+        AuthorizationService(
+            authorizationRepository
+        )
+
+
     routing {
         get("/") {
             call.respondText("Hello, World!")
@@ -102,10 +142,16 @@ fun Application.configureRouting() {
         }
 
         companyRoutes(companyService)
-        employeeRoutes(employeeService)
+        employeeRoutes(employeeService,authorizationService)
         credentialsRoutes(credentialsService)
         authRoutes(authService,  emailVerificationService =
             emailVerificationService,
+        )
+        roleRoutes(
+            roleService = roleService,
+            permissionRepository = permissionRepository,
+            employeeRoleService = employeeRoleService,
+            authorizationService = authorizationService,
         )
     }
 }

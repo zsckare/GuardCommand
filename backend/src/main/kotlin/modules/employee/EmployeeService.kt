@@ -11,12 +11,8 @@ class EmployeeService(
     private val companyRepository: CompanyRepository,
 ) {
 
-    suspend fun create(request: CreateEmployeeRequest): Employee {
-        val companyId = request.companyId.toUUID()
-            ?: throw ValidationException(
-                message = "Invalid company ID.",
-                details = mapOf("companyId" to "invalid_format")
-            )
+    suspend fun create(    companyId: UUID,request: CreateEmployeeRequest): Employee {
+
 
         // The employee cannot exist without a valid company.
         companyRepository.findById(companyId)

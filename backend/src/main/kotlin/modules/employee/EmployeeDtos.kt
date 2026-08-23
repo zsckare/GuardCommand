@@ -4,7 +4,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class CreateEmployeeRequest(
-    val companyId: String,
     val employeeNumber: String,
     val firstName: String,
     val lastName: String,
@@ -51,3 +50,4 @@ fun Employee.toResponse(): EmployeeResponse =
         createdAt = createdAt.toString(),
         updatedAt = updatedAt.toString(),
     )
+
