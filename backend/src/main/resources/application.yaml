@@ -1,0 +1,17 @@
+ktor:
+  deployment:
+    port: 8080
+  application:
+    modules:
+      - com.SerializationKt.configureSerialization
+      - com.RequestIdKt.configureRequestId
+      - com.StatusPagesKt.configureStatusPages
+      - com.database.DatabaseFactoryKt.configureDatabase
+      - com.HealthKt.configureHealth
+      - com.RoutingKt.configureRouting
+database:
+  url: ${DATABASE_URL}
+  username: ${DATABASE_USERNAME}
+  password: ${DATABASE_PASSWORD}
+  driver: org.postgresql.Driver
+  maxPoolSize: 10
