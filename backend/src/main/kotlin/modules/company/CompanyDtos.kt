@@ -1,2 +1,37 @@
 package com.modules.company
 
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CreateCompanyRequest(
+    val name: String,
+    val slug: String,
+)
+
+@Serializable
+data class UpdateCompanyRequest(
+    val name: String? = null,
+    val status: String? = null,
+)
+
+@Serializable
+data class CompanyResponse(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val status: String,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+
+
+fun Company.toResponse(): CompanyResponse =
+    CompanyResponse(
+        id = id.toString(),
+        name = name,
+        slug = slug,
+        status = status.name,
+        createdAt = createdAt.toString(),
+        updatedAt = updatedAt.toString(),
+    )

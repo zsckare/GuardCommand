@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.ServerTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-08-23T04:28:36.202Z" hostname="Antonios-Mac-mini.local" time="0.951">
+<testsuite name="com.ServerTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-08-23T17:32:57.332Z" hostname="Antonios-Mac-mini.local" time="4.893">
   <properties/>
-  <testcase name="test root endpoint" classname="com.ServerTest" time="0.947"/>
-  <system-out><![CDATA[2026-08-22 22:28:36.666 [DefaultDispatcher-worker-2 @call-context#3] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
-2026-08-22 22:28:36.707 [DefaultDispatcher-worker-2 @coroutine#4] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
-2026-08-22 22:28:36.798 [DefaultDispatcher-worker-2 @coroutine#4] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@3fff96fc
-2026-08-22 22:28:36.799 [DefaultDispatcher-worker-2 @coroutine#4] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
-2026-08-22 22:28:37.061 [DefaultDispatcher-worker-2 @coroutine#4] INFO  org.flywaydb.core.FlywayExecutor - Database: ******** (PostgreSQL 18.6)
-2026-08-22 22:28:37.094 [DefaultDispatcher-worker-2 @coroutine#4] INFO  o.f.core.internal.command.DbValidate - Successfully validated 1 migration (execution time 00:00.012s)
-2026-08-22 22:28:37.100 [DefaultDispatcher-worker-2 @coroutine#4] INFO  o.f.core.internal.command.DbMigrate - Current version of schema "public": 1
-2026-08-22 22:28:37.101 [DefaultDispatcher-worker-2 @coroutine#4] INFO  o.f.core.internal.command.DbMigrate - Schema "public" is up to date. No migration necessary.
+  <testcase name="test root endpoint" classname="com.ServerTest" time="4.892"/>
+  <system-out><![CDATA[2026-08-23 11:32:57.644 [DefaultDispatcher-worker-2 @call-context#3] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+2026-08-23 11:32:57.677 [DefaultDispatcher-worker-2 @coroutine#4] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
+2026-08-23 11:33:01.975 [DefaultDispatcher-worker-2 @coroutine#4] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@17eaef8f
+2026-08-23 11:33:01.976 [DefaultDispatcher-worker-2 @coroutine#4] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
+2026-08-23 11:33:02.141 [DefaultDispatcher-worker-2 @coroutine#4] INFO  org.flywaydb.core.FlywayExecutor - Database: ******** (PostgreSQL 18.6)
+2026-08-23 11:33:02.173 [DefaultDispatcher-worker-2 @coroutine#4] INFO  o.f.core.internal.command.DbValidate - Successfully validated 1 migration (execution time 00:00.012s)
+2026-08-23 11:33:02.179 [DefaultDispatcher-worker-2 @coroutine#4] INFO  o.f.core.internal.command.DbMigrate - Current version of schema "public": 1
+2026-08-23 11:33:02.180 [DefaultDispatcher-worker-2 @coroutine#4] INFO  o.f.core.internal.command.DbMigrate - Schema "public" is up to date. No migration necessary.
 Flyway migrations executed: 0
-2026-08-22 22:28:37.108 [DefaultDispatcher-worker-2 @coroutine#4] INFO  io.ktor.test - Database initialized successfully
-2026-08-22 22:28:37.116 [DefaultDispatcher-worker-2 @call-context#3] INFO  io.ktor.test - Application started in 0.458 seconds.
-2026-08-22 22:28:37.117 [DefaultDispatcher-worker-3 @coroutine#5] INFO  io.ktor.test - Responding at http://localhost:80
-2026-08-22 22:28:37.117 [DefaultDispatcher-worker-3 @coroutine#5] INFO  io.ktor.test - Responding at https://localhost:443
+2026-08-23 11:33:02.185 [DefaultDispatcher-worker-2 @coroutine#4] INFO  io.ktor.test - Database initialized successfully
+2026-08-23 11:33:02.194 [DefaultDispatcher-worker-2 @call-context#3] INFO  io.ktor.test - Application started in 4.557 seconds.
+2026-08-23 11:33:02.195 [DefaultDispatcher-worker-3 @coroutine#5] INFO  io.ktor.test - Responding at http://localhost:80
+2026-08-23 11:33:02.195 [DefaultDispatcher-worker-3 @coroutine#5] INFO  io.ktor.test - Responding at https://localhost:443
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
