@@ -4,6 +4,8 @@ import com.common.NotFoundException
 import com.modules.auth.AuthService
 import com.modules.auth.CredentialsRepository
 import com.modules.auth.CredentialsService
+import com.modules.auth.RefreshTokenRepository
+import com.modules.auth.SessionRepository
 import com.modules.auth.authRoutes
 import com.modules.auth.credentialsRoutes
 import com.modules.company.CompanyRepository
@@ -13,6 +15,8 @@ import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.employeeRoutes
 import com.security.Argon2PasswordHasher
+import com.security.DefaultSecureTokenGenerator
+import com.security.JwtTokenService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -41,14 +45,36 @@ fun Application.configureRouting() {
             passwordHasher = passwordHasher,
         )
 
+    val sessionRepository = SessionRepository()
+
+    val refreshTokenRepository = RefreshTokenRepository()
+
+    val secureTokenGenerator = DefaultSecureTokenGenerator()
+    val jwtConfig =
+        environment.config.config("auth.jwt")
+
+    val tokenService =
+        JwtTokenService(
+            secret = jwtConfig.property("secret").getString(),
+            issuer = jwtConfig.property("issuer").getString(),
+            audience = jwtConfig.property("audience").getString(),
+            accessTokenMinutes =
+                jwtConfig
+                    .property("accessTokenMinutes")
+                    .getString()
+                    .toLong(),
+        )
     val authService =
         AuthService(
             companyRepository = companyRepository,
             employeeRepository = employeeRepository,
             credentialsRepository = credentialsRepository,
             passwordHasher = passwordHasher,
+            sessionRepository = sessionRepository,
+            refreshTokenRepository = refreshTokenRepository,
+            secureTokenGenerator = secureTokenGenerator,
+            tokenService = tokenService,
         )
-
 
     routing {
         get("/") {

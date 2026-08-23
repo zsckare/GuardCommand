@@ -41,6 +41,9 @@ dependencies {
     implementation("io.ktor:ktor-server-call-id")
 
     implementation(libs.argon2)
+    // JWT
+    implementation("io.ktor:ktor-server-auth")
+    implementation("io.ktor:ktor-server-auth-jwt")
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)

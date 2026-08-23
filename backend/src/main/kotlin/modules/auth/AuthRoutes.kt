@@ -1,7 +1,9 @@
 package com.modules.auth
 
 import com.common.ValidationException
+import com.security.authenticatedUser
 import io.ktor.http.*
+import io.ktor.server.auth.authenticate
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -9,6 +11,7 @@ import java.util.UUID
 
 fun Route.credentialsRoutes(
     service: CredentialsService,
+
 ) {
 
     post("/api/v1/employees/{employeeId}/credentials") {
@@ -57,7 +60,48 @@ fun Route.authRoutes(
                 response,
             )
         }
+        post("/refresh") {
+            val request =
+                call.receive<RefreshRequest>()
+
+            val response =
+                service.refresh(request)
+
+            call.respond(
+                HttpStatusCode.OK,
+                response,
+            )
+        }
+
+        authenticate("auth-jwt") {
+
+            get("/me") {
+
+                val user =
+                    call.authenticatedUser()
+
+                val response =
+                    service.me(user.employeeId)
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    response,
+                )
+            }
+
+            post("/logout") {
+                val user =
+                    call.authenticatedUser()
+
+                service.logout(user.sessionId)
+
+                call.respond(
+                    HttpStatusCode.NoContent
+                )
+            }
+        }
     }
+
 }
 
 private fun String.toUUID(): UUID? =

@@ -1,19 +1,54 @@
 package com.modules.auth
 
+import com.common.ApiException
+import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.company.CompanyRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeStatus
 import com.security.PasswordHasher
+import com.security.SecureTokenGenerator
+import com.security.TokenService
+import io.ktor.http.HttpStatusCode
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
 
 class AuthService(
     private val companyRepository: CompanyRepository,
     private val employeeRepository: EmployeeRepository,
     private val credentialsRepository: CredentialsRepository,
     private val passwordHasher: PasswordHasher,
+    private val sessionRepository: SessionRepository,
+    private val refreshTokenRepository: RefreshTokenRepository,
+    private val secureTokenGenerator: SecureTokenGenerator,
+    private val tokenService: TokenService,
 ) {
 
+    suspend fun me(
+        employeeId: UUID,
+    ): MeResponse {
+
+        val employee =
+            employeeRepository.findById(employeeId)
+                ?: throw NotFoundException(
+                    code = "EMPLOYEE_NOT_FOUND",
+                    message = "The authenticated employee does not exist."
+                )
+
+        return MeResponse(
+            id = employee.id.toString(),
+            companyId = employee.companyId.toString(),
+            employeeNumber = employee.employeeNumber,
+            firstName = employee.firstName,
+            lastName = employee.lastName,
+            email = employee.email,
+            status = employee.status.name,
+            accessStatus = employee.accessStatus.name,
+        )
+    }
     suspend fun login(
         request: LoginRequest,
     ): LoginResponse {
@@ -66,10 +101,43 @@ class AuthService(
             throw invalidCredentials()
         }
 
+        val sessionExpiresAt =
+            OffsetDateTime.now(ZoneOffset.UTC)
+                .plusDays(30)
+
+        val session = sessionRepository.create(
+            employeeId = employee.id,
+            expiresAt = sessionExpiresAt,
+            ipAddress = null,
+            userAgent = null,
+        )
+
+        val rawRefreshToken =
+            secureTokenGenerator.generate()
+
+        val refreshTokenHash =
+            secureTokenGenerator.hash(rawRefreshToken)
+
+        val refreshExpiresAt =
+            OffsetDateTime.now(ZoneOffset.UTC)
+                .plusDays(30)
+
+        refreshTokenRepository.create(
+            sessionId = session.id,
+            tokenHash = refreshTokenHash,
+            expiresAt = refreshExpiresAt,
+        )
+
+        val accessToken =
+            tokenService.createAccessToken(
+                employeeId = employee.id,
+                companyId = company.id,
+                sessionId = session.id,
+            )
         return LoginResponse(
-            employeeId = employee.id.toString(),
-            companyId = company.id.toString(),
-            message = "Authentication successful.",
+            accessToken = accessToken,
+            refreshToken = rawRefreshToken,
+            expiresIn = tokenService.accessTokenExpiresInSeconds,
         )
     }
 
@@ -77,4 +145,129 @@ class AuthService(
         ValidationException(
             message = "Invalid tenant code, email, or password."
         )
+    suspend fun refresh(
+        request: RefreshRequest,
+    ): RefreshResponse {
+        val rawToken = request.refreshToken.trim()
+
+        if (rawToken.isBlank()) {
+            throw UnauthorizedException(
+                code = "INVALID_REFRESH_TOKEN",
+                message = "Invalid refresh token."
+            )
+        }
+
+        val tokenHash =
+            secureTokenGenerator.hash(rawToken)
+
+        val storedToken =
+            refreshTokenRepository.findByHash(tokenHash)
+                ?: throw UnauthorizedException(
+                    code = "INVALID_REFRESH_TOKEN",
+                    message = "Invalid refresh token."
+                )
+
+        val now = Instant.now()
+
+        if (
+            storedToken.usedAt != null ||
+            storedToken.revokedAt != null ||
+            storedToken.expiresAt.isBefore(now)
+        ) {
+            sessionRepository.revoke(storedToken.sessionId)
+            refreshTokenRepository.revokeBySession(
+                storedToken.sessionId
+            )
+
+            throw UnauthorizedException(
+                code = "INVALID_REFRESH_TOKEN",
+                message = "Invalid refresh token."
+            )
+        }
+
+        val session =
+            sessionRepository.findById(
+                storedToken.sessionId
+            ) ?: throw UnauthorizedException(
+                code = "INVALID_SESSION",
+                message = "Session is no longer valid."
+            )
+
+        if (
+            session.revokedAt != null ||
+            session.expiresAt.isBefore(now)
+        ) {
+            throw UnauthorizedException(
+                code = "INVALID_SESSION",
+                message = "Session is no longer valid."
+            )
+        }
+
+        val employee =
+            employeeRepository.findById(
+                session.employeeId
+            ) ?: throw UnauthorizedException(
+                code = "INVALID_SESSION",
+                message = "Session is no longer valid."
+            )
+
+        refreshTokenRepository.markUsed(
+            storedToken.id
+        )
+
+        val newRawRefreshToken =
+            secureTokenGenerator.generate()
+
+        val newHash =
+            secureTokenGenerator.hash(
+                newRawRefreshToken
+            )
+
+        val refreshExpiresAt =
+            OffsetDateTime.now(ZoneOffset.UTC)
+                .plusDays(30)
+
+        refreshTokenRepository.create(
+            sessionId = session.id,
+            tokenHash = newHash,
+            expiresAt = refreshExpiresAt,
+        )
+
+        sessionRepository.updateLastUsed(
+            session.id
+        )
+
+        val accessToken =
+            tokenService.createAccessToken(
+                employeeId = employee.id,
+                companyId = employee.companyId,
+                sessionId = session.id,
+            )
+
+        return RefreshResponse(
+            accessToken = accessToken,
+            refreshToken = newRawRefreshToken,
+            expiresIn =
+                tokenService.accessTokenExpiresInSeconds,
+        )
+    }
+    suspend fun logout(
+        sessionId: UUID,
+    ) {
+        refreshTokenRepository.revokeBySession(
+            sessionId
+        )
+
+        sessionRepository.revoke(
+            sessionId
+        )
+    }
 }
+class UnauthorizedException(
+    code: String = "UNAUTHORIZED",
+    message: String = "Authentication is required."
+) : ApiException(
+    HttpStatusCode.Unauthorized,
+    code,
+    message
+)

@@ -20,7 +20,31 @@ data class LoginRequest(
 
 @Serializable
 data class LoginResponse(
-    val employeeId: String,
+    val accessToken: String,
+    val refreshToken: String,
+    val tokenType: String = "Bearer",
+    val expiresIn: Long,
+)
+@Serializable
+data class MeResponse(
+    val id: String,
     val companyId: String,
-    val message: String,
+    val employeeNumber: String,
+    val firstName: String,
+    val lastName: String,
+    val email: String?,
+    val status: String,
+    val accessStatus: String,
+)
+@Serializable
+data class RefreshRequest(
+    val refreshToken: String,
+)
+
+@Serializable
+data class RefreshResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val tokenType: String = "Bearer",
+    val expiresIn: Long,
 )

@@ -8,6 +8,7 @@ ktor:
       - com.StatusPagesKt.configureStatusPages
       - com.database.DatabaseFactoryKt.configureDatabase
       - com.HealthKt.configureHealth
+      - com.security.AuthenticationKt.configureAuthentication
       - com.RoutingKt.configureRouting
 database:
   url: ${DATABASE_URL}
@@ -15,3 +16,11 @@ database:
   password: ${DATABASE_PASSWORD}
   driver: org.postgresql.Driver
   maxPoolSize: 10
+
+auth:
+  jwt:
+    issuer: "guardcommand-api"
+    audience: "guardcommand-clients"
+    realm: "GuardCommand"
+    secret: "$JWT_SECRET"
+    accessTokenMinutes: 15
