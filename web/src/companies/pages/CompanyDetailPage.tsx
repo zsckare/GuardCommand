@@ -15,6 +15,8 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { useCompany } from '../hooks/useCompany'
 import { useUpdateCompany } from '../hooks/useUpdateCompany'
 import type { CompanyStatus } from '../types'
+import { CompanyAdministratorsSection } from '../components/CompanyAdministratorsSection'
+
 
 export function CompanyDetailPage() {
     const { companyId = '' } = useParams()
@@ -339,6 +341,9 @@ export function CompanyDetailPage() {
                 </div>
             </form>
 
+            <CompanyAdministratorsSection
+                companyId={company.id}
+            />
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
                 <MetadataItem
                     label="Created"

@@ -18,9 +18,11 @@ import com.modules.authorization.PermissionRepository
 import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.roleRoutes
+import com.modules.company.CompanyAdministratorService
 import com.modules.company.CompanyProvisioningService
 import com.modules.company.CompanyRepository
 import com.modules.company.CompanyService
+import com.modules.company.companyAdministratorRoutes
 import com.modules.company.companyRoutes
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
@@ -150,6 +152,21 @@ fun Application.configureRouting() {
             authorizationService = authorizationService,
         )
 
+    val companyAdministratorService =
+        CompanyAdministratorService(
+            companyRepository =
+                companyRepository,
+            employeeRepository =
+                employeeRepository,
+            roleRepository =
+                roleRepository,
+            employeeRoleRepository =
+                employeeRoleRepository,
+            credentialsRepository =
+                credentialsRepository,
+            passwordHasher =
+                passwordHasher,
+        )
 
 
     routing {
@@ -171,6 +188,12 @@ fun Application.configureRouting() {
             permissionRepository = permissionRepository,
             employeeRoleService = employeeRoleService,
             authorizationService = authorizationService,
+        )
+        companyAdministratorRoutes(
+            service =
+                companyAdministratorService,
+            authorizationService =
+                authorizationService,
         )
     }
 }

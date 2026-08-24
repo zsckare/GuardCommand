@@ -2,3 +2,25 @@
 .gradle/
 build/
 backend/build/
+
+# Gradle
+.gradle/
+**/build/
+
+# Node / Vite
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# macOS
+.DS_Store
+
+# IntelliJ IDEA
+.idea/
+*.iml

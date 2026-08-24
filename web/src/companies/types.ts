@@ -32,3 +32,14 @@ export type CreateCompanyRequest = {
   tenantCode: string
   administrator: CreateCompanyAdministratorRequest
 }
+
+export type CompanyAdministrator = {
+  employeeId: string
+  companyId: string
+  employeeNumber: string
+  firstName: string
+  lastName: string
+  email: string | null
+  status: string
+  accessStatus: string
+}
