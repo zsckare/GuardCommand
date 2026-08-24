@@ -15,9 +15,10 @@ import { CompanyDetailPage } from '../companies/pages/CompanyDetailPage'
 import { EmployeesPage } from '../employees/pages/EmployeesPage'
 import { CreateEmployeePage } from '../employees/pages/CreateEmployeePage'
 import { RolesPage } from '../roles/pages/RolesPage'
-import { CreateRolePage } from '../roles/pages/CreateRolePage' 
+import { CreateRolePage } from '../roles/pages/CreateRolePage'
 import { RoleDetailPage } from '../roles/pages/RoleDetailPage'
-
+import { EmployeeDetailPage } from '../employees/pages/EmployeeDetailPage'
+import { EditEmployeePage } from '../employees/pages/EditEmployeePage'
 
 export const router =
   createBrowserRouter([
@@ -86,6 +87,14 @@ export const router =
                   path: '/employees',
                   element: <EmployeesPage />,
                 },
+                {
+                  path: '/employees/:employeeId',
+                  element: <EmployeeDetailPage />,
+                },
+                {
+                  path: '/employees/:employeeId/edit',
+                  element: <EditEmployeePage />,
+                },
               ],
             },
             {
@@ -99,6 +108,7 @@ export const router =
                   path: '/employees/new',
                   element: <CreateEmployeePage />,
                 },
+
               ],
             },
             {
