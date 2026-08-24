@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.util.UUID
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.notLike
 
 class PermissionRepository {
 
@@ -36,6 +37,19 @@ class PermissionRepository {
         codes: List<String>,
     ): List<Permission> = dbQuery {
         findByCodesInTransaction(codes)
+    }
+
+    suspend fun findTenantPermissions(): List<Permission> = dbQuery {
+        PermissionsTable
+            .selectAll()
+            .where {
+                PermissionsTable.code notLike "platform.%"
+            }
+            .orderBy(
+                PermissionsTable.module to SortOrder.ASC,
+                PermissionsTable.code to SortOrder.ASC,
+            )
+            .map { it.toPermission() }
     }
 
     suspend fun findByCodesInTransaction(

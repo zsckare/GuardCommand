@@ -139,13 +139,20 @@ class RoleService(
             }.distinct()
 
         val permissions =
-            permissionRepository.findByIds(
-                permissionIds
-            )
+            permissionRepository.findByIds(permissionIds)
 
         if (permissions.size != permissionIds.size) {
             throw ValidationException(
                 message = "One or more permissions do not exist."
+            )
+        }
+        if (
+            role.scope == RoleScope.TENANT &&
+            permissions.any { it.module == "platform" }
+        ) {
+            throw ValidationException(
+                message =
+                    "Platform permissions cannot be assigned to tenant roles."
             )
         }
 

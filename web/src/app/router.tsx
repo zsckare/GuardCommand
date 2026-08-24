@@ -12,6 +12,11 @@ import { HomePage } from './HomePage'
 import { CreateCompanyPage } from '../companies/pages/CreateCompanyPage'
 import { CompanyDetailPage } from '../companies/pages/CompanyDetailPage'
 
+import { EmployeesPage } from '../employees/pages/EmployeesPage'
+import { CreateEmployeePage } from '../employees/pages/CreateEmployeePage'
+import { RolesPage } from '../roles/pages/RolesPage'
+import { CreateRolePage } from '../roles/pages/CreateRolePage' 
+import { RoleDetailPage } from '../roles/pages/RoleDetailPage'
 
 
 export const router =
@@ -67,6 +72,62 @@ export const router =
                 {
                   path: '/companies/new',
                   element: <CreateCompanyPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="employee.view"
+                />
+              ),
+              children: [
+                {
+                  path: '/employees',
+                  element: <EmployeesPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="employee.create"
+                />
+              ),
+              children: [
+                {
+                  path: '/employees/new',
+                  element: <CreateEmployeePage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="role.view"
+                />
+              ),
+              children: [
+                {
+                  path: '/roles',
+                  element: <RolesPage />,
+                },
+                {
+                  path: '/roles/:roleId',
+                  element: <RoleDetailPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="role.create"
+                />
+              ),
+              children: [
+                {
+                  path: '/roles/new',
+                  element: <CreateRolePage />,
                 },
               ],
             },

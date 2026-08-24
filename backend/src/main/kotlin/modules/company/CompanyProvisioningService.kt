@@ -116,6 +116,7 @@ class CompanyProvisioningService(
             listOf(
                 "employee.view",
                 "employee.create",
+                "employee.update",
                 "role.view",
                 "role.create",
                 "role.update",

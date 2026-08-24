@@ -75,7 +75,7 @@ fun Route.roleRoutes(
             get("/permissions") {
                 val permissions =
                     permissionRepository
-                        .findAll()
+                        .findTenantPermissions()
                         .map { it.toResponse() }
 
                 call.respond(permissions)
