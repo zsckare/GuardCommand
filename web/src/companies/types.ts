@@ -12,13 +12,23 @@ export type Company = {
     updatedAt: string
 }
 
-export type CreateCompanyRequest = {
-    name: string
-    slug: string
-    tenantCode: string
-}
 
 export type UpdateCompanyRequest = {
     name?: string
     status?: CompanyStatus
+}
+
+export type CreateCompanyAdministratorRequest = {
+  employeeNumber: string
+  firstName: string
+  lastName: string
+  email: string
+  password: string
+}
+
+export type CreateCompanyRequest = {
+  name: string
+  slug: string
+  tenantCode: string
+  administrator: CreateCompanyAdministratorRequest
 }

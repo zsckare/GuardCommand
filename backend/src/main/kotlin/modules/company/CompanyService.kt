@@ -3,11 +3,15 @@ package com.modules.company
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.database.dbTransaction
 import java.util.UUID
 
 class CompanyService(
     private val repository: CompanyRepository,
+    private val provisioningService:
+    CompanyProvisioningService,
 ) {
+
 
     suspend fun create(
         request: CreateCompanyRequest,
@@ -55,12 +59,44 @@ class CompanyService(
                 message = "A company with this slug already exists."
             )
         }
+        val password =
+            request.administrator.password
 
-        return repository.create(
-            name = name,
-            slug = slug,
-            tenantCode = tenantCode,
-        )
+        if (password.length < 12) {
+            throw ValidationException(
+                message = "Administrator password must contain at least 12 characters.",
+                details = mapOf(
+                    "administrator.password" to "min_length"
+                )
+            )
+        }
+
+        if (password.length > 128) {
+            throw ValidationException(
+                message = "Administrator password must not exceed 128 characters.",
+                details = mapOf(
+                    "administrator.password" to "max_length"
+                )
+            )
+        }
+
+        return dbTransaction {
+
+            val company =
+                repository.createInTransaction(
+                    name = name,
+                    slug = slug,
+                    tenantCode = tenantCode,
+                )
+
+            provisioningService.provisionCompany(
+                company = company,
+                administrator =
+                    request.administrator,
+            )
+
+            company
+        }
     }
 
     suspend fun findById(id: UUID): Company =

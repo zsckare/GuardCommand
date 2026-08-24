@@ -19,6 +19,20 @@ class RoleRepository {
         scope: RoleScope,
         description: String?,
     ): Role = dbQuery {
+        createInTransaction(
+            companyId = companyId,
+            name = name,
+            scope = scope,
+            description = description,
+        )
+    }
+
+    suspend fun createInTransaction(
+        companyId: UUID?,
+        name: String,
+        scope: RoleScope,
+        description: String?,
+    ): Role {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now(ZoneOffset.UTC)
 
@@ -33,7 +47,7 @@ class RoleRepository {
             it[RolesTable.updatedAt] = now
         }
 
-        Role(
+        return Role(
             id = id,
             companyId = companyId,
             name = name,
@@ -45,6 +59,13 @@ class RoleRepository {
         )
     }
 
+    suspend fun findTenantAdministrator(
+        companyId: UUID,
+    ): Role? =
+        findByName(
+            companyId = companyId,
+            name = SystemRoles.TENANT_ADMINISTRATOR,
+        )
     suspend fun findById(
         id: UUID,
     ): Role? = dbQuery {

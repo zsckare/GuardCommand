@@ -57,14 +57,23 @@ class EmployeeRoleRepository {
         employeeId: UUID,
         roleIds: List<UUID>,
     ) = dbQuery {
+        replaceEmployeeRolesInTransaction(
+            employeeId = employeeId,
+            roleIds = roleIds,
+        )
+    }
 
+    suspend fun replaceEmployeeRolesInTransaction(
+        employeeId: UUID,
+        roleIds: List<UUID>,
+    ) {
         EmployeeRolesTable.deleteWhere {
             EmployeeRolesTable.employeeId eq employeeId
         }
 
         if (roleIds.isNotEmpty()) {
             EmployeeRolesTable.batchInsert(
-                roleIds.distinct()
+                roleIds.distinct(),
             ) { roleId ->
 
                 this[EmployeeRolesTable.employeeId] =

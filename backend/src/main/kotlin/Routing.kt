@@ -18,6 +18,7 @@ import com.modules.authorization.PermissionRepository
 import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.roleRoutes
+import com.modules.company.CompanyProvisioningService
 import com.modules.company.CompanyRepository
 import com.modules.company.CompanyService
 import com.modules.company.companyRoutes
@@ -34,7 +35,7 @@ import io.ktor.server.routing.*
 fun Application.configureRouting() {
 
     val companyRepository = CompanyRepository()
-    val companyService = CompanyService(companyRepository)
+
 
     val employeeRepository = EmployeeRepository()
 
@@ -119,6 +120,22 @@ fun Application.configureRouting() {
     val authorizationService =
         AuthorizationService(
             authorizationRepository
+        )
+    val companyProvisioningService =
+        CompanyProvisioningService(
+            roleRepository = roleRepository,
+            permissionRepository = permissionRepository,
+            authorizationRepository = authorizationRepository,
+            employeeRepository = employeeRepository,
+            employeeRoleRepository = employeeRoleRepository,
+            credentialsRepository = credentialsRepository,
+            passwordHasher = passwordHasher,
+        )
+    val companyService =
+        CompanyService(
+            repository = companyRepository,
+            provisioningService =
+                companyProvisioningService,
         )
     val authService =
         AuthService(

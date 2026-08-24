@@ -28,7 +28,20 @@ export function CreateCompanyPage() {
     const [slug, setSlug] = useState('')
     const [tenantCode, setTenantCode] =
         useState('')
+    const [employeeNumber, setEmployeeNumber] =
+        useState('')
 
+    const [firstName, setFirstName] =
+        useState('')
+
+    const [lastName, setLastName] =
+        useState('')
+
+    const [email, setEmail] =
+        useState('')
+
+    const [password, setPassword] =
+        useState('')
     const [
         validationError,
         setValidationError,
@@ -39,6 +52,23 @@ export function CreateCompanyPage() {
     ) {
         event.preventDefault()
 
+        if (password.length < 12) {
+            setValidationError(
+                'Administrator password must contain at least 12 characters.',
+            )
+            return
+        }
+        if (
+            !employeeNumber.trim() ||
+            !firstName.trim() ||
+            !lastName.trim() ||
+            !email.trim()
+        ) {
+            setValidationError(
+                'All administrator fields are required.',
+            )
+            return
+        }
         setValidationError(null)
 
         const normalizedName = name.trim()
@@ -77,10 +107,20 @@ export function CreateCompanyPage() {
                 await createCompany.mutateAsync({
                     name: normalizedName,
                     slug: normalizedSlug,
-                    tenantCode:
-                        normalizedTenantCode,
-                })
+                    tenantCode: normalizedTenantCode,
 
+                    administrator: {
+                        employeeNumber:
+                            employeeNumber.trim(),
+                        firstName:
+                            firstName.trim(),
+                        lastName:
+                            lastName.trim(),
+                        email:
+                            email.trim().toLowerCase(),
+                        password,
+                    },
+                })
             navigate(
                 `/companies/${company.id}`,
                 { replace: true },
@@ -223,6 +263,99 @@ export function CreateCompanyPage() {
                                 className={inputClasses}
                             />
                         </FormField>
+                    </div>
+                    <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                        <div className="border-b border-gray-200 px-6 py-5">
+                            <h2 className="text-base font-semibold text-gray-900">
+                                Initial administrator
+                            </h2>
+
+                            <p className="mt-1 text-sm text-gray-500">
+                                This administrator will have immediate access to the company.
+                            </p>
+                        </div>
+
+                        <div className="space-y-6 px-6 py-6">
+                            <FormField
+                                label="Employee number"
+                                description="Internal identifier for the administrator."
+                            >
+                                <input
+                                    value={employeeNumber}
+                                    onChange={(event) =>
+                                        setEmployeeNumber(event.target.value)
+                                    }
+                                    placeholder="ADMIN-001"
+                                    required
+                                    className={inputClasses}
+                                />
+                            </FormField>
+
+                            <FormField
+                                label="First name"
+                                description="Administrator's first name."
+                            >
+                                <input
+                                    value={firstName}
+                                    onChange={(event) =>
+                                        setFirstName(event.target.value)
+                                    }
+                                    placeholder="John"
+                                    required
+                                    className={inputClasses}
+                                />
+                            </FormField>
+
+                            <FormField
+                                label="Last name"
+                                description="Administrator's last name."
+                            >
+                                <input
+                                    value={lastName}
+                                    onChange={(event) =>
+                                        setLastName(event.target.value)
+                                    }
+                                    placeholder="Smith"
+                                    required
+                                    className={inputClasses}
+                                />
+                            </FormField>
+
+                            <FormField
+                                label="Email"
+                                description="Used together with the tenant code to sign in."
+                            >
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(event) =>
+                                        setEmail(event.target.value)
+                                    }
+                                    placeholder="john@company.com"
+                                    required
+                                    className={inputClasses}
+                                />
+                            </FormField>
+
+                            <FormField
+                                label="Initial password"
+                                description="Minimum 12 characters. The administrator can sign in immediately."
+                            >
+                                <input
+                                    type="password"
+                                    value={password}
+                                    onChange={(event) =>
+                                        setPassword(event.target.value)
+                                    }
+                                    placeholder="••••••••••••"
+                                    minLength={12}
+                                    maxLength={128}
+                                    required
+                                    autoComplete="new-password"
+                                    className={inputClasses}
+                                />
+                            </FormField>
+                        </div>
                     </div>
 
                     <div className="flex items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">

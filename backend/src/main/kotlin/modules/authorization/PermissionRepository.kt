@@ -32,6 +32,29 @@ class PermissionRepository {
             ?.toPermission()
     }
 
+    suspend fun findByCodes(
+        codes: List<String>,
+    ): List<Permission> = dbQuery {
+        findByCodesInTransaction(codes)
+    }
+
+    suspend fun findByCodesInTransaction(
+        codes: List<String>,
+    ): List<Permission> {
+        if (codes.isEmpty()) {
+            return emptyList()
+        }
+
+        return PermissionsTable
+            .selectAll()
+            .where {
+                PermissionsTable.code inList codes
+            }
+            .map { row ->
+                row.toPermission()
+            }
+    }
+
     suspend fun findByCode(
         code: String,
     ): Permission? = dbQuery {

@@ -43,6 +43,39 @@ class CompanyRepository {
     }
 
 
+    suspend fun createInTransaction(
+        name: String,
+        slug: String,
+        tenantCode: String,
+    ): Company {
+        val id = UUID.randomUUID()
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC,
+            )
+
+        CompaniesTable.insert {
+            it[CompaniesTable.id] = id
+            it[CompaniesTable.name] = name
+            it[CompaniesTable.slug] = slug
+            it[CompaniesTable.status] =
+                CompanyStatus.ACTIVE.name
+            it[CompaniesTable.tenantCode] =
+                tenantCode
+            it[CompaniesTable.createdAt] = now
+            it[CompaniesTable.updatedAt] = now
+        }
+
+        return Company(
+            id = id,
+            name = name,
+            slug = slug,
+            tenantCode = tenantCode,
+            status = CompanyStatus.ACTIVE,
+            createdAt = now.toInstant(),
+            updatedAt = now.toInstant(),
+        )
+    }
 
     suspend fun findById(id: UUID): Company? = dbQuery {
         CompaniesTable

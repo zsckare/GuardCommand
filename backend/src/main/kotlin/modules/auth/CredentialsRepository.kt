@@ -16,28 +16,9 @@ class CredentialsRepository {
         employeeId: UUID,
         passwordHash: String,
     ): EmployeeCredentials = dbQuery {
-        val now = OffsetDateTime.now(ZoneOffset.UTC)
-
-        EmployeeCredentialsTable.insert {
-            it[EmployeeCredentialsTable.employeeId] = employeeId
-            it[EmployeeCredentialsTable.passwordHash] = passwordHash
-            it[EmployeeCredentialsTable.emailVerifiedAt] = null
-            it[EmployeeCredentialsTable.passwordChangedAt] = now
-            it[EmployeeCredentialsTable.failedLoginAttempts] = 0
-            it[EmployeeCredentialsTable.lockedUntil] = null
-            it[EmployeeCredentialsTable.createdAt] = now
-            it[EmployeeCredentialsTable.updatedAt] = now
-        }
-
-        EmployeeCredentials(
+        createInTransaction(
             employeeId = employeeId,
             passwordHash = passwordHash,
-            emailVerifiedAt = null,
-            passwordChangedAt = now.toInstant(),
-            failedLoginAttempts = 0,
-            lockedUntil = null,
-            createdAt = now.toInstant(),
-            updatedAt = now.toInstant(),
         )
     }
 
@@ -105,5 +86,38 @@ class CredentialsRepository {
             it[emailVerifiedAt] = now
             it[updatedAt] = now
         } > 0
+    }
+
+    suspend fun createInTransaction(
+        employeeId: UUID,
+        passwordHash: String,
+        emailVerified: Boolean = false,
+    ): EmployeeCredentials {
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+
+        val emailVerifiedAt =
+            if (emailVerified) now else null
+
+        EmployeeCredentialsTable.insert {
+            it[EmployeeCredentialsTable.employeeId] = employeeId
+            it[EmployeeCredentialsTable.passwordHash] = passwordHash
+            it[EmployeeCredentialsTable.emailVerifiedAt] = emailVerifiedAt
+            it[EmployeeCredentialsTable.passwordChangedAt] = now
+            it[EmployeeCredentialsTable.failedLoginAttempts] = 0
+            it[EmployeeCredentialsTable.lockedUntil] = null
+            it[EmployeeCredentialsTable.createdAt] = now
+            it[EmployeeCredentialsTable.updatedAt] = now
+        }
+
+        return EmployeeCredentials(
+            employeeId = employeeId,
+            passwordHash = passwordHash,
+            emailVerifiedAt = emailVerifiedAt?.toInstant(),
+            passwordChangedAt = now.toInstant(),
+            failedLoginAttempts = 0,
+            lockedUntil = null,
+            createdAt = now.toInstant(),
+            updatedAt = now.toInstant(),
+        )
     }
 }

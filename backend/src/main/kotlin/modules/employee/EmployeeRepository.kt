@@ -22,27 +22,54 @@ class EmployeeRepository {
         email: String?,
         phone: String?,
     ): Employee = dbQuery {
+        createInTransaction(
+            companyId = companyId,
+            employeeNumber = employeeNumber,
+            firstName = firstName,
+            lastName = lastName,
+            email = email,
+            phone = phone,
+        )
+    }
+
+    suspend fun createInTransaction(
+        companyId: UUID,
+        employeeNumber: String,
+        firstName: String,
+        lastName: String,
+        email: String?,
+        phone: String?,
+        accessStatus: EmployeeAccessStatus =
+            EmployeeAccessStatus.DISABLED,
+    ): Employee {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now(ZoneOffset.UTC)
 
         EmployeesTable.insert {
             it[EmployeesTable.id] = id
             it[EmployeesTable.companyId] = companyId
-            it[EmployeesTable.employeeNumber] = employeeNumber
+            it[EmployeesTable.employeeNumber] =
+                employeeNumber
             it[EmployeesTable.firstName] = firstName
             it[EmployeesTable.lastName] = lastName
             it[EmployeesTable.email] = email
             it[EmployeesTable.phone] = phone
-            it[EmployeesTable.status] = EmployeeStatus.ACTIVE.name
-            it[EmployeesTable.accessStatus] = EmployeeAccessStatus.DISABLED.name
+
+            it[EmployeesTable.status] =
+                EmployeeStatus.ACTIVE.name
+
+            it[EmployeesTable.accessStatus] =
+                accessStatus.name
+
             it[EmployeesTable.authSubject] = null
             it[EmployeesTable.version] = 0
             it[EmployeesTable.isDeleted] = false
             it[EmployeesTable.createdAt] = now
             it[EmployeesTable.updatedAt] = now
+
         }
 
-        Employee(
+        return Employee(
             id = id,
             companyId = companyId,
             employeeNumber = employeeNumber,
@@ -51,7 +78,7 @@ class EmployeeRepository {
             email = email,
             phone = phone,
             status = EmployeeStatus.ACTIVE,
-            accessStatus = EmployeeAccessStatus.DISABLED,
+            accessStatus = accessStatus,
             authSubject = null,
             version = 0,
             isDeleted = false,

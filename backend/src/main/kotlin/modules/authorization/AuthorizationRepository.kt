@@ -48,14 +48,23 @@ class AuthorizationRepository {
         roleId: UUID,
         permissionIds: List<UUID>,
     ) = dbQuery {
+        replaceRolePermissionsInTransaction(
+            roleId = roleId,
+            permissionIds = permissionIds,
+        )
+    }
 
+    suspend fun replaceRolePermissionsInTransaction(
+        roleId: UUID,
+        permissionIds: List<UUID>,
+    ) {
         RolePermissionsTable.deleteWhere {
             RolePermissionsTable.roleId eq roleId
         }
 
         if (permissionIds.isNotEmpty()) {
             RolePermissionsTable.batchInsert(
-                permissionIds.distinct()
+                permissionIds.distinct(),
             ) { permissionId ->
 
                 this[RolePermissionsTable.roleId] =
