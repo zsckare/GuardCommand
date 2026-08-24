@@ -45,6 +45,9 @@ dependencies {
     implementation("io.ktor:ktor-server-auth")
     implementation("io.ktor:ktor-server-auth-jwt")
 
+
+    implementation("io.ktor:ktor-server-cors")
+
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
 }

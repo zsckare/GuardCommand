@@ -6,6 +6,7 @@ ktor:
       - com.SerializationKt.configureSerialization
       - com.RequestIdKt.configureRequestId
       - com.StatusPagesKt.configureStatusPages
+      - com.CorsKt.configureCors
       - com.database.DatabaseFactoryKt.configureDatabase
       - com.HealthKt.configureHealth
       - com.security.AuthenticationKt.configureAuthentication
@@ -24,3 +25,7 @@ auth:
     realm: "GuardCommand"
     secret: "$JWT_SECRET"
     accessTokenMinutes: 15
+
+cors:
+  allowedOrigins:
+    - http://localhost:5173
