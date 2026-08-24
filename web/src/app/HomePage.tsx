@@ -1,50 +1,25 @@
 import { useAuth } from '../auth/hooks/useAuth'
 
 export function HomePage() {
-  const {
-    user,
-    logout,
-    hasPermission,
-  } = useAuth()
+  const { user } = useAuth()
 
   return (
-    <main>
-      <h1>GuardCommand</h1>
+    <section>
+      <div className="mb-8">
+        <h1 className="text-2xl font-semibold text-gray-900">
+          Overview
+        </h1>
 
-      <h2>
-        Welcome, {user?.firstName}
-      </h2>
-
-      <p>
-        {user?.email}
-      </p>
-
-      <h3>Permissions</h3>
-
-      <ul>
-        {user?.permissions.map(
-          (permission) => (
-            <li key={permission}>
-              {permission}
-            </li>
-          ),
-        )}
-      </ul>
-
-      {hasPermission(
-        'platform.company.view',
-      ) && (
-        <p>
-          You have access to Companies.
+        <p className="mt-1 text-sm text-gray-600">
+          Welcome back, {user?.firstName}.
         </p>
-      )}
+      </div>
 
-      <button
-        type="button"
-        onClick={() => void logout()}
-      >
-        Logout
-      </button>
-    </main>
+      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
+        <p className="text-sm text-gray-600">
+          GuardCommand dashboard content will live here.
+        </p>
+      </div>
+    </section>
   )
 }

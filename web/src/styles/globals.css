@@ -1,0 +1,21 @@
+@import "./theme.css";
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  background: #ffffff;
+  color: #181d27;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}

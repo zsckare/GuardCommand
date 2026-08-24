@@ -48,10 +48,15 @@ export function AuthProvider({
   const {
     data: user,
     isLoading,
-  } = useQuery({
+  } = useQuery<CurrentUser | null>({
     queryKey: ['me'],
-    queryFn: authApi.me,
+
+    queryFn: async () => {
+      return authApi.me()
+    },
+
     enabled: authStorage.hasSession(),
+
     retry: false,
   })
 
@@ -81,9 +86,20 @@ export function AuthProvider({
         if (authStorage.hasSession()) {
           await authApi.logout()
         }
+      } catch {
+        // Even if the backend logout fails,
+        // the local session must still be cleared.
       } finally {
         authStorage.clearTokens()
-        queryClient.clear()
+
+        queryClient.setQueryData(
+          ['me'],
+          null,
+        )
+
+        queryClient.removeQueries({
+          queryKey: ['me'],
+        })
       }
     }, [queryClient])
 
