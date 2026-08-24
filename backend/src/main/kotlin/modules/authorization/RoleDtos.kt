@@ -18,8 +18,9 @@ data class UpdateRoleRequest(
 @Serializable
 data class RoleResponse(
     val id: String,
-    val companyId: String,
+    val companyId: String?,
     val name: String,
+    val scope: String,
     val description: String?,
     val status: String,
     val createdAt: String,
@@ -38,8 +39,9 @@ data class PermissionResponse(
 fun Role.toResponse(): RoleResponse =
     RoleResponse(
         id = id.toString(),
-        companyId = companyId.toString(),
+        companyId = companyId?.toString(),
         name = name,
+        scope = scope.name,
         description = description,
         status = status.name,
         createdAt = createdAt.toString(),

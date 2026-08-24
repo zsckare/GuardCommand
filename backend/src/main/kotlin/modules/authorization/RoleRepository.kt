@@ -14,8 +14,9 @@ import java.util.UUID
 class RoleRepository {
 
     suspend fun create(
-        companyId: UUID,
+        companyId: UUID?,
         name: String,
+        scope: RoleScope,
         description: String?,
     ): Role = dbQuery {
         val id = UUID.randomUUID()
@@ -25,6 +26,7 @@ class RoleRepository {
             it[RolesTable.id] = id
             it[RolesTable.companyId] = companyId
             it[RolesTable.name] = name
+            it[RolesTable.scope] = scope.name
             it[RolesTable.description] = description
             it[RolesTable.status] = RoleStatus.ACTIVE.name
             it[RolesTable.createdAt] = now
@@ -35,6 +37,7 @@ class RoleRepository {
             id = id,
             companyId = companyId,
             name = name,
+            scope = scope,
             description = description,
             status = RoleStatus.ACTIVE,
             createdAt = now.toInstant(),
@@ -60,9 +63,12 @@ class RoleRepository {
         RolesTable
             .selectAll()
             .where {
-                RolesTable.companyId eq companyId
+                (RolesTable.companyId eq companyId) and
+                        (RolesTable.scope eq RoleScope.TENANT.name)
             }
-            .map { it.toRole() }
+            .map { row ->
+                row.toRole()
+            }
     }
 
     suspend fun findByName(
@@ -73,12 +79,25 @@ class RoleRepository {
             .selectAll()
             .where {
                 (RolesTable.companyId eq companyId) and
+                        (RolesTable.scope eq RoleScope.TENANT.name) and
                         (RolesTable.name eq name)
             }
             .singleOrNull()
             ?.toRole()
     }
 
+    suspend fun findPlatformRoleByName(
+        name: String,
+    ): Role? = dbQuery {
+        RolesTable
+            .selectAll()
+            .where {
+                (RolesTable.scope eq RoleScope.PLATFORM.name) and
+                        (RolesTable.name eq name)
+            }
+            .singleOrNull()
+            ?.toRole()
+    }
     suspend fun update(
         id: UUID,
         name: String?,
@@ -126,6 +145,9 @@ class RoleRepository {
             id = this[RolesTable.id],
             companyId = this[RolesTable.companyId],
             name = this[RolesTable.name],
+            scope = RoleScope.valueOf(
+                this[RolesTable.scope]
+            ),
             description = this[RolesTable.description],
             status = RoleStatus.valueOf(
                 this[RolesTable.status]

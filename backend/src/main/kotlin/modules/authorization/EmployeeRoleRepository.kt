@@ -46,6 +46,9 @@ class EmployeeRoleRepository {
                         row[RolesTable.createdAt].toInstant(),
                     updatedAt =
                         row[RolesTable.updatedAt].toInstant(),
+                    scope = RoleScope.valueOf(
+                        row[RolesTable.scope]
+                    ),
                 )
             }
     }

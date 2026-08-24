@@ -3,6 +3,7 @@ package com.modules.auth
 import com.common.ApiException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.authorization.AuthorizationService
 import com.modules.company.CompanyRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
@@ -25,6 +26,7 @@ class AuthService(
     private val refreshTokenRepository: RefreshTokenRepository,
     private val secureTokenGenerator: SecureTokenGenerator,
     private val tokenService: TokenService,
+    private val authorizationService: AuthorizationService,
 ) {
 
     suspend fun me(
@@ -37,16 +39,19 @@ class AuthService(
                     code = "EMPLOYEE_NOT_FOUND",
                     message = "The authenticated employee does not exist."
                 )
+        val permissions =
+            authorizationService
+                .getPermissions(employeeId)
+                .sorted()
 
         return MeResponse(
-            id = employee.id.toString(),
+            employeeId = employee.id.toString(),
             companyId = employee.companyId.toString(),
             employeeNumber = employee.employeeNumber,
             firstName = employee.firstName,
             lastName = employee.lastName,
             email = employee.email,
-            status = employee.status.name,
-            accessStatus = employee.accessStatus.name,
+            permissions = permissions,
         )
     }
     suspend fun login(

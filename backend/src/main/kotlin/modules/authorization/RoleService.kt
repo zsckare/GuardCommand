@@ -58,6 +58,7 @@ class RoleService(
         return roleRepository.create(
             companyId = companyId,
             name = name,
+            scope = RoleScope.TENANT,
             description = request.description
                 ?.trim()
                 ?.takeIf { it.isNotBlank() },

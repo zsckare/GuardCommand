@@ -74,17 +74,6 @@ fun Application.configureRouting() {
                     .getString()
                     .toLong(),
         )
-    val authService =
-        AuthService(
-            companyRepository = companyRepository,
-            employeeRepository = employeeRepository,
-            credentialsRepository = credentialsRepository,
-            passwordHasher = passwordHasher,
-            sessionRepository = sessionRepository,
-            refreshTokenRepository = refreshTokenRepository,
-            secureTokenGenerator = secureTokenGenerator,
-            tokenService = tokenService,
-        )
 
     val emailVerificationRepository =
         EmailVerificationRepository()
@@ -131,6 +120,19 @@ fun Application.configureRouting() {
         AuthorizationService(
             authorizationRepository
         )
+    val authService =
+        AuthService(
+            companyRepository = companyRepository,
+            employeeRepository = employeeRepository,
+            credentialsRepository = credentialsRepository,
+            passwordHasher = passwordHasher,
+            sessionRepository = sessionRepository,
+            refreshTokenRepository = refreshTokenRepository,
+            secureTokenGenerator = secureTokenGenerator,
+            tokenService = tokenService,
+            authorizationService = authorizationService,
+        )
+
 
 
     routing {
@@ -141,7 +143,7 @@ fun Application.configureRouting() {
             call.respond(mapOf("hello" to "world"))
         }
 
-        companyRoutes(companyService)
+        companyRoutes(companyService,authorizationService)
         employeeRoutes(employeeService,authorizationService)
         credentialsRoutes(credentialsService)
         authRoutes(authService,  emailVerificationService =

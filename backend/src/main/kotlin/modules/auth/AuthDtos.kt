@@ -27,14 +27,13 @@ data class LoginResponse(
 )
 @Serializable
 data class MeResponse(
-    val id: String,
+    val employeeId: String,
     val companyId: String,
     val employeeNumber: String,
     val firstName: String,
     val lastName: String,
     val email: String?,
-    val status: String,
-    val accessStatus: String,
+    val permissions: List<String>,
 )
 @Serializable
 data class RefreshRequest(
