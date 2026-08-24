@@ -1,0 +1,4 @@
+# Gradle / Ktor build artifacts
+.gradle/
+build/
+backend/build/
