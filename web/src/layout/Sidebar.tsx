@@ -23,6 +23,7 @@ export function Sidebar() {
     payrollOpen,
     setPayrollOpen,
   ] = useState(false)
+  const [companySettingsOpen, setCompanySettingsOpen] = useState(false)
 
   async function handleLogout() {
     await logout()
@@ -67,50 +68,40 @@ export function Sidebar() {
           {hasPermission(
             'platform.company.view',
           ) && (
-            <SidebarLink
-              to="/companies"
-              label="Companies"
-              icon={
-                <Building07 className="size-5" />
-              }
-            />
-          )}
+              <SidebarLink
+                to="/companies"
+                label="Companies"
+                icon={
+                  <Building07 className="size-5" />
+                }
+              />
+            )}
 
           {hasPermission(
             'employee.view',
           ) && (
-            <SidebarLink
-              to="/employees"
-              label="Employees"
-              icon={
-                <User01 className="size-5" />
-              }
-            />
-          )}
+              <SidebarLink
+                to="/employees"
+                label="Employees"
+                icon={
+                  <User01 className="size-5" />
+                }
+              />
+            )}
 
           {hasPermission(
             'client.view',
           ) && (
-            <SidebarLink
-              to="/clients"
-              label="Clients"
-              icon={
-                <Building07 className="size-5" />
-              }
-            />
-          )}
+              <SidebarLink
+                to="/clients"
+                label="Clients"
+                icon={
+                  <Building07 className="size-5" />
+                }
+              />
+            )}
 
-          {hasPermission(
-            'role.view',
-          ) && (
-            <SidebarLink
-              to="/roles"
-              label="Roles"
-              icon={
-                <Settings04 className="size-5" />
-              }
-            />
-          )}
+
 
           <SidebarGroup
             label="Payroll"
@@ -143,6 +134,35 @@ export function Sidebar() {
             <SidebarSubItem
               label="Payroll Runs"
             />
+          </SidebarGroup>
+
+
+          <SidebarGroup
+            label="Company Settings"
+            icon={
+              <Settings04 className="size-5" />
+            }
+            open={companySettingsOpen}
+            onToggle={() =>
+              setCompanySettingsOpen(
+                (current) => !current,
+              )
+            }
+          >
+            <SidebarSubItem
+              label="General"
+            />
+            {hasPermission(
+              'role.view',
+            ) && (
+                <SidebarLink
+                  to="/roles"
+                  label="Roles"
+                  icon={
+                    <Settings04 className="size-5" />
+                  }
+                />
+              )}
           </SidebarGroup>
         </nav>
       </div>
