@@ -53,6 +53,10 @@ fun Route.locationRoutes(
                     service.findAllByClient(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         clientId =
                             clientId,
                     )
@@ -111,6 +115,10 @@ fun Route.locationRoutes(
                     service.create(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         request =
                             normalizedRequest,
                     )
@@ -159,6 +167,10 @@ fun Route.locationRoutes(
                     service.findById(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         id =
                             locationId,
                     )
@@ -204,8 +216,13 @@ fun Route.locationRoutes(
                     service.update(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         id =
                             locationId,
+
                         request =
                             request,
                     )

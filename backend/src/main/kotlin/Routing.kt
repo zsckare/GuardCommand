@@ -57,10 +57,12 @@ import io.ktor.server.routing.*
 
 fun Application.configureRouting() {
 
-    val companyRepository = CompanyRepository()
+    val companyRepository =
+        CompanyRepository()
 
+    val employeeRepository =
+        EmployeeRepository()
 
-    val employeeRepository = EmployeeRepository()
     val fieldEncryptionService =
         AesGcmFieldEncryptionService(
             environment.config
@@ -69,40 +71,80 @@ fun Application.configureRouting() {
                 )
                 .getString()
         )
-    val employeeService = EmployeeService(
-        repository = employeeRepository,
-        companyRepository = companyRepository,
-        fieldEncryptionService = fieldEncryptionService,
-    )
+
+    val employeeService =
+        EmployeeService(
+            repository =
+                employeeRepository,
+
+            companyRepository =
+                companyRepository,
+
+            fieldEncryptionService =
+                fieldEncryptionService,
+        )
 
     val credentialsRepository =
         CredentialsRepository()
 
     val passwordHasher =
         Argon2PasswordHasher()
+
     val credentialsService =
         CredentialsService(
-            credentialsRepository = credentialsRepository,
-            employeeRepository = employeeRepository,
-            passwordHasher = passwordHasher,
+            credentialsRepository =
+                credentialsRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            passwordHasher =
+                passwordHasher,
         )
 
-    val sessionRepository = SessionRepository()
+    val sessionRepository =
+        SessionRepository()
 
-    val refreshTokenRepository = RefreshTokenRepository()
+    val refreshTokenRepository =
+        RefreshTokenRepository()
 
-    val secureTokenGenerator = DefaultSecureTokenGenerator()
+    val secureTokenGenerator =
+        DefaultSecureTokenGenerator()
+
     val jwtConfig =
-        environment.config.config("auth.jwt")
+        environment.config
+            .config(
+                "auth.jwt"
+            )
 
     val tokenService =
         JwtTokenService(
-            secret = jwtConfig.property("secret").getString(),
-            issuer = jwtConfig.property("issuer").getString(),
-            audience = jwtConfig.property("audience").getString(),
+            secret =
+                jwtConfig
+                    .property(
+                        "secret"
+                    )
+                    .getString(),
+
+            issuer =
+                jwtConfig
+                    .property(
+                        "issuer"
+                    )
+                    .getString(),
+
+            audience =
+                jwtConfig
+                    .property(
+                        "audience"
+                    )
+                    .getString(),
+
             accessTokenMinutes =
                 jwtConfig
-                    .property("accessTokenMinutes")
+                    .property(
+                        "accessTokenMinutes"
+                    )
                     .getString()
                     .toLong(),
         )
@@ -114,101 +156,174 @@ fun Application.configureRouting() {
         EmailVerificationService(
             verificationRepository =
                 emailVerificationRepository,
+
             credentialsRepository =
                 credentialsRepository,
+
             employeeRepository =
                 employeeRepository,
+
             secureTokenGenerator =
                 secureTokenGenerator,
         )
-
 
     val roleRepository =
         RoleRepository()
 
     val permissionRepository =
         PermissionRepository()
+
     val authorizationRepository =
         AuthorizationRepository()
+
     val roleService =
         RoleService(
-            roleRepository = roleRepository,
-            companyRepository = companyRepository,
-            authorizationRepository = authorizationRepository,
-            permissionRepository = permissionRepository,
-        )
+            roleRepository =
+                roleRepository,
 
+            companyRepository =
+                companyRepository,
+
+            authorizationRepository =
+                authorizationRepository,
+
+            permissionRepository =
+                permissionRepository,
+        )
 
     val employeeRoleRepository =
         EmployeeRoleRepository()
 
     val employeeRoleService =
         EmployeeRoleService(
-            employeeRepository = employeeRepository,
-            roleRepository = roleRepository,
-            employeeRoleRepository = employeeRoleRepository,
+            employeeRepository =
+                employeeRepository,
+
+            roleRepository =
+                roleRepository,
+
+            employeeRoleRepository =
+                employeeRoleRepository,
         )
+
     val authorizationService =
         AuthorizationService(
             authorizationRepository
         )
+
     val companyProvisioningService =
         CompanyProvisioningService(
-            roleRepository = roleRepository,
-            permissionRepository = permissionRepository,
-            authorizationRepository = authorizationRepository,
-            employeeRepository = employeeRepository,
-            employeeRoleRepository = employeeRoleRepository,
-            credentialsRepository = credentialsRepository,
-            passwordHasher = passwordHasher,
+            roleRepository =
+                roleRepository,
+
+            permissionRepository =
+                permissionRepository,
+
+            authorizationRepository =
+                authorizationRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            employeeRoleRepository =
+                employeeRoleRepository,
+
+            credentialsRepository =
+                credentialsRepository,
+
+            passwordHasher =
+                passwordHasher,
         )
+
     val companyService =
         CompanyService(
-            repository = companyRepository,
+            repository =
+                companyRepository,
+
             provisioningService =
                 companyProvisioningService,
         )
+
     val authService =
         AuthService(
-            companyRepository = companyRepository,
-            employeeRepository = employeeRepository,
-            credentialsRepository = credentialsRepository,
-            passwordHasher = passwordHasher,
-            sessionRepository = sessionRepository,
-            refreshTokenRepository = refreshTokenRepository,
-            secureTokenGenerator = secureTokenGenerator,
-            tokenService = tokenService,
-            authorizationService = authorizationService,
+            companyRepository =
+                companyRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            credentialsRepository =
+                credentialsRepository,
+
+            passwordHasher =
+                passwordHasher,
+
+            sessionRepository =
+                sessionRepository,
+
+            refreshTokenRepository =
+                refreshTokenRepository,
+
+            secureTokenGenerator =
+                secureTokenGenerator,
+
+            tokenService =
+                tokenService,
+
+            authorizationService =
+                authorizationService,
         )
 
     val companyAdministratorService =
         CompanyAdministratorService(
             companyRepository =
                 companyRepository,
+
             employeeRepository =
                 employeeRepository,
+
             roleRepository =
                 roleRepository,
+
             employeeRoleRepository =
                 employeeRoleRepository,
+
             credentialsRepository =
                 credentialsRepository,
+
             passwordHasher =
                 passwordHasher,
         )
 
-
     val clientRepository =
         ClientRepository()
-    val branchRepository = BranchRepository()
+
+    val branchRepository =
+        BranchRepository()
+
+    val branchService =
+        BranchService(
+            branchRepository
+        )
+
+    val employeeBranchAccessRepository =
+        EmployeeBranchAccessRepository()
+
     val clientService =
         ClientService(
             repository =
                 clientRepository,
-            companyRepository = companyRepository,
+
+            companyRepository =
+                companyRepository,
+
             branchRepository =
                 branchRepository,
+
+            branchAccessRepository =
+                employeeBranchAccessRepository,
         )
+
     val locationRepository =
         LocationRepository()
 
@@ -225,7 +340,11 @@ fun Application.configureRouting() {
 
             employeeRepository =
                 employeeRepository,
+
+            branchAccessRepository =
+                employeeBranchAccessRepository,
         )
+
     val siteRepository =
         SiteRepository()
 
@@ -233,6 +352,7 @@ fun Application.configureRouting() {
         SiteService(
             repository =
                 siteRepository,
+
             locationRepository =
                 locationRepository,
         )
@@ -242,7 +362,8 @@ fun Application.configureRouting() {
 
     val holidayService =
         HolidayService(
-            repository = holidayRepository,
+            repository =
+                holidayRepository,
         )
 
     val contractRepository =
@@ -259,9 +380,6 @@ fun Application.configureRouting() {
             holidayRepository =
                 holidayRepository,
         )
-    val branchService = BranchService(branchRepository)
-    val employeeBranchAccessRepository =
-        EmployeeBranchAccessRepository()
 
     val employeeBranchAccessService =
         EmployeeBranchAccessService(
@@ -275,19 +393,27 @@ fun Application.configureRouting() {
                 branchRepository,
         )
 
-
-
-
-
     routing {
         get("/") {
-            call.respondText("Hello, World!")
-        }
-        get("/json/kotlinx-serialization") {
-            call.respond(mapOf("hello" to "world"))
+            call.respondText(
+                "Hello, World!"
+            )
         }
 
-        companyRoutes(companyService,authorizationService)
+        get(
+            "/json/kotlinx-serialization"
+        ) {
+            call.respond(
+                mapOf(
+                    "hello" to "world"
+                )
+            )
+        }
+
+        companyRoutes(
+            companyService,
+            authorizationService,
+        )
 
         employeeRoutes(
             service =
@@ -300,33 +426,51 @@ fun Application.configureRouting() {
                 authorizationService,
         )
 
-        credentialsRoutes(credentialsService)
-        authRoutes(authService,  emailVerificationService =
-            emailVerificationService,
+        credentialsRoutes(
+            credentialsService
+        )
+
+        authRoutes(
+            authService,
+
+            emailVerificationService =
+                emailVerificationService,
         )
 
         roleRoutes(
-            roleService = roleService,
-            permissionRepository = permissionRepository,
-            employeeRoleService = employeeRoleService,
-            authorizationService = authorizationService,
+            roleService =
+                roleService,
+
+            permissionRepository =
+                permissionRepository,
+
+            employeeRoleService =
+                employeeRoleService,
+
+            authorizationService =
+                authorizationService,
         )
 
         companyAdministratorRoutes(
             service =
                 companyAdministratorService,
+
             authorizationService =
                 authorizationService,
         )
 
         clientRoutes(
-            service = clientService,
-            authorizationService = authorizationService,
+            service =
+                clientService,
+
+            authorizationService =
+                authorizationService,
         )
 
         locationRoutes(
             service =
                 locationService,
+
             authorizationService =
                 authorizationService,
         )
@@ -334,14 +478,19 @@ fun Application.configureRouting() {
         siteRoutes(
             service =
                 siteService,
+
             authorizationService =
                 authorizationService,
         )
 
         holidayRoutes(
-            service = holidayService,
-            authorizationService = authorizationService,
+            service =
+                holidayService,
+
+            authorizationService =
+                authorizationService,
         )
+
         contractRoutes(
             service =
                 contractService,
@@ -351,8 +500,11 @@ fun Application.configureRouting() {
         )
 
         branchRoutes(
-            service = branchService,
-            authorizationService = authorizationService,
+            service =
+                branchService,
+
+            authorizationService =
+                authorizationService,
         )
     }
 }

@@ -5,6 +5,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
@@ -37,7 +38,6 @@ class LocationRepository {
         geofenceActive: Boolean,
         geofenceRadius: BigDecimal?,
     ): Location = dbQuery {
-
         val id =
             UUID.randomUUID()
 
@@ -118,7 +118,8 @@ class LocationRepository {
         }
 
         Location(
-            id = id,
+            id =
+                id,
 
             companyId =
                 companyId,
@@ -183,13 +184,11 @@ class LocationRepository {
         id: UUID,
         companyId: UUID,
     ): Location? = dbQuery {
-
         LocationsTable
             .selectAll()
             .where {
                 (
-                        LocationsTable.id eq
-                                id
+                        LocationsTable.id eq id
                         ) and
                         (
                                 LocationsTable.companyId eq
@@ -204,6 +203,35 @@ class LocationRepository {
         companyId: UUID,
         clientId: UUID,
     ): List<Location> = dbQuery {
+        LocationsTable
+            .selectAll()
+            .where {
+                (
+                        LocationsTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                LocationsTable.clientId eq
+                                        clientId
+                                )
+            }
+            .orderBy(
+                LocationsTable.name to
+                        SortOrder.ASC,
+            )
+            .map {
+                it.toLocation()
+            }
+    }
+
+    suspend fun findAllByClientAndBranches(
+        companyId: UUID,
+        clientId: UUID,
+        branchIds: List<UUID>,
+    ): List<Location> = dbQuery {
+        if (branchIds.isEmpty()) {
+            return@dbQuery emptyList()
+        }
 
         LocationsTable
             .selectAll()
@@ -215,6 +243,10 @@ class LocationRepository {
                         (
                                 LocationsTable.clientId eq
                                         clientId
+                                ) and
+                        (
+                                LocationsTable.branchId inList
+                                        branchIds
                                 )
             }
             .orderBy(
@@ -359,13 +391,14 @@ class LocationRepository {
                         value
                 }
 
-                supervisorEmployeeId?.let { value ->
-                    it[
-                        LocationsTable
-                            .supervisorEmployeeId
-                    ] =
-                        value
-                }
+                supervisorEmployeeId
+                    ?.let { value ->
+                        it[
+                            LocationsTable
+                                .supervisorEmployeeId
+                        ] =
+                            value
+                    }
 
                 /*
                  * Geofence is updated as one unit.

@@ -17,6 +17,9 @@ fun Route.clientRoutes(
     authenticate("auth-jwt") {
         route("/api/v1/clients") {
 
+            /*
+             * POST /api/v1/clients
+             */
             post {
                 val user =
                     call.authenticatedUser()
@@ -31,8 +34,14 @@ fun Route.clientRoutes(
 
                 val client =
                     service.create(
-                        companyId = user.companyId,
-                        request = request,
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
+                        request =
+                            request,
                     )
 
                 call.respond(
@@ -41,6 +50,9 @@ fun Route.clientRoutes(
                 )
             }
 
+            /*
+             * GET /api/v1/clients
+             */
             get {
                 val user =
                     call.authenticatedUser()
@@ -52,11 +64,12 @@ fun Route.clientRoutes(
 
                 val clients =
                     service.findAllByCompany(
-                        user.companyId
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
                     )
-                        .map {
-                            it.toResponse()
-                        }
 
                 call.respond(
                     HttpStatusCode.OK,
@@ -64,6 +77,9 @@ fun Route.clientRoutes(
                 )
             }
 
+            /*
+             * GET /api/v1/clients/{clientId}
+             */
             get("/{clientId}") {
                 val clientId =
                     call.parameters["clientId"]
@@ -73,7 +89,7 @@ fun Route.clientRoutes(
                                 "Invalid client ID.",
                             details = mapOf(
                                 "clientId" to
-                                        "invalid_format"
+                                        "invalid_format",
                             ),
                         )
 
@@ -87,16 +103,25 @@ fun Route.clientRoutes(
 
                 val client =
                     service.findById(
-                        companyId = user.companyId,
-                        id = clientId,
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
+                        clientId =
+                            clientId,
                     )
 
                 call.respond(
                     HttpStatusCode.OK,
-                    client.toResponse(),
+                    client,
                 )
             }
 
+            /*
+             * PATCH /api/v1/clients/{clientId}
+             */
             patch("/{clientId}") {
                 val clientId =
                     call.parameters["clientId"]
@@ -106,7 +131,7 @@ fun Route.clientRoutes(
                                 "Invalid client ID.",
                             details = mapOf(
                                 "clientId" to
-                                        "invalid_format"
+                                        "invalid_format",
                             ),
                         )
 
@@ -123,9 +148,17 @@ fun Route.clientRoutes(
 
                 val client =
                     service.update(
-                        companyId = user.companyId,
-                        id = clientId,
-                        request = request,
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
+                        id =
+                            clientId,
+
+                        request =
+                            request,
                     )
 
                 call.respond(
@@ -140,6 +173,8 @@ fun Route.clientRoutes(
 private fun String.toUUID(): UUID? =
     try {
         UUID.fromString(this)
-    } catch (_: IllegalArgumentException) {
+    } catch (
+        _: IllegalArgumentException
+    ) {
         null
     }

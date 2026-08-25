@@ -5,6 +5,7 @@ import com.common.ValidationException
 import com.modules.branch.BranchRepository
 import com.modules.client.ClientRepository
 import com.modules.employee.EmployeeRepository
+import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import java.math.BigDecimal
 import java.time.ZoneId
 import java.util.UUID
@@ -14,10 +15,13 @@ class LocationService(
     private val clientRepository: ClientRepository,
     private val branchRepository: BranchRepository,
     private val employeeRepository: EmployeeRepository,
+    private val branchAccessRepository:
+    EmployeeBranchAccessRepository,
 ) {
 
     suspend fun create(
         companyId: UUID,
+        employeeId: UUID,
         request: CreateLocationRequest,
     ): Location {
 
@@ -27,17 +31,19 @@ class LocationService(
                     "clientId"
                 )
 
-        clientRepository
-            .findByIdAndCompany(
-                id = clientId,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "CLIENT_NOT_FOUND",
-                message =
-                    "The requested client does not exist.",
-            )
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = clientId,
+                    companyId = companyId,
+                )
+                ?: throw clientNotFound()
+
+        requireClientAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            clientBranchId = client.branchId,
+        )
 
         val branchId =
             request.branchId
@@ -56,6 +62,12 @@ class LocationService(
                 message =
                     "The requested branch does not exist.",
             )
+
+        requireLocationBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = branchId,
+        )
 
         val name =
             request.name.trim()
@@ -124,6 +136,7 @@ class LocationService(
             parseDecimal(
                 value =
                     request.geofenceRadius,
+
                 field =
                     "geofenceRadius",
             )
@@ -209,49 +222,70 @@ class LocationService(
 
     suspend fun findAllByClient(
         companyId: UUID,
+        employeeId: UUID,
         clientId: UUID,
     ): List<Location> {
 
-        clientRepository
-            .findByIdAndCompany(
-                id = clientId,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "CLIENT_NOT_FOUND",
-                message =
-                    "The requested client does not exist.",
-            )
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = clientId,
+                    companyId = companyId,
+                )
+                ?: throw clientNotFound()
+
+        requireClientAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            clientBranchId = client.branchId,
+        )
+
+        val branchIds =
+            branchAccessRepository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                )
 
         return repository
-            .findAllByClient(
+            .findAllByClientAndBranches(
                 companyId =
                     companyId,
 
                 clientId =
                     clientId,
+
+                branchIds =
+                    branchIds,
             )
     }
 
     suspend fun findById(
         companyId: UUID,
+        employeeId: UUID,
         id: UUID,
-    ): Location =
-        repository
-            .findByIdAndCompany(
-                id = id,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "LOCATION_NOT_FOUND",
-                message =
-                    "The requested location does not exist.",
-            )
+    ): Location {
+
+        val location =
+            repository
+                .findByIdAndCompany(
+                    id = id,
+                    companyId = companyId,
+                )
+                ?: throw locationNotFound()
+
+        requireLocationBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = location.branchId,
+        )
+
+        return location
+    }
 
     suspend fun update(
         companyId: UUID,
+        employeeId: UUID,
         id: UUID,
         request: UpdateLocationRequest,
     ): Location {
@@ -262,12 +296,13 @@ class LocationService(
                     id = id,
                     companyId = companyId,
                 )
-                ?: throw NotFoundException(
-                    code =
-                        "LOCATION_NOT_FOUND",
-                    message =
-                        "The requested location does not exist.",
-                )
+                ?: throw locationNotFound()
+
+        requireLocationBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = current.branchId,
+        )
 
         if (
             request.branchId == null &&
@@ -310,6 +345,12 @@ class LocationService(
                     message =
                         "The requested branch does not exist.",
                 )
+
+            requireLocationBranchAccess(
+                companyId = companyId,
+                employeeId = employeeId,
+                branchId = branchId,
+            )
         }
 
         val name =
@@ -400,6 +441,7 @@ class LocationService(
                 ?.let {
                     parseDecimal(
                         value = it,
+
                         field =
                             "geofenceRadius",
                     )
@@ -499,13 +541,77 @@ class LocationService(
             geofenceRadius =
                 finalGeofenceRadius,
         )
-            ?: throw NotFoundException(
-                code =
-                    "LOCATION_NOT_FOUND",
-                message =
-                    "The requested location does not exist.",
-            )
+            ?: throw locationNotFound()
     }
+
+    private suspend fun requireClientAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        clientBranchId: UUID?,
+    ) {
+        if (clientBranchId == null) {
+            throw clientNotFound()
+        }
+
+        val branchIds =
+            branchAccessRepository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                )
+
+        if (
+            clientBranchId !in
+            branchIds
+        ) {
+            throw clientNotFound()
+        }
+    }
+
+    private suspend fun requireLocationBranchAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID?,
+    ) {
+        if (branchId == null) {
+            throw locationNotFound()
+        }
+
+        val branchIds =
+            branchAccessRepository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                )
+
+        if (
+            branchId !in
+            branchIds
+        ) {
+            /*
+             * Returning 404 avoids revealing
+             * that a Location outside the
+             * employee's branch scope exists.
+             */
+            throw locationNotFound()
+        }
+    }
+
+    private fun locationNotFound() =
+        NotFoundException(
+            code =
+                "LOCATION_NOT_FOUND",
+            message =
+                "The requested location does not exist.",
+        )
+
+    private fun clientNotFound() =
+        NotFoundException(
+            code =
+                "CLIENT_NOT_FOUND",
+            message =
+                "The requested client does not exist.",
+        )
 
     private fun parseStatus(
         value: String,

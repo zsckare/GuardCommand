@@ -5,16 +5,20 @@ import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.branch.BranchRepository
 import com.modules.company.CompanyRepository
+import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import java.util.UUID
 
 class ClientService(
     private val repository: ClientRepository,
     private val companyRepository: CompanyRepository,
     private val branchRepository: BranchRepository,
+    private val branchAccessRepository:
+    EmployeeBranchAccessRepository,
 ) {
 
     suspend fun create(
         companyId: UUID,
+        employeeId: UUID,
         request: CreateClientRequest,
     ): Client {
 
@@ -72,6 +76,13 @@ class ClientService(
                 message =
                     "The requested branch does not exist.",
             )
+
+        requireBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = branchId,
+        )
+
         if (
             repository.findByCode(
                 companyId = companyId,
@@ -122,38 +133,54 @@ class ClientService(
 
     suspend fun findAllByCompany(
         companyId: UUID,
-    ): List<Client> {
+        employeeId: UUID,
+    ): List<ClientResponse> {
 
-        companyRepository.findById(
-            companyId
-        ) ?: throw NotFoundException(
-            code = "COMPANY_NOT_FOUND",
-            message =
-                "The requested company does not exist.",
-        )
+        val branchIds =
+            branchAccessRepository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                )
 
         return repository
-            .findAllByCompany(
-                companyId
+            .findAllByCompanyAndBranches(
+                companyId = companyId,
+                branchIds = branchIds,
             )
+            .map {
+                it.toResponse()
+            }
     }
 
     suspend fun findById(
         companyId: UUID,
-        id: UUID,
-    ): Client =
-        repository
-            .findByIdAndCompany(
-                id = id,
-                companyId = companyId,
-            )
-            ?: throw clientNotFound()
+        employeeId: UUID,
+        clientId: UUID,
+    ): ClientResponse {
+
+        val client =
+            repository
+                .findByIdAndCompany(
+                    id = clientId,
+                    companyId = companyId,
+                )
+                ?: throw clientNotFound()
+
+        requireBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = client.branchId,
+        )
+
+        return client.toResponse()
+    }
 
     suspend fun update(
         companyId: UUID,
+        employeeId: UUID,
         id: UUID,
         request: UpdateClientRequest,
-
     ): Client {
 
         val current =
@@ -164,7 +191,14 @@ class ClientService(
                 )
                 ?: throw clientNotFound()
 
+        requireBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = current.branchId,
+        )
+
         if (
+            request.branchId == null &&
             request.code == null &&
             request.name == null &&
             request.status == null &&
@@ -180,6 +214,7 @@ class ClientService(
                     "At least one field must be provided.",
             )
         }
+
         val branchId =
             request.branchId
                 ?.toUUIDOrThrow(
@@ -198,7 +233,14 @@ class ClientService(
                     message =
                         "The requested branch does not exist.",
                 )
+
+            requireBranchAccess(
+                companyId = companyId,
+                employeeId = employeeId,
+                branchId = branchId,
+            )
         }
+
         val code =
             request.code?.let {
                 normalizeCode(it)
@@ -293,6 +335,32 @@ class ClientService(
                     normalizeOptionalText(it)
                 },
         ) ?: throw clientNotFound()
+    }
+
+    private suspend fun requireBranchAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID?,
+    ) {
+        if (branchId == null) {
+            throw clientNotFound()
+        }
+
+        val branchIds =
+            branchAccessRepository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                )
+
+        if (branchId !in branchIds) {
+            /*
+             * Return 404 rather than 403 so we
+             * don't reveal that a client from
+             * another branch exists.
+             */
+            throw clientNotFound()
+        }
     }
 
     private fun normalizeCode(
@@ -437,6 +505,7 @@ class ClientService(
                 "^[A-Z0-9_-]+$"
             )
     }
+
     private fun String.toUUIDOrThrow(
         field: String,
     ): UUID =
