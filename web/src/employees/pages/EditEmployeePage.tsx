@@ -7,6 +7,7 @@ import {
     useEffect,
     useState,
     type FormEvent,
+    type ReactNode,
 } from 'react'
 import {
     Link,
@@ -18,12 +19,14 @@ import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { useRoles } from '../../roles/hooks/useRoles'
 import { useEmployee } from '../hooks/useEmployee'
-import { useEmployeeRoles } from '../hooks/useEmployeeRoles' 
+import { useEmployeeRoles } from '../hooks/useEmployeeRoles'
+import { useUpdateEmployee } from '../hooks/useUpdateEmployee'
 import { useUpdateEmployeeRoles } from '../hooks/useUpdateEmployeeRoles'
 import type {
+    EmployeePayFrequency,
+    EmployeePayType,
     EmployeeStatus,
 } from '../types'
-import { useUpdateEmployee } from '../hooks/useUpdateEmployee'
 
 export function EditEmployeePage() {
     const { employeeId = '' } = useParams()
@@ -70,6 +73,28 @@ export function EditEmployeePage() {
     const [status, setStatus] =
         useState<EmployeeStatus>('ACTIVE')
 
+    const [payType, setPayType] =
+        useState<EmployeePayType | ''>('')
+
+    const [salaryAmount, setSalaryAmount] =
+        useState('')
+
+    const [payFrequency, setPayFrequency] =
+        useState<EmployeePayFrequency | ''>('')
+
+    const [hourlyRate, setHourlyRate] =
+        useState('')
+
+    const [
+        socialSecurityNumber,
+        setSocialSecurityNumber,
+    ] = useState('')
+
+    const [
+        validationError,
+        setValidationError,
+    ] = useState<string | null>(null)
+
     const [
         selectedRoles,
         setSelectedRoles,
@@ -88,13 +113,51 @@ export function EditEmployeePage() {
         setEmployeeNumber(
             employee.employeeNumber,
         )
-        setFirstName(employee.firstName)
-        setLastName(employee.lastName)
-        setEmail(employee.email ?? '')
-        setPhone(employee.phone ?? '')
+
+        setFirstName(
+            employee.firstName,
+        )
+
+        setLastName(
+            employee.lastName,
+        )
+
+        setEmail(
+            employee.email ?? '',
+        )
+
+        setPhone(
+            employee.phone ?? '',
+        )
+
         setStatus(
             employee.status as EmployeeStatus,
         )
+
+        setPayType(
+            employee.payType ?? '',
+        )
+
+        setSalaryAmount(
+            employee.salaryAmount ?? '',
+        )
+
+        setPayFrequency(
+            employee.payFrequency ?? '',
+        )
+
+        setHourlyRate(
+            employee.hourlyRate ?? '',
+        )
+
+        /*
+         * Never load the full SSN into
+         * the edit form.
+         *
+         * This field is only used when
+         * replacing the stored SSN.
+         */
+        setSocialSecurityNumber('')
     }, [employeeQuery.data])
 
     useEffect(() => {
@@ -107,12 +170,17 @@ export function EditEmployeePage() {
 
         setSelectedRoles(
             new Set(
-                roles.map((role) => role.id),
+                roles.map(
+                    (role) => role.id,
+                ),
             ),
         )
     }, [employeeRolesQuery.data])
 
-    if (!canUpdate && !canManageRoles) {
+    if (
+        !canUpdate &&
+        !canManageRoles
+    ) {
         return (
             <Navigate
                 to="/forbidden"
@@ -168,30 +236,43 @@ export function EditEmployeePage() {
 
     const originalRoleIds =
         new Set(
-            employeeRolesQuery.data?.roles.map(
-                (role) => role.id,
-            ) ?? [],
+            employeeRolesQuery.data
+                ?.roles.map(
+                    (role) => role.id,
+                ) ?? [],
         )
 
     const employeeHasChanges =
         employeeNumber.trim() !==
-        employee.employeeNumber ||
+            employee.employeeNumber ||
         firstName.trim() !==
-        employee.firstName ||
+            employee.firstName ||
         lastName.trim() !==
-        employee.lastName ||
+            employee.lastName ||
         email.trim() !==
-        (employee.email ?? '') ||
+            (employee.email ?? '') ||
         phone.trim() !==
-        (employee.phone ?? '') ||
-        status !== employee.status
+            (employee.phone ?? '') ||
+        status !==
+            employee.status ||
+        payType !==
+            (employee.payType ?? '') ||
+        salaryAmount.trim() !==
+            (employee.salaryAmount ?? '') ||
+        payFrequency !==
+            (employee.payFrequency ?? '') ||
+        hourlyRate.trim() !==
+            (employee.hourlyRate ?? '') ||
+        socialSecurityNumber.trim() !== ''
 
     const rolesChanged =
         selectedRoles.size !==
-        originalRoleIds.size ||
+            originalRoleIds.size ||
         [...selectedRoles].some(
             (roleId) =>
-                !originalRoleIds.has(roleId),
+                !originalRoleIds.has(
+                    roleId,
+                ),
         )
 
     async function handleSaveEmployee(
@@ -203,22 +284,120 @@ export function EditEmployeePage() {
             return
         }
 
-        await updateEmployee.mutateAsync({
-            employeeId,
-            request: {
-                employeeNumber:
-                    employeeNumber.trim(),
-                firstName:
-                    firstName.trim(),
-                lastName:
-                    lastName.trim(),
-                email:
-                    email.trim() || null,
-                phone:
-                    phone.trim() || null,
-                status,
-            },
-        })
+        setValidationError(null)
+
+        if (!employeeNumber.trim()) {
+            setValidationError(
+                'Employee number is required.',
+            )
+            return
+        }
+
+        if (
+            !firstName.trim() ||
+            !lastName.trim()
+        ) {
+            setValidationError(
+                'First name and last name are required.',
+            )
+            return
+        }
+
+        if (payType === 'SALARY') {
+            if (!salaryAmount.trim()) {
+                setValidationError(
+                    'Salary amount is required.',
+                )
+                return
+            }
+
+            if (!payFrequency) {
+                setValidationError(
+                    'Pay frequency is required for salaried employees.',
+                )
+                return
+            }
+        }
+
+        if (
+            payType === 'HOURLY' &&
+            !hourlyRate.trim()
+        ) {
+            setValidationError(
+                'Hourly rate is required.',
+            )
+            return
+        }
+
+        const normalizedSsn =
+            socialSecurityNumber.replace(
+                /\D/g,
+                '',
+            )
+
+        if (
+            socialSecurityNumber.trim() &&
+            normalizedSsn.length !== 9
+        ) {
+            setValidationError(
+                'Social Security Number must contain exactly 9 digits.',
+            )
+            return
+        }
+
+        try {
+            await updateEmployee.mutateAsync({
+                employeeId,
+
+                request: {
+                    employeeNumber:
+                        employeeNumber.trim(),
+
+                    firstName:
+                        firstName.trim(),
+
+                    lastName:
+                        lastName.trim(),
+
+                    email:
+                        email.trim() || null,
+
+                    phone:
+                        phone.trim() || null,
+
+                    status,
+
+                    payType:
+                        payType || null,
+
+                    salaryAmount:
+                        payType === 'SALARY'
+                            ? salaryAmount.trim()
+                            : null,
+
+                    payFrequency:
+                        payType === 'SALARY'
+                            ? payFrequency || null
+                            : null,
+
+                    hourlyRate:
+                        payType === 'HOURLY'
+                            ? hourlyRate.trim()
+                            : null,
+
+                    socialSecurityNumber:
+                        normalizedSsn || null,
+                },
+            })
+
+            /*
+             * Do not keep the submitted
+             * SSN in component state.
+             */
+            setSocialSecurityNumber('')
+        } catch {
+            // Mutation error is rendered below.
+        }
     }
 
     async function handleSaveRoles() {
@@ -261,13 +440,46 @@ export function EditEmployeePage() {
         setEmployeeNumber(
             employee.employeeNumber,
         )
-        setFirstName(employee.firstName)
-        setLastName(employee.lastName)
-        setEmail(employee.email ?? '')
-        setPhone(employee.phone ?? '')
+
+        setFirstName(
+            employee.firstName,
+        )
+
+        setLastName(
+            employee.lastName,
+        )
+
+        setEmail(
+            employee.email ?? '',
+        )
+
+        setPhone(
+            employee.phone ?? '',
+        )
+
         setStatus(
             employee.status as EmployeeStatus,
         )
+
+        setPayType(
+            employee.payType ?? '',
+        )
+
+        setSalaryAmount(
+            employee.salaryAmount ?? '',
+        )
+
+        setPayFrequency(
+            employee.payFrequency ?? '',
+        )
+
+        setHourlyRate(
+            employee.hourlyRate ?? '',
+        )
+
+        setSocialSecurityNumber('')
+        setValidationError(null)
+
         updateEmployee.reset()
     }
 
@@ -275,6 +487,7 @@ export function EditEmployeePage() {
         setSelectedRoles(
             new Set(originalRoleIds),
         )
+
         updateRoles.reset()
     }
 
@@ -308,82 +521,137 @@ export function EditEmployeePage() {
                 </h1>
 
                 <p className="mt-1 text-sm text-gray-600">
-                    Update employee information and
-                    assigned roles.
+                    Update employee information,
+                    compensation, sensitive data
+                    and assigned roles.
                 </p>
             </div>
 
             {canUpdate && (
                 <form
-                    onSubmit={handleSaveEmployee}
+                    onSubmit={
+                        handleSaveEmployee
+                    }
                 >
                     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+
+                        {/* Employee information */}
                         <div className="border-b border-gray-200 px-6 py-5">
                             <h2 className="text-base font-semibold text-gray-900">
                                 Employee information
                             </h2>
 
                             <p className="mt-1 text-sm text-gray-500">
-                                Update the employee's basic
-                                details and status.
+                                Update the employee's
+                                basic details and status.
                             </p>
                         </div>
 
                         <div className="space-y-6 px-6 py-6">
+                            {validationError && (
+                                <ErrorAlert
+                                    message={
+                                        validationError
+                                    }
+                                />
+                            )}
+
                             {updateEmployee.isError && (
                                 <ErrorAlert
                                     message={
-                                        employeeError?.message ??
+                                        employeeError
+                                            ?.message ??
                                         'Unable to update employee.'
                                     }
                                 />
                             )}
 
-                            {updateEmployee.isSuccess && (
-                                <SuccessAlert
-                                    message="Employee updated successfully."
-                                />
-                            )}
+                            {updateEmployee.isSuccess &&
+                                !validationError && (
+                                    <SuccessAlert
+                                        message="Employee updated successfully."
+                                    />
+                                )}
 
                             <FormField
                                 label="Employee number"
                                 description="Internal employee identifier."
                             >
                                 <input
-                                    value={employeeNumber}
-                                    onChange={(event) =>
+                                    value={
+                                        employeeNumber
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) => {
                                         setEmployeeNumber(
-                                            event.target.value,
+                                            event
+                                                .target
+                                                .value,
                                         )
-                                    }
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
                                     required
-                                    className={inputClasses}
+                                    className={
+                                        inputClasses
+                                    }
                                 />
                             </FormField>
 
-                            <FormField label="First name">
+                            <FormField
+                                label="First name"
+                            >
                                 <input
-                                    value={firstName}
-                                    onChange={(event) =>
+                                    value={
+                                        firstName
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) => {
                                         setFirstName(
-                                            event.target.value,
+                                            event
+                                                .target
+                                                .value,
                                         )
-                                    }
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
                                     required
-                                    className={inputClasses}
+                                    className={
+                                        inputClasses
+                                    }
                                 />
                             </FormField>
 
-                            <FormField label="Last name">
+                            <FormField
+                                label="Last name"
+                            >
                                 <input
-                                    value={lastName}
-                                    onChange={(event) =>
-                                        setLastName(
-                                            event.target.value,
-                                        )
+                                    value={
+                                        lastName
                                     }
+                                    onChange={(
+                                        event,
+                                    ) => {
+                                        setLastName(
+                                            event
+                                                .target
+                                                .value,
+                                        )
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
                                     required
-                                    className={inputClasses}
+                                    className={
+                                        inputClasses
+                                    }
                                 />
                             </FormField>
 
@@ -391,12 +659,22 @@ export function EditEmployeePage() {
                                 <input
                                     type="email"
                                     value={email}
-                                    onChange={(event) =>
+                                    onChange={(
+                                        event,
+                                    ) => {
                                         setEmail(
-                                            event.target.value,
+                                            event
+                                                .target
+                                                .value,
                                         )
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
+                                    className={
+                                        inputClasses
                                     }
-                                    className={inputClasses}
                                 />
                             </FormField>
 
@@ -404,12 +682,22 @@ export function EditEmployeePage() {
                                 <input
                                     type="tel"
                                     value={phone}
-                                    onChange={(event) =>
+                                    onChange={(
+                                        event,
+                                    ) => {
                                         setPhone(
-                                            event.target.value,
+                                            event
+                                                .target
+                                                .value,
                                         )
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
+                                    className={
+                                        inputClasses
                                     }
-                                    className={inputClasses}
                                 />
                             </FormField>
 
@@ -419,13 +707,21 @@ export function EditEmployeePage() {
                             >
                                 <select
                                     value={status}
-                                    onChange={(event) =>
+                                    onChange={(
+                                        event,
+                                    ) => {
                                         setStatus(
                                             event.target
                                                 .value as EmployeeStatus,
                                         )
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
+                                    className={
+                                        inputClasses
                                     }
-                                    className={inputClasses}
                                 >
                                     <option value="ACTIVE">
                                         Active
@@ -438,14 +734,299 @@ export function EditEmployeePage() {
                             </FormField>
                         </div>
 
+                        {/* Compensation */}
+                        <div className="border-t border-gray-200">
+                            <div className="border-b border-gray-200 px-6 py-5">
+                                <h2 className="text-base font-semibold text-gray-900">
+                                    Compensation
+                                </h2>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Configure how this
+                                    employee is paid.
+                                </p>
+                            </div>
+
+                            <div className="space-y-6 px-6 py-6">
+                                <FormField
+                                    label="Pay type"
+                                    description="Choose salary or hourly compensation."
+                                >
+                                    <select
+                                        value={
+                                            payType
+                                        }
+                                        onChange={(
+                                            event,
+                                        ) => {
+                                            const value =
+                                                event
+                                                    .target
+                                                    .value as
+                                                    | EmployeePayType
+                                                    | ''
+
+                                            setPayType(
+                                                value,
+                                            )
+
+                                            setValidationError(
+                                                null,
+                                            )
+
+                                            if (
+                                                value ===
+                                                'SALARY'
+                                            ) {
+                                                setHourlyRate(
+                                                    '',
+                                                )
+                                            }
+
+                                            if (
+                                                value ===
+                                                'HOURLY'
+                                            ) {
+                                                setSalaryAmount(
+                                                    '',
+                                                )
+
+                                                setPayFrequency(
+                                                    '',
+                                                )
+                                            }
+                                        }}
+                                        className={
+                                            inputClasses
+                                        }
+                                    >
+                                        <option
+                                            value=""
+                                            disabled
+                                        >
+                                            Select pay
+                                            type
+                                        </option>
+
+                                        <option value="SALARY">
+                                            Salary
+                                        </option>
+
+                                        <option value="HOURLY">
+                                            Hourly
+                                        </option>
+                                    </select>
+                                </FormField>
+
+                                {payType ===
+                                    'SALARY' && (
+                                    <>
+                                        <FormField
+                                            label="Salary amount"
+                                            description="Employee salary amount."
+                                        >
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                value={
+                                                    salaryAmount
+                                                }
+                                                onChange={(
+                                                    event,
+                                                ) => {
+                                                    setSalaryAmount(
+                                                        event
+                                                            .target
+                                                            .value,
+                                                    )
+
+                                                    setValidationError(
+                                                        null,
+                                                    )
+                                                }}
+                                                placeholder="65000.00"
+                                                required
+                                                className={
+                                                    inputClasses
+                                                }
+                                            />
+                                        </FormField>
+
+                                        <FormField
+                                            label="Pay frequency"
+                                            description="How often this employee is paid."
+                                        >
+                                            <select
+                                                value={
+                                                    payFrequency
+                                                }
+                                                onChange={(
+                                                    event,
+                                                ) => {
+                                                    setPayFrequency(
+                                                        event
+                                                            .target
+                                                            .value as EmployeePayFrequency,
+                                                    )
+
+                                                    setValidationError(
+                                                        null,
+                                                    )
+                                                }}
+                                                required
+                                                className={
+                                                    inputClasses
+                                                }
+                                            >
+                                                <option value="">
+                                                    Select
+                                                    frequency
+                                                </option>
+
+                                                <option value="DAILY">
+                                                    Daily
+                                                </option>
+
+                                                <option value="WEEKLY">
+                                                    Weekly
+                                                </option>
+
+                                                <option value="BIWEEKLY">
+                                                    Every
+                                                    two weeks
+                                                </option>
+
+                                                <option value="MONTHLY">
+                                                    Monthly
+                                                </option>
+                                            </select>
+                                        </FormField>
+                                    </>
+                                )}
+
+                                {payType ===
+                                    'HOURLY' && (
+                                    <FormField
+                                        label="Hourly rate"
+                                        description="Amount paid per hour."
+                                    >
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={
+                                                hourlyRate
+                                            }
+                                            onChange={(
+                                                event,
+                                            ) => {
+                                                setHourlyRate(
+                                                    event
+                                                        .target
+                                                        .value,
+                                                )
+
+                                                setValidationError(
+                                                    null,
+                                                )
+                                            }}
+                                            placeholder="25.50"
+                                            required
+                                            className={
+                                                inputClasses
+                                            }
+                                        />
+                                    </FormField>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Sensitive information */}
+                        <div className="border-t border-gray-200">
+                            <div className="border-b border-gray-200 px-6 py-5">
+                                <h2 className="text-base font-semibold text-gray-900">
+                                    Sensitive
+                                    information
+                                </h2>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Protected employee
+                                    information.
+                                </p>
+                            </div>
+
+                            <div className="space-y-6 px-6 py-6">
+                                <FormField
+                                    label="Social Security Number"
+                                    description={
+                                        employee.socialSecurityLast4
+                                            ? `Current SSN: •••-••-${employee.socialSecurityLast4}`
+                                            : 'No Social Security Number is currently stored.'
+                                    }
+                                >
+                                    <input
+                                        type="password"
+                                        inputMode="numeric"
+                                        value={
+                                            socialSecurityNumber
+                                        }
+                                        onChange={(
+                                            event,
+                                        ) => {
+                                            setSocialSecurityNumber(
+                                                event
+                                                    .target
+                                                    .value,
+                                            )
+
+                                            setValidationError(
+                                                null,
+                                            )
+                                        }}
+                                        placeholder={
+                                            employee.socialSecurityLast4
+                                                ? 'Enter a new SSN to replace it'
+                                                : '123-45-6789'
+                                        }
+                                        autoComplete="off"
+                                        className={
+                                            inputClasses
+                                        }
+                                    />
+
+                                    <div className="mt-2 space-y-1">
+                                        <p className="text-xs text-gray-500">
+                                            Leave this
+                                            field blank
+                                            to keep the
+                                            existing Social
+                                            Security Number.
+                                        </p>
+
+                                        <p className="text-xs text-gray-500">
+                                            The full SSN is
+                                            encrypted and
+                                            will not be
+                                            shown again
+                                            after saving.
+                                        </p>
+                                    </div>
+                                </FormField>
+                            </div>
+                        </div>
+
+                        {/* Employee save actions */}
                         <div className="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
                             <button
                                 type="button"
-                                onClick={resetEmployeeFields}
+                                onClick={
+                                    resetEmployeeFields
+                                }
                                 disabled={
                                     !employeeHasChanges
                                 }
-                                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:opacity-50"
+                                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Cancel
                             </button>
@@ -457,9 +1038,10 @@ export function EditEmployeePage() {
                                     !employeeHasChanges ||
                                     !employeeNumber.trim() ||
                                     !firstName.trim() ||
-                                    !lastName.trim()
+                                    !lastName.trim() ||
+                                    !payType
                                 }
-                                className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:opacity-50"
+                                className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {updateEmployee.isPending
                                     ? 'Saving...'
@@ -470,7 +1052,15 @@ export function EditEmployeePage() {
                 </form>
             )}
 
-            <div className={`${canUpdate ? 'mt-6' : ''} overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs`}>
+            {/* Roles */}
+            <div
+                className={[
+                    canUpdate
+                        ? 'mt-6'
+                        : '',
+                    'overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs',
+                ].join(' ')}
+            >
                 <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5">
                     <div>
                         <h2 className="text-base font-semibold text-gray-900">
@@ -478,8 +1068,9 @@ export function EditEmployeePage() {
                         </h2>
 
                         <p className="mt-1 text-sm text-gray-500">
-                            Select the roles assigned to
-                            this employee.
+                            Select the roles
+                            assigned to this
+                            employee.
                         </p>
                     </div>
 
@@ -493,7 +1084,8 @@ export function EditEmployeePage() {
                     <div className="px-6 pt-5">
                         <ErrorAlert
                             message={
-                                rolesError?.message ??
+                                rolesError
+                                    ?.message ??
                                 'Unable to update employee roles.'
                             }
                         />
@@ -515,73 +1107,86 @@ export function EditEmployeePage() {
                         </p>
 
                         <p className="mt-1 text-sm text-gray-500">
-                            Create a tenant role before
-                            assigning roles to employees.
+                            Create a tenant
+                            role before assigning
+                            roles to employees.
                         </p>
                     </div>
                 ) : (
                     <div className="grid gap-3 p-6 md:grid-cols-2">
-                        {tenantRoles.map((role) => {
-                            const selected =
-                                selectedRoles.has(
-                                    role.id,
-                                )
+                        {tenantRoles.map(
+                            (role) => {
+                                const selected =
+                                    selectedRoles.has(
+                                        role.id,
+                                    )
 
-                            return (
-                                <button
-                                    key={role.id}
-                                    type="button"
-                                    disabled={
-                                        !canManageRoles
-                                    }
-                                    onClick={() =>
-                                        toggleRole(role.id)
-                                    }
-                                    className={[
-                                        'flex items-start gap-3 rounded-lg border p-4 text-left transition',
-                                        selected
-                                            ? 'border-gray-400 bg-gray-50'
-                                            : 'border-gray-200 bg-white',
-                                        canManageRoles
-                                            ? 'hover:bg-gray-50'
-                                            : 'cursor-default',
-                                    ].join(' ')}
-                                >
-                                    <div
+                                return (
+                                    <button
+                                        key={
+                                            role.id
+                                        }
+                                        type="button"
+                                        disabled={
+                                            !canManageRoles
+                                        }
+                                        onClick={() =>
+                                            toggleRole(
+                                                role.id,
+                                            )
+                                        }
                                         className={[
-                                            'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border',
+                                            'flex items-start gap-3 rounded-lg border p-4 text-left transition',
                                             selected
-                                                ? 'border-gray-900 bg-gray-900 text-white'
-                                                : 'border-gray-300 bg-white',
-                                        ].join(' ')}
-                                    >
-                                        {selected && (
-                                            <Check className="size-3.5" />
+                                                ? 'border-gray-400 bg-gray-50'
+                                                : 'border-gray-200 bg-white',
+                                            canManageRoles
+                                                ? 'hover:bg-gray-50'
+                                                : 'cursor-default',
+                                        ].join(
+                                            ' ',
                                         )}
-                                    </div>
+                                    >
+                                        <div
+                                            className={[
+                                                'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border',
+                                                selected
+                                                    ? 'border-gray-900 bg-gray-900 text-white'
+                                                    : 'border-gray-300 bg-white',
+                                            ].join(
+                                                ' ',
+                                            )}
+                                        >
+                                            {selected && (
+                                                <Check className="size-3.5" />
+                                            )}
+                                        </div>
 
-                                    <div>
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-semibold text-gray-900">
-                                                {role.name}
-                                            </p>
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <p className="text-sm font-semibold text-gray-900">
+                                                    {
+                                                        role.name
+                                                    }
+                                                </p>
 
-                                            {role.status !==
-                                                'ACTIVE' && (
+                                                {role.status !==
+                                                    'ACTIVE' && (
                                                     <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">
                                                         Inactive
                                                     </span>
                                                 )}
-                                        </div>
+                                            </div>
 
-                                        <p className="mt-1 text-sm text-gray-500">
-                                            {role.description ??
-                                                'No description'}
-                                        </p>
-                                    </div>
-                                </button>
-                            )
-                        })}
+                                            <p className="mt-1 text-sm text-gray-500">
+                                                {role.description ??
+                                                    'No description'}
+                                            </p>
+                                        </div>
+                                    </button>
+                                )
+                            },
+                        )}
                     </div>
                 )}
 
@@ -590,9 +1195,13 @@ export function EditEmployeePage() {
                         <div className="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
                             <button
                                 type="button"
-                                onClick={resetRoles}
-                                disabled={!rolesChanged}
-                                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:opacity-50"
+                                onClick={
+                                    resetRoles
+                                }
+                                disabled={
+                                    !rolesChanged
+                                }
+                                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Cancel
                             </button>
@@ -606,7 +1215,7 @@ export function EditEmployeePage() {
                                     updateRoles.isPending ||
                                     !rolesChanged
                                 }
-                                className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:opacity-50"
+                                className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {updateRoles.isPending
                                     ? 'Saving...'
@@ -622,7 +1231,7 @@ export function EditEmployeePage() {
 type FormFieldProps = {
     label: string
     description?: string
-    children: React.ReactNode
+    children: ReactNode
 }
 
 function FormField({
@@ -679,6 +1288,7 @@ const inputClasses = [
     'bg-white px-3',
     'text-sm text-gray-900',
     'shadow-xs outline-none',
+    'placeholder:text-gray-400',
     'focus:border-gray-400',
     'focus:ring-2 focus:ring-gray-100',
 ].join(' ')

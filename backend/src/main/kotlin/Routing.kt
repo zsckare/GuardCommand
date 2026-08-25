@@ -27,6 +27,7 @@ import com.modules.company.companyRoutes
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.employeeRoutes
+import com.security.AesGcmFieldEncryptionService
 import com.security.Argon2PasswordHasher
 import com.security.DefaultSecureTokenGenerator
 import com.security.JwtTokenService
@@ -40,10 +41,18 @@ fun Application.configureRouting() {
 
 
     val employeeRepository = EmployeeRepository()
-
+    val fieldEncryptionService =
+        AesGcmFieldEncryptionService(
+            environment.config
+                .property(
+                    "security.pii.encryptionKey"
+                )
+                .getString()
+        )
     val employeeService = EmployeeService(
         repository = employeeRepository,
         companyRepository = companyRepository,
+        fieldEncryptionService = fieldEncryptionService,
     )
 
     val credentialsRepository =

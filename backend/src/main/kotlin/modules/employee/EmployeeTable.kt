@@ -38,6 +38,36 @@ object EmployeesTable : Table("employees") {
     val createdAt = timestampWithTimeZone("created_at")
 
     val updatedAt = timestampWithTimeZone("updated_at")
+    val payType =
+        varchar("pay_type", 20)
+            .nullable()
 
+    val salaryAmount =
+        decimal(
+            "salary_amount",
+            precision = 12,
+            scale = 2,
+        )
+            .nullable()
+
+    val payFrequency =
+        varchar("pay_frequency", 20)
+            .nullable()
+
+    val hourlyRate =
+        decimal(
+            "hourly_rate",
+            precision = 12,
+            scale = 2,
+        )
+            .nullable()
+
+    val ssnEncrypted =
+        text("ssn_encrypted")
+            .nullable()
+
+    val ssnLast4 =
+        varchar("ssn_last4", 4)
+            .nullable()
     override val primaryKey = PrimaryKey(id)
 }

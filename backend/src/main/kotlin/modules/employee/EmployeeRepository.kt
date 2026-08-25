@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -21,6 +22,12 @@ class EmployeeRepository {
         lastName: String,
         email: String?,
         phone: String?,
+        payType: EmployeePayType? = null,
+        salaryAmount: BigDecimal? = null,
+        payFrequency: EmployeePayFrequency? = null,
+        hourlyRate: BigDecimal? = null,
+        ssnEncrypted: String? = null,
+        ssnLast4: String? = null,
     ): Employee = dbQuery {
         createInTransaction(
             companyId = companyId,
@@ -29,6 +36,12 @@ class EmployeeRepository {
             lastName = lastName,
             email = email,
             phone = phone,
+            payType = payType,
+            salaryAmount = salaryAmount,
+            payFrequency = payFrequency,
+            hourlyRate = hourlyRate,
+            ssnEncrypted = ssnEncrypted,
+            ssnLast4 = ssnLast4,
         )
     }
 
@@ -39,6 +52,12 @@ class EmployeeRepository {
         lastName: String,
         email: String?,
         phone: String?,
+        payType: EmployeePayType? = null,
+        salaryAmount: BigDecimal? = null,
+        payFrequency: EmployeePayFrequency? = null,
+        hourlyRate: BigDecimal? = null,
+        ssnEncrypted: String? = null,
+        ssnLast4: String? = null,
         accessStatus: EmployeeAccessStatus =
             EmployeeAccessStatus.DISABLED,
     ): Employee {
@@ -48,12 +67,29 @@ class EmployeeRepository {
         EmployeesTable.insert {
             it[EmployeesTable.id] = id
             it[EmployeesTable.companyId] = companyId
-            it[EmployeesTable.employeeNumber] =
-                employeeNumber
+            it[EmployeesTable.employeeNumber] = employeeNumber
             it[EmployeesTable.firstName] = firstName
             it[EmployeesTable.lastName] = lastName
             it[EmployeesTable.email] = email
             it[EmployeesTable.phone] = phone
+
+            it[EmployeesTable.payType] =
+                payType?.name
+
+            it[EmployeesTable.salaryAmount] =
+                salaryAmount
+
+            it[EmployeesTable.payFrequency] =
+                payFrequency?.name
+
+            it[EmployeesTable.hourlyRate] =
+                hourlyRate
+
+            it[EmployeesTable.ssnEncrypted] =
+                ssnEncrypted
+
+            it[EmployeesTable.ssnLast4] =
+                ssnLast4
 
             it[EmployeesTable.status] =
                 EmployeeStatus.ACTIVE.name
@@ -66,7 +102,6 @@ class EmployeeRepository {
             it[EmployeesTable.isDeleted] = false
             it[EmployeesTable.createdAt] = now
             it[EmployeesTable.updatedAt] = now
-
         }
 
         return Employee(
@@ -77,6 +112,13 @@ class EmployeeRepository {
             lastName = lastName,
             email = email,
             phone = phone,
+
+            payType = payType,
+            salaryAmount = salaryAmount,
+            payFrequency = payFrequency,
+            hourlyRate = hourlyRate,
+            socialSecurityLast4 = ssnLast4,
+
             status = EmployeeStatus.ACTIVE,
             accessStatus = accessStatus,
             authSubject = null,
@@ -148,49 +190,98 @@ class EmployeeRepository {
         email: String?,
         phone: String?,
         status: EmployeeStatus?,
+
+        payType: EmployeePayType?,
+        salaryAmount: BigDecimal?,
+        payFrequency: EmployeePayFrequency?,
+        hourlyRate: BigDecimal?,
+
+        ssnEncrypted: String?,
+        ssnLast4: String?,
     ): Employee? = dbQuery {
-        val now = OffsetDateTime.now(ZoneOffset.UTC)
 
-        val updatedRows = EmployeesTable.update(
-            where = {
-                (EmployeesTable.id eq id) and
-                        (EmployeesTable.isDeleted eq false)
-            }
-        ) {
-            employeeNumber?.let { value ->
-                it[EmployeesTable.employeeNumber] = value
-            }
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
 
-            firstName?.let { value ->
-                it[EmployeesTable.firstName] = value
-            }
+        val updatedRows =
+            EmployeesTable.update(
+                where = {
+                    (EmployeesTable.id eq id) and
+                            (EmployeesTable.isDeleted eq false)
+                }
+            ) {
+                employeeNumber?.let { value ->
+                    it[EmployeesTable.employeeNumber] =
+                        value
+                }
 
-            lastName?.let { value ->
-                it[EmployeesTable.lastName] = value
-            }
+                firstName?.let { value ->
+                    it[EmployeesTable.firstName] =
+                        value
+                }
 
-            email?.let { value ->
-                it[EmployeesTable.email] = value
-            }
+                lastName?.let { value ->
+                    it[EmployeesTable.lastName] =
+                        value
+                }
 
-            phone?.let { value ->
-                it[EmployeesTable.phone] = value
-            }
+                email?.let { value ->
+                    it[EmployeesTable.email] =
+                        value
+                }
 
-            status?.let { value ->
-                it[EmployeesTable.status] = value.name
-            }
+                phone?.let { value ->
+                    it[EmployeesTable.phone] =
+                        value
+                }
 
-            it[EmployeesTable.version] = EmployeesTable.version plus 1L
-            it[EmployeesTable.updatedAt] = now
-        }
+                status?.let { value ->
+                    it[EmployeesTable.status] =
+                        value.name
+                }
+
+                // Compensation is always written as a unit.
+                it[EmployeesTable.payType] =
+                    payType?.name
+
+                it[EmployeesTable.salaryAmount] =
+                    salaryAmount
+
+                it[EmployeesTable.payFrequency] =
+                    payFrequency?.name
+
+                it[EmployeesTable.hourlyRate] =
+                    hourlyRate
+
+                // SSN only changes if a new one was provided.
+                if (
+                    ssnEncrypted != null &&
+                    ssnLast4 != null
+                ) {
+                    it[EmployeesTable.ssnEncrypted] =
+                        ssnEncrypted
+
+                    it[EmployeesTable.ssnLast4] =
+                        ssnLast4
+                }
+
+                it[EmployeesTable.version] =
+                    EmployeesTable.version plus 1L
+
+                it[EmployeesTable.updatedAt] =
+                    now
+            }
 
         if (updatedRows == 0) {
             null
         } else {
             EmployeesTable
                 .selectAll()
-                .where { EmployeesTable.id eq id }
+                .where {
+                    EmployeesTable.id eq id
+                }
                 .singleOrNull()
                 ?.toEmployee()
         }
@@ -214,6 +305,33 @@ class EmployeeRepository {
             authSubject = this[EmployeesTable.authSubject],
             version = this[EmployeesTable.version],
             isDeleted = this[EmployeesTable.isDeleted],
+            payType =
+                this[EmployeesTable.payType]
+                    ?.let(
+                        EmployeePayType::valueOf
+                    ),
+
+            salaryAmount =
+                this[
+                    EmployeesTable.salaryAmount
+                ],
+
+            payFrequency =
+                this[
+                    EmployeesTable.payFrequency
+                ]?.let(
+                    EmployeePayFrequency::valueOf
+                ),
+
+            hourlyRate =
+                this[
+                    EmployeesTable.hourlyRate
+                ],
+
+            socialSecurityLast4 =
+                this[
+                    EmployeesTable.ssnLast4
+                ],
             createdAt = this[EmployeesTable.createdAt].toInstant(),
             updatedAt = this[EmployeesTable.updatedAt].toInstant(),
         )

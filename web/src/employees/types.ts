@@ -1,3 +1,18 @@
+
+export type EmployeeStatus =
+    | 'ACTIVE'
+    | 'INACTIVE'
+
+export type EmployeePayFrequency =
+    | 'DAILY'
+    | 'WEEKLY'
+    | 'BIWEEKLY'
+    | 'MONTHLY'
+export type EmployeePayType =
+    | 'SALARY'
+    | 'HOURLY'
+
+
 export type Employee = {
     id: string
     companyId: string
@@ -6,6 +21,13 @@ export type Employee = {
     lastName: string
     email: string | null
     phone: string | null
+
+    payType: EmployeePayType | null
+    salaryAmount: string | null
+    payFrequency: EmployeePayFrequency | null
+    hourlyRate: string | null
+    socialSecurityLast4: string | null
+
     status: string
     accessStatus: string
 }
@@ -16,7 +38,15 @@ export type CreateEmployeeRequest = {
     lastName: string
     email: string | null
     phone: string | null
+
+    payType: EmployeePayType | null
+    salaryAmount: string | null
+    payFrequency: EmployeePayFrequency | null
+    hourlyRate: string | null
+
+    socialSecurityNumber: string | null
 }
+
 
 export type EmployeeRole = {
     id: string
@@ -37,9 +67,6 @@ export type EmployeeRolesResponse = {
 export type UpdateEmployeeRolesRequest = {
     roleIds: string[]
 }
-export type EmployeeStatus =
-    | 'ACTIVE'
-    | 'INACTIVE'
 
 export type UpdateEmployeeRequest = {
     employeeNumber?: string
@@ -47,5 +74,13 @@ export type UpdateEmployeeRequest = {
     lastName?: string
     email?: string | null
     phone?: string | null
-    status?: EmployeeStatus
+
+    payType?: EmployeePayType | null
+    salaryAmount?: string | null
+    payFrequency?: EmployeePayFrequency | null
+    hourlyRate?: string | null
+
+    socialSecurityNumber?: string | null
+
+    status?: string
 }

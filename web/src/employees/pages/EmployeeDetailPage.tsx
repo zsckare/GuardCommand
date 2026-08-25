@@ -128,6 +128,7 @@ export function EmployeeDetailPage() {
                 )}
             </div>
 
+            {/* Employee information */}
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
                 <div className="border-b border-gray-200 px-6 py-5">
                     <h2 className="text-base font-semibold text-gray-900">
@@ -187,6 +188,100 @@ export function EmployeeDetailPage() {
                 </div>
             </div>
 
+            {/* Compensation */}
+            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                <div className="border-b border-gray-200 px-6 py-5">
+                    <h2 className="text-base font-semibold text-gray-900">
+                        Compensation
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        Pay type and compensation
+                        details.
+                    </p>
+                </div>
+
+                <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
+                    <InfoItem
+                        label="Pay type"
+                        value={
+                            employee.payType
+                                ? formatStatus(
+                                      employee.payType,
+                                  )
+                                : 'Not configured'
+                        }
+                    />
+
+                    {employee.payType ===
+                        'HOURLY' && (
+                        <InfoItem
+                            label="Hourly rate"
+                            value={
+                                employee.hourlyRate
+                                    ? formatCurrency(
+                                          employee.hourlyRate,
+                                      )
+                                    : '—'
+                            }
+                        />
+                    )}
+
+                    {employee.payType ===
+                        'SALARY' && (
+                        <>
+                            <InfoItem
+                                label="Salary amount"
+                                value={
+                                    employee.salaryAmount
+                                        ? formatCurrency(
+                                              employee.salaryAmount,
+                                          )
+                                        : '—'
+                                }
+                            />
+
+                            <InfoItem
+                                label="Pay frequency"
+                                value={
+                                    employee.payFrequency
+                                        ? formatPayFrequency(
+                                              employee.payFrequency,
+                                          )
+                                        : '—'
+                                }
+                            />
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {/* Sensitive information */}
+            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                <div className="border-b border-gray-200 px-6 py-5">
+                    <h2 className="text-base font-semibold text-gray-900">
+                        Sensitive information
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        Protected employee
+                        information.
+                    </p>
+                </div>
+
+                <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
+                    <InfoItem
+                        label="Social Security Number"
+                        value={
+                            employee.socialSecurityLast4
+                                ? `•••-••-${employee.socialSecurityLast4}`
+                                : 'Not provided'
+                        }
+                    />
+                </div>
+            </div>
+
+            {/* Roles */}
             <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
                 <div className="border-b border-gray-200 px-6 py-5">
                     <div className="flex items-center gap-2">
@@ -318,4 +413,46 @@ function formatStatus(
         .replace(/\b\w/g, (letter) =>
             letter.toUpperCase(),
         )
+}
+
+function formatPayFrequency(
+    value: string,
+): string {
+    switch (value) {
+        case 'DAILY':
+            return 'Daily'
+
+        case 'WEEKLY':
+            return 'Weekly'
+
+        case 'BIWEEKLY':
+            return 'Every two weeks'
+
+        case 'MONTHLY':
+            return 'Monthly'
+
+        default:
+            return formatStatus(value)
+    }
+}
+
+function formatCurrency(
+    value: string,
+): string {
+    const amount =
+        Number.parseFloat(value)
+
+    if (Number.isNaN(amount)) {
+        return value
+    }
+
+    return new Intl.NumberFormat(
+        'en-US',
+        {
+            style: 'currency',
+            currency: 'USD',
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        },
+    ).format(amount)
 }

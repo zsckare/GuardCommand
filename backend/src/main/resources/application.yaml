@@ -29,3 +29,6 @@ auth:
 cors:
   allowedOrigins:
     - http://localhost:5173
+security:
+  pii:
+    encryptionKey: ${EMPLOYEE_PII_ENCRYPTION_KEY}
