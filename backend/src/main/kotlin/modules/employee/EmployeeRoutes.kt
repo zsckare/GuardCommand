@@ -30,17 +30,24 @@ fun Route.employeeRoutes(
                     call.authenticatedUser()
 
                 authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "employee.create",
+                    employeeId =
+                        user.employeeId,
+                    permission =
+                        "employee.create",
                 )
 
                 val request =
-                    call.receive<CreateEmployeeRequest>()
+                    call.receive<
+                            CreateEmployeeRequest
+                            >()
 
                 val employee =
                     service.create(
-                        companyId = user.companyId,
-                        request = request,
+                        companyId =
+                            user.companyId,
+
+                        request =
+                            request,
                     )
 
                 call.respond(
@@ -57,13 +64,19 @@ fun Route.employeeRoutes(
                     call.authenticatedUser()
 
                 authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "employee.view",
+                    employeeId =
+                        user.employeeId,
+                    permission =
+                        "employee.view",
                 )
 
                 val employees =
                     service.findAllByCompany(
-                        user.companyId
+                        companyId =
+                            user.companyId,
+
+                        currentEmployeeId =
+                            user.employeeId,
                     )
                         .map {
                             it.toResponse()
@@ -78,30 +91,33 @@ fun Route.employeeRoutes(
             /*
              * GET /api/v1/employees/{employeeId}/branches
              *
-             * IMPORTANT:
-             * This route must stay before
-             * /{employeeId} routes if more
-             * nested employee routes are added.
+             * This route should remain before
+             * /{employeeId}.
              */
             get("/{employeeId}/branches") {
                 val user =
                     call.authenticatedUser()
 
                 authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "employee.view",
+                    employeeId =
+                        user.employeeId,
+                    permission =
+                        "employee.view",
                 )
 
                 val employeeId =
-                    call.parameters["employeeId"]
+                    call.parameters[
+                        "employeeId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
-                            details = mapOf(
-                                "employeeId" to
-                                        "invalid_format",
-                            ),
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "invalid_format",
+                                ),
                         )
 
                 val branchAccess =
@@ -109,6 +125,9 @@ fun Route.employeeRoutes(
                         .findByEmployee(
                             companyId =
                                 user.companyId,
+
+                            currentEmployeeId =
+                                user.employeeId,
 
                             employeeId =
                                 employeeId,
@@ -123,28 +142,33 @@ fun Route.employeeRoutes(
             /*
              * PUT /api/v1/employees/{employeeId}/branches
              *
-             * Replaces the complete branch
-             * access list for the employee.
+             * Replaces the complete Branch
+             * Access list for the employee.
              */
             put("/{employeeId}/branches") {
                 val user =
                     call.authenticatedUser()
 
                 authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "employee.update",
+                    employeeId =
+                        user.employeeId,
+                    permission =
+                        "employee.update",
                 )
 
                 val employeeId =
-                    call.parameters["employeeId"]
+                    call.parameters[
+                        "employeeId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
-                            details = mapOf(
-                                "employeeId" to
-                                        "invalid_format",
-                            ),
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "invalid_format",
+                                ),
                         )
 
                 val request =
@@ -157,6 +181,9 @@ fun Route.employeeRoutes(
                         .replace(
                             companyId =
                                 user.companyId,
+
+                            currentEmployeeId =
+                                user.employeeId,
 
                             employeeId =
                                 employeeId,
@@ -176,28 +203,40 @@ fun Route.employeeRoutes(
              */
             get("/{employeeId}") {
                 val employeeId =
-                    call.parameters["employeeId"]
+                    call.parameters[
+                        "employeeId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
-                            details = mapOf(
-                                "employeeId" to
-                                        "invalid_format",
-                            ),
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "invalid_format",
+                                ),
                         )
 
                 val user =
                     call.authenticatedUser()
 
                 authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "employee.view",
+                    employeeId =
+                        user.employeeId,
+                    permission =
+                        "employee.view",
                 )
 
                 val employee =
                     service.findById(
-                        employeeId
+                        companyId =
+                            user.companyId,
+
+                        currentEmployeeId =
+                            user.employeeId,
+
+                        id =
+                            employeeId,
                     )
 
                 call.respond(
@@ -211,23 +250,28 @@ fun Route.employeeRoutes(
              */
             patch("/{employeeId}") {
                 val employeeId =
-                    call.parameters["employeeId"]
+                    call.parameters[
+                        "employeeId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
-                            details = mapOf(
-                                "employeeId" to
-                                        "invalid_format",
-                            ),
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "invalid_format",
+                                ),
                         )
 
                 val user =
                     call.authenticatedUser()
 
                 authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "employee.update",
+                    employeeId =
+                        user.employeeId,
+                    permission =
+                        "employee.update",
                 )
 
                 val request =
@@ -237,8 +281,17 @@ fun Route.employeeRoutes(
 
                 val employee =
                     service.update(
-                        id = employeeId,
-                        request = request,
+                        companyId =
+                            user.companyId,
+
+                        currentEmployeeId =
+                            user.employeeId,
+
+                        id =
+                            employeeId,
+
+                        request =
+                            request,
                     )
 
                 call.respond(

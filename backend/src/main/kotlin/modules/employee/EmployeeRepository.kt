@@ -4,6 +4,8 @@ import com.database.dbQuery
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -367,5 +369,60 @@ class EmployeeRepository {
                 .singleOrNull()
                 ?.toEmployee()
         }
+    }
+
+    suspend fun findAllByCompanyAndIds(
+        companyId: UUID,
+        employeeIds: List<UUID>,
+        includeEmployeeId: UUID,
+    ): List<Employee> = dbQuery {
+
+        if (employeeIds.isEmpty()) {
+            return@dbQuery EmployeesTable
+                .selectAll()
+                .where {
+                    (
+                            EmployeesTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    EmployeesTable.id eq
+                                            includeEmployeeId
+                                    ) and
+                            (
+                                    EmployeesTable.isDeleted eq
+                                            false
+                                    )
+                }
+                .map {
+                    it.toEmployee()
+                }
+        }
+
+        EmployeesTable
+            .selectAll()
+            .where {
+                (
+                        EmployeesTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                (
+                                        EmployeesTable.id inList
+                                                employeeIds
+                                        ) or
+                                        (
+                                                EmployeesTable.id eq
+                                                        includeEmployeeId
+                                                )
+                                ) and
+                        (
+                                EmployeesTable.isDeleted eq
+                                        false
+                                )
+            }
+            .map {
+                it.toEmployee()
+            }
     }
 }

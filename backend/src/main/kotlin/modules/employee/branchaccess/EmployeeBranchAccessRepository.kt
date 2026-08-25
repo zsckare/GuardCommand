@@ -4,6 +4,7 @@ import com.database.dbQuery
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -38,6 +39,35 @@ class EmployeeBranchAccessRepository {
                     EmployeeBranchAccessTable.branchId
                 ]
             }
+    }
+
+    suspend fun findEmployeeIdsByBranches(
+        companyId: UUID,
+        branchIds: List<UUID>,
+    ): List<UUID> = dbQuery {
+
+        if (branchIds.isEmpty()) {
+            return@dbQuery emptyList()
+        }
+
+        EmployeeBranchAccessTable
+            .selectAll()
+            .where {
+                (
+                        EmployeeBranchAccessTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                EmployeeBranchAccessTable.branchId inList
+                                        branchIds
+                                )
+            }
+            .map {
+                it[
+                    EmployeeBranchAccessTable.employeeId
+                ]
+            }
+            .distinct()
     }
 
     suspend fun replace(

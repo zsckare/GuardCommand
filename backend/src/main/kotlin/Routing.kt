@@ -1,6 +1,5 @@
 package com
 
-import com.common.NotFoundException
 import com.modules.auth.AuthService
 import com.modules.auth.CredentialsRepository
 import com.modules.auth.CredentialsService
@@ -57,12 +56,24 @@ import io.ktor.server.routing.*
 
 fun Application.configureRouting() {
 
+    /*
+     * Core repositories.
+     */
     val companyRepository =
         CompanyRepository()
 
     val employeeRepository =
         EmployeeRepository()
 
+    val branchRepository =
+        BranchRepository()
+
+    val employeeBranchAccessRepository =
+        EmployeeBranchAccessRepository()
+
+    /*
+     * Encryption.
+     */
     val fieldEncryptionService =
         AesGcmFieldEncryptionService(
             environment.config
@@ -72,6 +83,9 @@ fun Application.configureRouting() {
                 .getString()
         )
 
+    /*
+     * Employee.
+     */
     val employeeService =
         EmployeeService(
             repository =
@@ -82,8 +96,14 @@ fun Application.configureRouting() {
 
             fieldEncryptionService =
                 fieldEncryptionService,
+
+            branchAccessRepository =
+                employeeBranchAccessRepository,
         )
 
+    /*
+     * Credentials.
+     */
     val credentialsRepository =
         CredentialsRepository()
 
@@ -102,6 +122,9 @@ fun Application.configureRouting() {
                 passwordHasher,
         )
 
+    /*
+     * Auth.
+     */
     val sessionRepository =
         SessionRepository()
 
@@ -167,6 +190,9 @@ fun Application.configureRouting() {
                 secureTokenGenerator,
         )
 
+    /*
+     * Authorization.
+     */
     val roleRepository =
         RoleRepository()
 
@@ -211,6 +237,9 @@ fun Application.configureRouting() {
             authorizationRepository
         )
 
+    /*
+     * Company provisioning.
+     */
     val companyProvisioningService =
         CompanyProvisioningService(
             roleRepository =
@@ -295,19 +324,34 @@ fun Application.configureRouting() {
                 passwordHasher,
         )
 
-    val clientRepository =
-        ClientRepository()
-
-    val branchRepository =
-        BranchRepository()
-
+    /*
+     * Branch.
+     */
     val branchService =
         BranchService(
             branchRepository
         )
 
-    val employeeBranchAccessRepository =
-        EmployeeBranchAccessRepository()
+    /*
+     * Employee Branch Access.
+     */
+    val employeeBranchAccessService =
+        EmployeeBranchAccessService(
+            repository =
+                employeeBranchAccessRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            branchRepository =
+                branchRepository,
+        )
+
+    /*
+     * Clients.
+     */
+    val clientRepository =
+        ClientRepository()
 
     val clientService =
         ClientService(
@@ -324,6 +368,9 @@ fun Application.configureRouting() {
                 employeeBranchAccessRepository,
         )
 
+    /*
+     * Locations.
+     */
     val locationRepository =
         LocationRepository()
 
@@ -345,6 +392,9 @@ fun Application.configureRouting() {
                 employeeBranchAccessRepository,
         )
 
+    /*
+     * Sites.
+     */
     val siteRepository =
         SiteRepository()
 
@@ -357,6 +407,9 @@ fun Application.configureRouting() {
                 locationRepository,
         )
 
+    /*
+     * Payroll holidays.
+     */
     val holidayRepository =
         HolidayRepository()
 
@@ -366,6 +419,9 @@ fun Application.configureRouting() {
                 holidayRepository,
         )
 
+    /*
+     * Contracts.
+     */
     val contractRepository =
         ContractRepository()
 
@@ -381,19 +437,11 @@ fun Application.configureRouting() {
                 holidayRepository,
         )
 
-    val employeeBranchAccessService =
-        EmployeeBranchAccessService(
-            repository =
-                employeeBranchAccessRepository,
-
-            employeeRepository =
-                employeeRepository,
-
-            branchRepository =
-                branchRepository,
-        )
-
+    /*
+     * Routes.
+     */
     routing {
+
         get("/") {
             call.respondText(
                 "Hello, World!"

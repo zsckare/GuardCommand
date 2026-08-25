@@ -17,6 +17,7 @@ class EmployeeBranchAccessService(
 
     suspend fun findByEmployee(
         companyId: UUID,
+        currentEmployeeId: UUID,
         employeeId: UUID,
     ): EmployeeBranchAccessResponse {
 
@@ -24,6 +25,23 @@ class EmployeeBranchAccessService(
             companyId = companyId,
             employeeId = employeeId,
         )
+
+        /*
+         * Employees can always inspect their
+         * own Branch Access.
+         */
+        if (
+            currentEmployeeId !=
+            employeeId
+        ) {
+            requireSharedBranchAccess(
+                companyId = companyId,
+                currentEmployeeId =
+                    currentEmployeeId,
+                targetEmployeeId =
+                    employeeId,
+            )
+        }
 
         val branchIds =
             repository
@@ -42,6 +60,7 @@ class EmployeeBranchAccessService(
 
     suspend fun replace(
         companyId: UUID,
+        currentEmployeeId: UUID,
         employeeId: UUID,
         request:
         UpdateEmployeeBranchAccessRequest,
@@ -52,7 +71,17 @@ class EmployeeBranchAccessService(
             employeeId = employeeId,
         )
 
-        val branchIds =
+        /*
+         * The current employee must also
+         * belong to this Company.
+         */
+        validateEmployee(
+            companyId = companyId,
+            employeeId =
+                currentEmployeeId,
+        )
+
+        val requestedBranchIds =
             request.branchIds
                 .map {
                     it.toUUIDOrThrow(
@@ -61,25 +90,94 @@ class EmployeeBranchAccessService(
                 }
                 .distinct()
 
-        branchIds.forEach { branchId ->
-            branchRepository
-                .findByIdAndCompany(
-                    id = branchId,
+        /*
+         * First make sure every requested
+         * Branch belongs to this Company.
+         */
+        requestedBranchIds
+            .forEach { branchId ->
+
+                branchRepository
+                    .findByIdAndCompany(
+                        id = branchId,
+                        companyId =
+                            companyId,
+                    )
+                    ?: throw NotFoundException(
+                        code =
+                            "BRANCH_NOT_FOUND",
+                        message =
+                            "One or more requested branches do not exist.",
+                    )
+            }
+
+        val currentEmployeeBranchIds =
+            repository
+                .findBranchIdsByEmployee(
                     companyId = companyId,
+                    employeeId =
+                        currentEmployeeId,
                 )
-                ?: throw NotFoundException(
-                    code =
-                        "BRANCH_NOT_FOUND",
-                    message =
-                        "One or more requested branches do not exist.",
-                )
+
+        /*
+         * A user cannot grant Branch Access
+         * that they do not have themselves.
+         */
+        val containsUnauthorizedBranch =
+            requestedBranchIds.any {
+                it !in currentEmployeeBranchIds
+            }
+
+        if (containsUnauthorizedBranch) {
+            throw NotFoundException(
+                code =
+                    "BRANCH_NOT_FOUND",
+                message =
+                    "One or more requested branches do not exist.",
+            )
+        }
+
+        if (
+            currentEmployeeId !=
+            employeeId
+        ) {
+            val targetBranchIds =
+                repository
+                    .findBranchIdsByEmployee(
+                        companyId = companyId,
+                        employeeId =
+                            employeeId,
+                    )
+
+            /*
+             * Existing employees must share
+             * at least one Branch with the
+             * current employee.
+             *
+             * A target with no Branch Access
+             * is allowed here because this
+             * may be the initial assignment
+             * immediately after Create Employee.
+             */
+            if (targetBranchIds.isNotEmpty()) {
+                val hasSharedBranch =
+                    targetBranchIds.any {
+                        it in
+                                currentEmployeeBranchIds
+                    }
+
+                if (!hasSharedBranch) {
+                    throw employeeNotFound()
+                }
+            }
         }
 
         val result =
             repository.replace(
                 companyId = companyId,
                 employeeId = employeeId,
-                branchIds = branchIds,
+                branchIds =
+                    requestedBranchIds,
             )
 
         return EmployeeBranchAccessResponse(
@@ -88,6 +186,53 @@ class EmployeeBranchAccessService(
                     it.toString()
                 },
         )
+    }
+
+    private suspend fun requireSharedBranchAccess(
+        companyId: UUID,
+        currentEmployeeId: UUID,
+        targetEmployeeId: UUID,
+    ) {
+        if (
+            currentEmployeeId ==
+            targetEmployeeId
+        ) {
+            return
+        }
+
+        val currentBranchIds =
+            repository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId =
+                        currentEmployeeId,
+                )
+
+        if (currentBranchIds.isEmpty()) {
+            throw employeeNotFound()
+        }
+
+        val targetBranchIds =
+            repository
+                .findBranchIdsByEmployee(
+                    companyId = companyId,
+                    employeeId =
+                        targetEmployeeId,
+                )
+
+        val hasSharedBranch =
+            targetBranchIds.any {
+                it in currentBranchIds
+            }
+
+        if (!hasSharedBranch) {
+            /*
+             * 404 instead of 403 so employees
+             * outside the current Branch scope
+             * are not disclosed.
+             */
+            throw employeeNotFound()
+        }
     }
 
     private suspend fun validateEmployee(
@@ -99,25 +244,23 @@ class EmployeeBranchAccessService(
                 .findById(
                     employeeId
                 )
-                ?: throw NotFoundException(
-                    code =
-                        "EMPLOYEE_NOT_FOUND",
-                    message =
-                        "The requested employee does not exist.",
-                )
+                ?: throw employeeNotFound()
 
         if (
             employee.companyId !=
             companyId
         ) {
-            throw NotFoundException(
-                code =
-                    "EMPLOYEE_NOT_FOUND",
-                message =
-                    "The requested employee does not exist.",
-            )
+            throw employeeNotFound()
         }
     }
+
+    private fun employeeNotFound() =
+        NotFoundException(
+            code =
+                "EMPLOYEE_NOT_FOUND",
+            message =
+                "The requested employee does not exist.",
+        )
 
     private fun String.toUUIDOrThrow(
         field: String,
