@@ -18,6 +18,9 @@ import com.modules.authorization.PermissionRepository
 import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.roleRoutes
+import com.modules.client.ClientRepository
+import com.modules.client.ClientService
+import com.modules.client.clientRoutes
 import com.modules.company.CompanyAdministratorService
 import com.modules.company.CompanyProvisioningService
 import com.modules.company.CompanyRepository
@@ -178,6 +181,14 @@ fun Application.configureRouting() {
         )
 
 
+    val clientRepository =
+        ClientRepository()
+
+    val clientService =
+        ClientService(
+            repository = clientRepository,
+            companyRepository = companyRepository,
+        )
     routing {
         get("/") {
             call.respondText("Hello, World!")
@@ -203,6 +214,10 @@ fun Application.configureRouting() {
                 companyAdministratorService,
             authorizationService =
                 authorizationService,
+        )
+        clientRoutes(
+            service = clientService,
+            authorizationService = authorizationService,
         )
     }
 }

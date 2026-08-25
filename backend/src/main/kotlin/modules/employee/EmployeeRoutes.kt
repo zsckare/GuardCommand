@@ -100,7 +100,7 @@ fun Route.employeeRoutes(
                 val user = call.authenticatedUser()
                 authorizationService.requirePermission(
                     employeeId = user.employeeId,
-                    permission = "employee.create",
+                    permission = "employee.update",
                 )
                 val employee =
                     service.update(

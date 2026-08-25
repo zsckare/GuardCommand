@@ -3,6 +3,7 @@ import {
   HomeLine,
   LogOut01,
   Settings04,
+  User01,
 } from '@untitledui/icons'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../auth/hooks/useAuth'
@@ -67,9 +68,16 @@ export function Sidebar() {
               <SidebarLink
                 to="/employees"
                 label="Employees"
-                icon={<Building07 className="size-5" />}
+                icon={<User01 className="size-5" />}
               />
             )}
+          {hasPermission('client.view') && (
+            <SidebarLink
+              to="/clients"
+              label="Clients"
+              icon={<Building07 className="size-5" />}
+            />
+          )}
           {hasPermission('role.view') && (
             <SidebarLink
               to="/roles"
@@ -77,6 +85,7 @@ export function Sidebar() {
               icon={<Settings04 className="size-5" />}
             />
           )}
+
         </nav>
       </div>
 

@@ -19,6 +19,11 @@ import { CreateRolePage } from '../roles/pages/CreateRolePage'
 import { RoleDetailPage } from '../roles/pages/RoleDetailPage'
 import { EmployeeDetailPage } from '../employees/pages/EmployeeDetailPage'
 import { EditEmployeePage } from '../employees/pages/EditEmployeePage'
+import { ClientsPage } from '../clients/pages/ClientsPage'
+import { CreateClientPage } from '../clients/pages/CreateClientPage'
+import { ClientDetailPage } from '../clients/pages/ClientDetailPage'
+import { EditClientPage } from '@/clients/pages/EditClientPage'
+
 
 export const router =
   createBrowserRouter([
@@ -138,6 +143,31 @@ export const router =
                 {
                   path: '/roles/new',
                   element: <CreateRolePage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="client.create"
+                />
+              ),
+              children: [
+                {
+                  path: '/clients',
+                  element: <ClientsPage />,
+                },
+                {
+                  path: '/clients/new',
+                  element: <CreateClientPage />,
+                },
+                {
+                  path: '/clients/:clientId',
+                  element: <ClientDetailPage />,
+                },
+                {
+                  path: '/clients/:clientId/edit',
+                  element: <EditClientPage />,
                 },
               ],
             },

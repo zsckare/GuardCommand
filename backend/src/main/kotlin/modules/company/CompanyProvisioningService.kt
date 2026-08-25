@@ -123,6 +123,9 @@ class CompanyProvisioningService(
                 "role.permissions.manage",
                 "employee.roles.manage",
                 "permission.view",
+                "client.view",
+                "client.create",
+                "client.update",
             )
     }
 }
