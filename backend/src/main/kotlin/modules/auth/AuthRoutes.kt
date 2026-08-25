@@ -8,112 +8,42 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import java.util.UUID
-
-fun Route.credentialsRoutes(
-    service: CredentialsService,
-
-) {
-
-    post("/api/v1/employees/{employeeId}/credentials") {
-
-        val employeeId =
-            call.parameters["employeeId"]
-                ?.toUUID()
-                ?: throw ValidationException(
-                    message = "Invalid employee ID.",
-                    details = mapOf(
-                        "employeeId" to "invalid_format"
-                    )
-                )
-
-        val request =
-            call.receive<SetPasswordRequest>()
-
-        service.createCredentials(
-            employeeId = employeeId,
-            request = request,
-        )
-
-        call.respond(
-            HttpStatusCode.Created,
-            MessageResponse(
-                message = "Credentials created successfully."
-            )
-        )
-    }
-}
 fun Route.authRoutes(
-    service: AuthService,
-    emailVerificationService:
-    EmailVerificationService,
+    authService: AuthService,
+    emailVerificationService: EmailVerificationService,
+    isDevelopment: Boolean,
 ) {
-
-
     route("/api/v1/auth") {
-        post("/dev/email-verification/{employeeId}") {
-            val employeeIdRaw =
-                call.parameters["employeeId"]
-                    ?: throw ValidationException(
-                        message = "Employee ID is required."
-                    )
 
-            val employeeId =
-                try {
-                    UUID.fromString(employeeIdRaw)
-                } catch (_: IllegalArgumentException) {
-                    throw ValidationException(
-                        message = "Invalid employee ID."
-                    )
-                }
-
-            val token =
-                emailVerificationService.generate(
-                    employeeId
-                )
-
-            call.respond(
-                HttpStatusCode.Created,
-                DevelopmentVerificationTokenResponse(
-                    token = token
-                )
-            )
-        }
-
-        post("/verify-email") {
-
-            val request =
-                call.receive<VerifyEmailRequest>()
-
-            emailVerificationService.verify(
-                request
-            )
-
-            call.respond(
-                HttpStatusCode.OK,
-                EmailVerificationResponse(
-                    message =
-                        "Email verified successfully."
-                )
-            )
-        }
+        /*
+         * POST /api/v1/auth/login
+         */
         post("/login") {
             val request =
                 call.receive<LoginRequest>()
 
             val response =
-                service.login(request)
+                authService.login(
+                    request
+                )
 
             call.respond(
                 HttpStatusCode.OK,
                 response,
             )
         }
+
+        /*
+         * POST /api/v1/auth/refresh
+         */
         post("/refresh") {
             val request =
                 call.receive<RefreshRequest>()
 
             val response =
-                service.refresh(request)
+                authService.refresh(
+                    request
+                )
 
             call.respond(
                 HttpStatusCode.OK,
@@ -121,15 +51,84 @@ fun Route.authRoutes(
             )
         }
 
+        /*
+         * POST /api/v1/auth/accept-invitation
+         *
+         * Public by design.
+         * The invitation token authorizes
+         * this operation.
+         */
+        post("/accept-invitation") {
+            val request =
+                call.receive<
+                        AcceptInvitationRequest
+                        >()
+
+            emailVerificationService
+                .acceptInvitation(
+                    request
+                )
+
+            call.respond(
+                HttpStatusCode.OK,
+                EmailVerificationResponse(
+                    message =
+                        "Invitation accepted successfully.",
+                ),
+            )
+        }
+
+        /*
+         * Development helper.
+         *
+         * IMPORTANT:
+         * This route must NEVER exist
+         * in production.
+         */
+        if (isDevelopment) {
+
+            post(
+                "/dev/email-verification/{employeeId}"
+            ) {
+                val employeeId =
+                    call.parameters[
+                        "employeeId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid employee ID.",
+                        )
+
+                val token =
+                    emailVerificationService
+                        .generate(
+                            employeeId
+                        )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    DevelopmentVerificationTokenResponse(
+                        token =
+                            token,
+                    ),
+                )
+            }
+        }
+
+        /*
+         * Authenticated Auth routes.
+         */
         authenticate("auth-jwt") {
 
             get("/me") {
-
                 val user =
                     call.authenticatedUser()
 
                 val response =
-                    service.me(user.employeeId)
+                    authService.me(
+                        user.employeeId
+                    )
 
                 call.respond(
                     HttpStatusCode.OK,
@@ -141,20 +140,23 @@ fun Route.authRoutes(
                 val user =
                     call.authenticatedUser()
 
-                service.logout(user.sessionId)
+                authService.logout(
+                    user.sessionId
+                )
 
                 call.respond(
-                    HttpStatusCode.NoContent
+                    HttpStatusCode.NoContent,
                 )
             }
         }
     }
-
 }
 
 private fun String.toUUID(): UUID? =
     try {
         UUID.fromString(this)
-    } catch (_: IllegalArgumentException) {
+    } catch (
+        _: IllegalArgumentException
+    ) {
         null
     }

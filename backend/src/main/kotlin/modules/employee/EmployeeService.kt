@@ -160,43 +160,51 @@ class EmployeeService(
             )
         }
 
-        return repository.create(
-            companyId =
-                companyId,
+        /*
+         * Keep the created Employee available
+         * so the onboarding / invitation flow
+         * can be attached here afterwards.
+         */
+        val employee =
+            repository.create(
+                companyId =
+                    companyId,
 
-            employeeNumber =
-                employeeNumber,
+                employeeNumber =
+                    employeeNumber,
 
-            firstName =
-                firstName,
+                firstName =
+                    firstName,
 
-            lastName =
-                lastName,
+                lastName =
+                    lastName,
 
-            email =
-                email,
+                email =
+                    email,
 
-            phone =
-                phone,
+                phone =
+                    phone,
 
-            payType =
-                payType,
+                payType =
+                    payType,
 
-            salaryAmount =
-                salaryAmount,
+                salaryAmount =
+                    salaryAmount,
 
-            payFrequency =
-                payFrequency,
+                payFrequency =
+                    payFrequency,
 
-            hourlyRate =
-                hourlyRate,
+                hourlyRate =
+                    hourlyRate,
 
-            ssnEncrypted =
-                ssnEncrypted,
+                ssnEncrypted =
+                    ssnEncrypted,
 
-            ssnLast4 =
-                ssnLast4,
-        )
+                ssnLast4 =
+                    ssnLast4,
+            )
+
+        return employee
     }
 
     suspend fun findById(

@@ -1,8 +1,11 @@
 package com.modules.auth
 
+import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
+import com.security.PasswordHasher
 import com.security.SecureTokenGenerator
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -12,11 +15,18 @@ import java.util.UUID
 class EmailVerificationService(
     private val verificationRepository:
     EmailVerificationRepository,
+
     private val credentialsRepository:
     CredentialsRepository,
+
     private val secureTokenGenerator:
     SecureTokenGenerator,
-    private val employeeRepository: EmployeeRepository,
+
+    private val employeeRepository:
+    EmployeeRepository,
+
+    private val passwordHasher:
+    PasswordHasher,
 ) {
 
     suspend fun generate(
@@ -24,51 +34,75 @@ class EmailVerificationService(
     ): String {
 
         val employee =
-            employeeRepository.findById(employeeId)
+            employeeRepository
+                .findById(employeeId)
                 ?: throw NotFoundException(
-                    code = "EMPLOYEE_NOT_FOUND",
-                    message = "The requested employee does not exist."
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+
+                    message =
+                        "The requested employee does not exist.",
                 )
 
         if (employee.email.isNullOrBlank()) {
             throw ValidationException(
-                message = "The employee does not have an email address."
+                message =
+                    "The employee does not have an email address.",
             )
         }
 
-        val credentials =
-            credentialsRepository.findByEmployeeId(employeeId)
-                ?: throw ValidationException(
-                    message = "The employee does not have credentials."
-                )
+        /*
+         * An invitation is only necessary
+         * while the employee has no
+         * credentials.
+         */
+        if (
+            credentialsRepository
+                .findByEmployeeId(
+                    employeeId
+                ) != null
+        ) {
+            throw ConflictException(
+                code =
+                    "CREDENTIALS_ALREADY_EXIST",
 
-        if (credentials.emailVerifiedAt != null) {
-            throw ValidationException(
-                message = "The employee email is already verified."
+                message =
+                    "Credentials already exist for this employee.",
             )
         }
+
         val rawToken =
             secureTokenGenerator.generate()
 
         val tokenHash =
-            secureTokenGenerator.hash(rawToken)
+            secureTokenGenerator.hash(
+                rawToken
+            )
 
         val expiresAt =
-            OffsetDateTime.now(ZoneOffset.UTC)
+            OffsetDateTime
+                .now(ZoneOffset.UTC)
                 .plusHours(24)
 
         verificationRepository.create(
-            employeeId = employeeId,
-            tokenHash = tokenHash,
-            expiresAt = expiresAt,
+            employeeId =
+                employeeId,
+
+            tokenHash =
+                tokenHash,
+
+            expiresAt =
+                expiresAt,
         )
 
         return rawToken
     }
 
-    suspend fun verify(
-        request: VerifyEmailRequest,
+    suspend fun acceptInvitation(
+        request:
+        AcceptInvitationRequest,
     ) {
+
         val rawToken =
             request.token.trim()
 
@@ -76,11 +110,18 @@ class EmailVerificationService(
             throw invalidToken()
         }
 
+        validatePassword(
+            request.password
+        )
+
         val hash =
-            secureTokenGenerator.hash(rawToken)
+            secureTokenGenerator.hash(
+                rawToken
+            )
 
         val verificationToken =
-            verificationRepository.findByHash(hash)
+            verificationRepository
+                .findByHash(hash)
                 ?: throw invalidToken()
 
         if (
@@ -91,18 +132,102 @@ class EmailVerificationService(
             throw invalidToken()
         }
 
-        credentialsRepository.markEmailVerified(
-            verificationToken.employeeId
-        )
+        val employee =
+            employeeRepository
+                .findById(
+                    verificationToken.employeeId
+                )
+                ?: throw invalidToken()
 
-        verificationRepository.markUsed(
-            verificationToken.id
-        )
+        if (employee.email.isNullOrBlank()) {
+            throw invalidToken()
+        }
+
+        /*
+         * A consumed onboarding flow must
+         * never overwrite existing credentials.
+         */
+        if (
+            credentialsRepository
+                .findByEmployeeId(
+                    employee.id
+                ) != null
+        ) {
+            throw invalidToken()
+        }
+
+        val passwordHash =
+            passwordHasher.hash(
+                request.password
+            )
+
+        /*
+         * Creating credentials with
+         * emailVerified=true makes the
+         * invitation itself proof of
+         * email ownership.
+         */
+        credentialsRepository
+            .createInTransaction(
+                employeeId =
+                    employee.id,
+
+                passwordHash =
+                    passwordHash,
+
+                emailVerified =
+                    true,
+            )
+
+        verificationRepository
+            .markUsed(
+                verificationToken.id
+            )
+
+        employeeRepository
+            .updateAccessStatus(
+                id =
+                    employee.id,
+
+                accessStatus =
+                    EmployeeAccessStatus.ACTIVE,
+            )
+    }
+
+    private fun validatePassword(
+        password: String,
+    ) {
+
+        if (password.length < 12) {
+            throw ValidationException(
+                message =
+                    "Password must contain at least 12 characters.",
+
+                details =
+                    mapOf(
+                        "password" to
+                                "min_length",
+                    ),
+            )
+        }
+
+        if (password.length > 128) {
+            throw ValidationException(
+                message =
+                    "Password must not exceed 128 characters.",
+
+                details =
+                    mapOf(
+                        "password" to
+                                "max_length",
+                    ),
+            )
+        }
     }
 
     private fun invalidToken() =
         ValidationException(
             message =
-                "The email verification token is invalid or expired."
+                "The invitation token is invalid or expired.",
         )
 }

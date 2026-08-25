@@ -8,7 +8,6 @@ import com.modules.auth.EmailVerificationService
 import com.modules.auth.RefreshTokenRepository
 import com.modules.auth.SessionRepository
 import com.modules.auth.authRoutes
-import com.modules.auth.credentialsRoutes
 import com.modules.authorization.AuthorizationRepository
 import com.modules.authorization.AuthorizationService
 import com.modules.authorization.EmployeeRoleRepository
@@ -158,7 +157,6 @@ fun Application.configureRouting() {
 
     val emailVerificationRepository =
         EmailVerificationRepository()
-
     val emailVerificationService =
         EmailVerificationService(
             verificationRepository =
@@ -167,11 +165,14 @@ fun Application.configureRouting() {
             credentialsRepository =
                 credentialsRepository,
 
+            secureTokenGenerator =
+                secureTokenGenerator,
+
             employeeRepository =
                 employeeRepository,
 
-            secureTokenGenerator =
-                secureTokenGenerator,
+            passwordHasher =
+                passwordHasher,
         )
 
     /*
@@ -530,15 +531,23 @@ fun Application.configureRouting() {
                 authorizationService,
         )
 
-        credentialsRoutes(
-            credentialsService
-        )
+
 
         authRoutes(
-            authService,
+            authService =
+                authService,
 
             emailVerificationService =
                 emailVerificationService,
+
+            isDevelopment =
+                environment.config
+                    .propertyOrNull(
+                        "ktor.development"
+                    )
+                    ?.getString()
+                    ?.toBooleanStrictOrNull()
+                    ?: false,
         )
 
         roleRoutes(

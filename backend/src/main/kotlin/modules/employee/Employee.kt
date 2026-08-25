@@ -14,7 +14,8 @@ enum class EmployeeAccessStatus {
     DISABLED,
     INVITED,
     ACTIVE,
-    SUSPENDED
+    SUSPENDED,
+    PENDING
 }
 
 data class Employee(

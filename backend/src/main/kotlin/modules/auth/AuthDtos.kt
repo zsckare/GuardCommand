@@ -49,6 +49,13 @@ data class RefreshResponse(
 )
 
 @Serializable
+data class AcceptInvitationRequest(
+    val token: String,
+    val password: String,
+)
+
+
+@Serializable
 data class VerifyEmailRequest(
     val token: String,
 )

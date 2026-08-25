@@ -14,41 +14,93 @@ class EmployeeRoleRepository {
         employeeId: UUID,
     ): List<Role> = dbQuery {
 
+        getRolesForEmployeeInTransaction(
+            employeeId
+        )
+    }
+
+    suspend fun getRolesForEmployeeInTransaction(
+        employeeId: UUID,
+    ): List<Role> {
+
         val roleIds =
             EmployeeRolesTable
                 .selectAll()
                 .where {
-                    EmployeeRolesTable.employeeId eq employeeId
+                    EmployeeRolesTable
+                        .employeeId eq
+                            employeeId
                 }
                 .map { row ->
-                    row[EmployeeRolesTable.roleId]
+                    row[
+                        EmployeeRolesTable
+                            .roleId
+                    ]
                 }
 
         if (roleIds.isEmpty()) {
-            return@dbQuery emptyList()
+            return emptyList()
         }
 
-        RolesTable
+        return RolesTable
             .selectAll()
             .where {
-                RolesTable.id inList roleIds
+                RolesTable.id inList
+                        roleIds
             }
             .map { row ->
                 Role(
-                    id = row[RolesTable.id],
-                    companyId = row[RolesTable.companyId],
-                    name = row[RolesTable.name],
-                    description = row[RolesTable.description],
-                    status = RoleStatus.valueOf(
-                        row[RolesTable.status]
-                    ),
+                    id =
+                        row[
+                            RolesTable.id
+                        ],
+
+                    companyId =
+                        row[
+                            RolesTable
+                                .companyId
+                        ],
+
+                    name =
+                        row[
+                            RolesTable.name
+                        ],
+
+                    description =
+                        row[
+                            RolesTable
+                                .description
+                        ],
+
+                    status =
+                        RoleStatus.valueOf(
+                            row[
+                                RolesTable
+                                    .status
+                            ]
+                        ),
+
                     createdAt =
-                        row[RolesTable.createdAt].toInstant(),
+                        row[
+                            RolesTable
+                                .createdAt
+                        ]
+                            .toInstant(),
+
                     updatedAt =
-                        row[RolesTable.updatedAt].toInstant(),
-                    scope = RoleScope.valueOf(
-                        row[RolesTable.scope]
-                    ),
+                        row[
+                            RolesTable
+                                .updatedAt
+                        ]
+                            .toInstant(),
+
+                    scope =
+                        RoleScope.valueOf(
+                            row[
+                                RolesTable
+                                    .scope
+                            ]
+                        ),
                 )
             }
     }
@@ -57,9 +109,13 @@ class EmployeeRoleRepository {
         employeeId: UUID,
         roleIds: List<UUID>,
     ) = dbQuery {
+
         replaceEmployeeRolesInTransaction(
-            employeeId = employeeId,
-            roleIds = roleIds,
+            employeeId =
+                employeeId,
+
+            roleIds =
+                roleIds,
         )
     }
 
@@ -67,21 +123,50 @@ class EmployeeRoleRepository {
         employeeId: UUID,
         roleIds: List<UUID>,
     ) {
-        EmployeeRolesTable.deleteWhere {
-            EmployeeRolesTable.employeeId eq employeeId
-        }
+
+        EmployeeRolesTable
+            .deleteWhere {
+                EmployeeRolesTable
+                    .employeeId eq
+                        employeeId
+            }
 
         if (roleIds.isNotEmpty()) {
-            EmployeeRolesTable.batchInsert(
-                roleIds.distinct(),
-            ) { roleId ->
+            EmployeeRolesTable
+                .batchInsert(
+                    roleIds.distinct()
+                ) { roleId ->
 
-                this[EmployeeRolesTable.employeeId] =
-                    employeeId
+                    this[
+                        EmployeeRolesTable
+                            .employeeId
+                    ] =
+                        employeeId
 
-                this[EmployeeRolesTable.roleId] =
-                    roleId
-            }
+                    this[
+                        EmployeeRolesTable
+                            .roleId
+                    ] =
+                        roleId
+                }
         }
+    }
+
+    /*
+     * Used to protect the last
+     * TENANT_ADMINISTRATOR of a Company.
+     */
+    suspend fun countEmployeesByRole(
+        roleId: UUID,
+    ): Long = dbQuery {
+
+        EmployeeRolesTable
+            .selectAll()
+            .where {
+                EmployeeRolesTable
+                    .roleId eq
+                        roleId
+            }
+            .count()
     }
 }
