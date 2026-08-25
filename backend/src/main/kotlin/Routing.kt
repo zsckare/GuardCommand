@@ -16,8 +16,10 @@ import com.modules.authorization.EmployeeRoleService
 import com.modules.authorization.PermissionRepository
 import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
+import com.modules.authorization.SystemRoleService
 import com.modules.authorization.roleRoutes
 import com.modules.branch.BranchRepository
+import com.modules.branch.BranchScopeService
 import com.modules.branch.BranchService
 import com.modules.branch.branchRoutes
 import com.modules.client.ClientRepository
@@ -84,24 +86,6 @@ fun Application.configureRouting() {
         )
 
     /*
-     * Employee.
-     */
-    val employeeService =
-        EmployeeService(
-            repository =
-                employeeRepository,
-
-            companyRepository =
-                companyRepository,
-
-            fieldEncryptionService =
-                fieldEncryptionService,
-
-            branchAccessRepository =
-                employeeBranchAccessRepository,
-        )
-
-    /*
      * Credentials.
      */
     val credentialsRepository =
@@ -123,7 +107,7 @@ fun Application.configureRouting() {
         )
 
     /*
-     * Auth.
+     * Auth repositories / services.
      */
     val sessionRepository =
         SessionRepository()
@@ -202,6 +186,45 @@ fun Application.configureRouting() {
     val authorizationRepository =
         AuthorizationRepository()
 
+    val employeeRoleRepository =
+        EmployeeRoleRepository()
+
+    val systemRoleService =
+        SystemRoleService(
+            employeeRoleRepository =
+                employeeRoleRepository,
+        )
+
+    /*
+     * Branch Scope.
+     *
+     * Must exist before services that depend
+     * on Branch Scope are constructed.
+     */
+    val branchScopeService =
+        BranchScopeService(
+            branchRepository =
+                branchRepository,
+
+            branchAccessRepository =
+                employeeBranchAccessRepository,
+
+            systemRoleService =
+                systemRoleService,
+        )
+
+    val authorizationService =
+        AuthorizationService(
+            repository =
+                authorizationRepository,
+
+            permissionRepository =
+                permissionRepository,
+
+            systemRoleService =
+                systemRoleService,
+        )
+
     val roleService =
         RoleService(
             roleRepository =
@@ -217,9 +240,6 @@ fun Application.configureRouting() {
                 permissionRepository,
         )
 
-    val employeeRoleRepository =
-        EmployeeRoleRepository()
-
     val employeeRoleService =
         EmployeeRoleService(
             employeeRepository =
@@ -232,9 +252,28 @@ fun Application.configureRouting() {
                 employeeRoleRepository,
         )
 
-    val authorizationService =
-        AuthorizationService(
-            authorizationRepository
+    /*
+     * Employee.
+     *
+     * This must be created after
+     * BranchScopeService.
+     */
+    val employeeService =
+        EmployeeService(
+            repository =
+                employeeRepository,
+
+            companyRepository =
+                companyRepository,
+
+            fieldEncryptionService =
+                fieldEncryptionService,
+
+            branchAccessRepository =
+                employeeBranchAccessRepository,
+
+            branchScopeService =
+                branchScopeService,
         )
 
     /*
@@ -273,6 +312,9 @@ fun Application.configureRouting() {
                 companyProvisioningService,
         )
 
+    /*
+     * Auth.
+     */
     val authService =
         AuthService(
             companyRepository =
@@ -303,6 +345,9 @@ fun Application.configureRouting() {
                 authorizationService,
         )
 
+    /*
+     * Company administration.
+     */
     val companyAdministratorService =
         CompanyAdministratorService(
             companyRepository =
@@ -345,8 +390,10 @@ fun Application.configureRouting() {
 
             branchRepository =
                 branchRepository,
-        )
 
+            branchScopeService =
+                branchScopeService,
+        )
     /*
      * Clients.
      */
@@ -364,8 +411,8 @@ fun Application.configureRouting() {
             branchRepository =
                 branchRepository,
 
-            branchAccessRepository =
-                employeeBranchAccessRepository,
+            branchScopeService =
+                branchScopeService,
         )
 
     /*
@@ -388,8 +435,8 @@ fun Application.configureRouting() {
             employeeRepository =
                 employeeRepository,
 
-            branchAccessRepository =
-                employeeBranchAccessRepository,
+            branchScopeService =
+                branchScopeService,
         )
 
     /*

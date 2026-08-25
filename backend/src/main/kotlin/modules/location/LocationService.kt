@@ -3,9 +3,9 @@ package com.modules.location
 import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.branch.BranchRepository
+import com.modules.branch.BranchScopeService
 import com.modules.client.ClientRepository
 import com.modules.employee.EmployeeRepository
-import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import java.math.BigDecimal
 import java.time.ZoneId
 import java.util.UUID
@@ -15,8 +15,7 @@ class LocationService(
     private val clientRepository: ClientRepository,
     private val branchRepository: BranchRepository,
     private val employeeRepository: EmployeeRepository,
-    private val branchAccessRepository:
-    EmployeeBranchAccessRepository,
+    private val branchScopeService: BranchScopeService,
 ) {
 
     suspend fun create(
@@ -241,8 +240,8 @@ class LocationService(
         )
 
         val branchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
+            branchScopeService
+                .findAccessibleBranchIds(
                     companyId = companyId,
                     employeeId = employeeId,
                 )
@@ -553,17 +552,21 @@ class LocationService(
             throw clientNotFound()
         }
 
-        val branchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
                     companyId = companyId,
                     employeeId = employeeId,
+                    branchId = clientBranchId,
                 )
 
-        if (
-            clientBranchId !in
-            branchIds
-        ) {
+        if (!hasAccess) {
+            /*
+             * Return 404 rather than 403 so
+             * we don't reveal that a Client
+             * outside the employee's Branch
+             * Scope exists.
+             */
             throw clientNotFound()
         }
     }
@@ -577,17 +580,15 @@ class LocationService(
             throw locationNotFound()
         }
 
-        val branchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
                     companyId = companyId,
                     employeeId = employeeId,
+                    branchId = branchId,
                 )
 
-        if (
-            branchId !in
-            branchIds
-        ) {
+        if (!hasAccess) {
             /*
              * Returning 404 avoids revealing
              * that a Location outside the

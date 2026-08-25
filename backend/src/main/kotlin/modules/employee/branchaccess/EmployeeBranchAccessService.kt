@@ -3,16 +3,22 @@ package com.modules.employee.branchaccess
 import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.branch.BranchRepository
+import com.modules.branch.BranchScopeService
 import com.modules.employee.EmployeeRepository
 import java.util.UUID
 
 class EmployeeBranchAccessService(
     private val repository:
     EmployeeBranchAccessRepository,
+
     private val employeeRepository:
     EmployeeRepository,
+
     private val branchRepository:
     BranchRepository,
+
+    private val branchScopeService:
+    BranchScopeService,
 ) {
 
     suspend fun findByEmployee(
@@ -27,8 +33,8 @@ class EmployeeBranchAccessService(
         )
 
         /*
-         * Employees can always inspect their
-         * own Branch Access.
+         * Employees can always inspect
+         * their own Branch Access.
          */
         if (
             currentEmployeeId !=
@@ -71,10 +77,6 @@ class EmployeeBranchAccessService(
             employeeId = employeeId,
         )
 
-        /*
-         * The current employee must also
-         * belong to this Company.
-         */
         validateEmployee(
             companyId = companyId,
             employeeId =
@@ -91,8 +93,8 @@ class EmployeeBranchAccessService(
                 .distinct()
 
         /*
-         * First make sure every requested
-         * Branch belongs to this Company.
+         * Every requested Branch must
+         * belong to this Company.
          */
         requestedBranchIds
             .forEach { branchId ->
@@ -103,48 +105,71 @@ class EmployeeBranchAccessService(
                         companyId =
                             companyId,
                     )
-                    ?: throw NotFoundException(
-                        code =
-                            "BRANCH_NOT_FOUND",
-                        message =
-                            "One or more requested branches do not exist.",
-                    )
+                    ?: throw branchNotFound()
             }
 
+        /*
+         * Effective Branch Scope of the
+         * current user.
+         *
+         * SUPER_ADMIN:
+         * all Branches of selected Company.
+         *
+         * TENANT_ADMINISTRATOR:
+         * all Branches of their Company.
+         *
+         * Other users:
+         * explicit employee_branch_access.
+         */
         val currentEmployeeBranchIds =
-            repository
-                .findBranchIdsByEmployee(
-                    companyId = companyId,
+            branchScopeService
+                .findAccessibleBranchIds(
+                    companyId =
+                        companyId,
                     employeeId =
                         currentEmployeeId,
                 )
 
         /*
          * A user cannot grant Branch Access
-         * that they do not have themselves.
+         * outside their effective Branch Scope.
          */
         val containsUnauthorizedBranch =
             requestedBranchIds.any {
-                it !in currentEmployeeBranchIds
+                it !in
+                        currentEmployeeBranchIds
             }
 
-        if (containsUnauthorizedBranch) {
-            throw NotFoundException(
-                code =
-                    "BRANCH_NOT_FOUND",
-                message =
-                    "One or more requested branches do not exist.",
-            )
+        if (
+            containsUnauthorizedBranch
+        ) {
+            throw branchNotFound()
         }
+
+        /*
+         * Full Company admins can manage
+         * Branch Access for any Employee
+         * in the selected Company.
+         */
+        val hasFullCompanyAccess =
+            branchScopeService
+                .hasFullCompanyAccess(
+                    companyId =
+                        companyId,
+                    employeeId =
+                        currentEmployeeId,
+                )
 
         if (
             currentEmployeeId !=
-            employeeId
+            employeeId &&
+            !hasFullCompanyAccess
         ) {
             val targetBranchIds =
                 repository
                     .findBranchIdsByEmployee(
-                        companyId = companyId,
+                        companyId =
+                            companyId,
                         employeeId =
                             employeeId,
                     )
@@ -152,21 +177,25 @@ class EmployeeBranchAccessService(
             /*
              * Existing employees must share
              * at least one Branch with the
-             * current employee.
+             * current Employee.
              *
              * A target with no Branch Access
-             * is allowed here because this
-             * may be the initial assignment
-             * immediately after Create Employee.
+             * is allowed because this may be
+             * the initial assignment after
+             * Employee creation.
              */
-            if (targetBranchIds.isNotEmpty()) {
+            if (
+                targetBranchIds.isNotEmpty()
+            ) {
                 val hasSharedBranch =
                     targetBranchIds.any {
                         it in
                                 currentEmployeeBranchIds
                     }
 
-                if (!hasSharedBranch) {
+                if (
+                    !hasSharedBranch
+                ) {
                     throw employeeNotFound()
                 }
             }
@@ -174,8 +203,12 @@ class EmployeeBranchAccessService(
 
         val result =
             repository.replace(
-                companyId = companyId,
-                employeeId = employeeId,
+                companyId =
+                    companyId,
+
+                employeeId =
+                    employeeId,
+
                 branchIds =
                     requestedBranchIds,
             )
@@ -193,6 +226,7 @@ class EmployeeBranchAccessService(
         currentEmployeeId: UUID,
         targetEmployeeId: UUID,
     ) {
+
         if (
             currentEmployeeId ==
             targetEmployeeId
@@ -200,22 +234,47 @@ class EmployeeBranchAccessService(
             return
         }
 
-        val currentBranchIds =
-            repository
-                .findBranchIdsByEmployee(
-                    companyId = companyId,
+        /*
+         * SUPER_ADMIN and
+         * TENANT_ADMINISTRATOR may inspect
+         * Branch Access for any Employee
+         * inside the selected Company.
+         */
+        val hasFullCompanyAccess =
+            branchScopeService
+                .hasFullCompanyAccess(
+                    companyId =
+                        companyId,
                     employeeId =
                         currentEmployeeId,
                 )
 
-        if (currentBranchIds.isEmpty()) {
+        if (
+            hasFullCompanyAccess
+        ) {
+            return
+        }
+
+        val currentBranchIds =
+            branchScopeService
+                .findAccessibleBranchIds(
+                    companyId =
+                        companyId,
+                    employeeId =
+                        currentEmployeeId,
+                )
+
+        if (
+            currentBranchIds.isEmpty()
+        ) {
             throw employeeNotFound()
         }
 
         val targetBranchIds =
             repository
                 .findBranchIdsByEmployee(
-                    companyId = companyId,
+                    companyId =
+                        companyId,
                     employeeId =
                         targetEmployeeId,
                 )
@@ -225,10 +284,12 @@ class EmployeeBranchAccessService(
                 it in currentBranchIds
             }
 
-        if (!hasSharedBranch) {
+        if (
+            !hasSharedBranch
+        ) {
             /*
              * 404 instead of 403 so employees
-             * outside the current Branch scope
+             * outside the current Branch Scope
              * are not disclosed.
              */
             throw employeeNotFound()
@@ -239,6 +300,7 @@ class EmployeeBranchAccessService(
         companyId: UUID,
         employeeId: UUID,
     ) {
+
         val employee =
             employeeRepository
                 .findById(
@@ -253,6 +315,14 @@ class EmployeeBranchAccessService(
             throw employeeNotFound()
         }
     }
+
+    private fun branchNotFound() =
+        NotFoundException(
+            code =
+                "BRANCH_NOT_FOUND",
+            message =
+                "One or more requested branches do not exist.",
+        )
 
     private fun employeeNotFound() =
         NotFoundException(

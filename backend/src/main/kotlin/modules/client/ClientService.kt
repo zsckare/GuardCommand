@@ -4,16 +4,15 @@ import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.branch.BranchRepository
+import com.modules.branch.BranchScopeService
 import com.modules.company.CompanyRepository
-import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import java.util.UUID
 
 class ClientService(
     private val repository: ClientRepository,
     private val companyRepository: CompanyRepository,
     private val branchRepository: BranchRepository,
-    private val branchAccessRepository:
-    EmployeeBranchAccessRepository,
+    private val branchScopeService: BranchScopeService,
 ) {
 
     suspend fun create(
@@ -137,8 +136,8 @@ class ClientService(
     ): List<ClientResponse> {
 
         val branchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
+            branchScopeService
+                .findAccessibleBranchIds(
                     companyId = companyId,
                     employeeId = employeeId,
                 )
@@ -346,14 +345,15 @@ class ClientService(
             throw clientNotFound()
         }
 
-        val branchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
                     companyId = companyId,
                     employeeId = employeeId,
+                    branchId = branchId,
                 )
 
-        if (branchId !in branchIds) {
+        if (!hasAccess) {
             /*
              * Return 404 rather than 403 so we
              * don't reveal that a client from

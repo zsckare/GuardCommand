@@ -4,26 +4,83 @@ import com.common.ForbiddenException
 import java.util.UUID
 
 class AuthorizationService(
-    private val authorizationRepository: AuthorizationRepository,
+    private val repository:
+    AuthorizationRepository,
+
+    private val permissionRepository:
+    PermissionRepository,
+
+    private val systemRoleService:
+    SystemRoleService,
 ) {
 
     suspend fun getPermissions(
         employeeId: UUID,
-    ): Set<String> =
-        authorizationRepository
-            .getPermissionCodesForEmployee(employeeId)
+    ): Set<String> {
+
+        /*
+         * SUPER_ADMIN receives every
+         * permission registered in the
+         * platform.
+         *
+         * This is also important for the
+         * frontend because /me uses this
+         * list to determine which modules
+         * and actions should be visible.
+         */
+        if (
+            systemRoleService
+                .isSuperAdmin(
+                    employeeId
+                )
+        ) {
+            return permissionRepository
+                .findAll()
+                .map {
+                    it.code
+                }
+                .toSet()
+        }
+
+        return repository
+            .getPermissionCodesForEmployee(
+                employeeId
+            )
+    }
 
     suspend fun requirePermission(
         employeeId: UUID,
         permission: String,
     ) {
-        val permissions =
-            getPermissions(employeeId)
 
-        if (permission !in permissions) {
+        /*
+         * SUPER_ADMIN bypasses the normal
+         * permission system.
+         */
+        if (
+            systemRoleService
+                .isSuperAdmin(
+                    employeeId
+                )
+        ) {
+            return
+        }
+
+        val permissions =
+            repository
+                .getPermissionCodesForEmployee(
+                    employeeId
+                )
+
+        if (
+            permission !in
+            permissions
+        ) {
             throw ForbiddenException(
-                code = "PERMISSION_DENIED",
-                message = "You do not have permission to perform this action."
+                code =
+                    "FORBIDDEN",
+                message =
+                    "You do not have permission to perform this action.",
             )
         }
     }

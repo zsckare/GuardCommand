@@ -3,6 +3,7 @@ package com.modules.employee
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.branch.BranchScopeService
 import com.modules.company.CompanyRepository
 import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import com.security.FieldEncryptionService
@@ -12,9 +13,12 @@ import java.util.UUID
 class EmployeeService(
     private val repository: EmployeeRepository,
     private val companyRepository: CompanyRepository,
-    private val fieldEncryptionService: FieldEncryptionService,
+    private val fieldEncryptionService:
+    FieldEncryptionService,
     private val branchAccessRepository:
     EmployeeBranchAccessRepository,
+    private val branchScopeService:
+    BranchScopeService,
 ) {
 
     suspend fun create(
@@ -22,13 +26,18 @@ class EmployeeService(
         request: CreateEmployeeRequest,
     ): Employee {
 
-        // The employee cannot exist without a valid company.
-        companyRepository.findById(companyId)
-            ?: throw NotFoundException(
-                code = "COMPANY_NOT_FOUND",
-                message =
-                    "The requested company does not exist.",
-            )
+        /*
+         * The employee cannot exist
+         * without a valid Company.
+         */
+        companyRepository.findById(
+            companyId
+        ) ?: throw NotFoundException(
+            code =
+                "COMPANY_NOT_FOUND",
+            message =
+                "The requested company does not exist.",
+        )
 
         val employeeNumber =
             request.employeeNumber.trim()
@@ -43,12 +52,16 @@ class EmployeeService(
             request.email
                 ?.trim()
                 ?.lowercase()
-                ?.takeIf { it.isNotEmpty() }
+                ?.takeIf {
+                    it.isNotEmpty()
+                }
 
         val phone =
             request.phone
                 ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+                ?.takeIf {
+                    it.isNotEmpty()
+                }
 
         validateEmployeeNumber(
             employeeNumber
@@ -87,10 +100,17 @@ class EmployeeService(
             )
 
         validateCompensation(
-            payType = payType,
-            salaryAmount = salaryAmount,
-            payFrequency = payFrequency,
-            hourlyRate = hourlyRate,
+            payType =
+                payType,
+
+            salaryAmount =
+                salaryAmount,
+
+            payFrequency =
+                payFrequency,
+
+            hourlyRate =
+                hourlyRate,
         )
 
         val normalizedSsn =
@@ -141,20 +161,41 @@ class EmployeeService(
         }
 
         return repository.create(
-            companyId = companyId,
-            employeeNumber = employeeNumber,
-            firstName = firstName,
-            lastName = lastName,
-            email = email,
-            phone = phone,
+            companyId =
+                companyId,
 
-            payType = payType,
-            salaryAmount = salaryAmount,
-            payFrequency = payFrequency,
-            hourlyRate = hourlyRate,
+            employeeNumber =
+                employeeNumber,
 
-            ssnEncrypted = ssnEncrypted,
-            ssnLast4 = ssnLast4,
+            firstName =
+                firstName,
+
+            lastName =
+                lastName,
+
+            email =
+                email,
+
+            phone =
+                phone,
+
+            payType =
+                payType,
+
+            salaryAmount =
+                salaryAmount,
+
+            payFrequency =
+                payFrequency,
+
+            hourlyRate =
+                hourlyRate,
+
+            ssnEncrypted =
+                ssnEncrypted,
+
+            ssnLast4 =
+                ssnLast4,
         )
     }
 
@@ -165,25 +206,36 @@ class EmployeeService(
     ): Employee {
 
         val employee =
-            repository.findById(id)
+            repository.findById(
+                id
+            )
                 ?: throw employeeNotFound()
 
-        if (employee.companyId != companyId) {
+        if (
+            employee.companyId !=
+            companyId
+        ) {
             throw employeeNotFound()
         }
 
         /*
          * An employee can always access
-         * their own employee record.
+         * their own Employee record.
          */
-        if (id == currentEmployeeId) {
+        if (
+            id ==
+            currentEmployeeId
+        ) {
             return employee
         }
 
         requireEmployeeAccess(
-            companyId = companyId,
+            companyId =
+                companyId,
+
             currentEmployeeId =
                 currentEmployeeId,
+
             targetEmployeeId =
                 id,
         )
@@ -205,10 +257,47 @@ class EmployeeService(
                 "The requested company does not exist.",
         )
 
+        /*
+         * SUPER_ADMIN and
+         * TENANT_ADMINISTRATOR have
+         * complete Employee visibility
+         * inside the selected Company.
+         *
+         * This intentionally includes
+         * employees that do not have
+         * Branch Access assigned yet.
+         */
+        val hasFullCompanyAccess =
+            branchScopeService
+                .hasFullCompanyAccess(
+                    companyId =
+                        companyId,
+
+                    employeeId =
+                        currentEmployeeId,
+                )
+
+        if (
+            hasFullCompanyAccess
+        ) {
+            return repository
+                .findAllByCompany(
+                    companyId
+                )
+        }
+
+        /*
+         * Normal employees only see
+         * employees belonging to one
+         * or more Branches inside their
+         * effective Branch Scope.
+         */
         val branchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
-                    companyId = companyId,
+            branchScopeService
+                .findAccessibleBranchIds(
+                    companyId =
+                        companyId,
+
                     employeeId =
                         currentEmployeeId,
                 )
@@ -216,18 +305,26 @@ class EmployeeService(
         val employeeIds =
             branchAccessRepository
                 .findEmployeeIdsByBranches(
-                    companyId = companyId,
-                    branchIds = branchIds,
+                    companyId =
+                        companyId,
+
+                    branchIds =
+                        branchIds,
                 )
 
         return repository
             .findAllByCompanyAndIds(
-                companyId = companyId,
-                employeeIds = employeeIds,
+                companyId =
+                    companyId,
+
+                employeeIds =
+                    employeeIds,
+
                 includeEmployeeId =
                     currentEmployeeId,
             )
     }
+
     suspend fun update(
         companyId: UUID,
         currentEmployeeId: UUID,
@@ -237,10 +334,14 @@ class EmployeeService(
 
         val current =
             findById(
-                companyId = companyId,
+                companyId =
+                    companyId,
+
                 currentEmployeeId =
                     currentEmployeeId,
-                id = id,
+
+                id =
+                    id,
             )
 
         if (
@@ -290,7 +391,9 @@ class EmployeeService(
                 }
 
         employeeNumber?.let {
-            validateEmployeeNumber(it)
+            validateEmployeeNumber(
+                it
+            )
 
             val existing =
                 repository
@@ -327,7 +430,9 @@ class EmployeeService(
         }
 
         email?.let {
-            validateEmail(it)
+            validateEmail(
+                it
+            )
 
             val existing =
                 repository.findByEmail(
@@ -356,8 +461,8 @@ class EmployeeService(
         /*
          * Compensation
          *
-         * If payType is omitted, keep
-         * the current pay type.
+         * If payType is omitted,
+         * keep the current pay type.
          */
         val requestedPayType =
             request.payType?.let {
@@ -377,16 +482,22 @@ class EmployeeService(
         var finalHourlyRate =
             current.hourlyRate
 
-        when (finalPayType) {
+        when (
+            finalPayType
+        ) {
 
             EmployeePayType.SALARY -> {
 
-                // Salary employees must not
-                // retain an hourly rate.
-                finalHourlyRate = null
+                /*
+                 * Salary employees must not
+                 * retain an hourly rate.
+                 */
+                finalHourlyRate =
+                    null
 
                 if (
-                    request.salaryAmount != null
+                    request.salaryAmount !=
+                    null
                 ) {
                     finalSalaryAmount =
                         parseMoney(
@@ -396,7 +507,8 @@ class EmployeeService(
                 }
 
                 if (
-                    request.payFrequency != null
+                    request.payFrequency !=
+                    null
                 ) {
                     finalPayFrequency =
                         parsePayFrequency(
@@ -405,7 +517,8 @@ class EmployeeService(
                 }
 
                 if (
-                    finalSalaryAmount == null
+                    finalSalaryAmount ==
+                    null
                 ) {
                     throw ValidationException(
                         message =
@@ -414,7 +527,8 @@ class EmployeeService(
                 }
 
                 if (
-                    finalPayFrequency == null
+                    finalPayFrequency ==
+                    null
                 ) {
                     throw ValidationException(
                         message =
@@ -425,13 +539,19 @@ class EmployeeService(
 
             EmployeePayType.HOURLY -> {
 
-                // Hourly employees must not
-                // retain salary values.
-                finalSalaryAmount = null
-                finalPayFrequency = null
+                /*
+                 * Hourly employees must not
+                 * retain salary values.
+                 */
+                finalSalaryAmount =
+                    null
+
+                finalPayFrequency =
+                    null
 
                 if (
-                    request.hourlyRate != null
+                    request.hourlyRate !=
+                    null
                 ) {
                     finalHourlyRate =
                         parseMoney(
@@ -441,7 +561,8 @@ class EmployeeService(
                 }
 
                 if (
-                    finalHourlyRate == null
+                    finalHourlyRate ==
+                    null
                 ) {
                     throw ValidationException(
                         message =
@@ -451,18 +572,27 @@ class EmployeeService(
             }
 
             null -> {
-                finalSalaryAmount = null
-                finalPayFrequency = null
-                finalHourlyRate = null
+                finalSalaryAmount =
+                    null
+
+                finalPayFrequency =
+                    null
+
+                finalHourlyRate =
+                    null
             }
         }
 
         validateCompensation(
-            payType = finalPayType,
+            payType =
+                finalPayType,
+
             salaryAmount =
                 finalSalaryAmount,
+
             payFrequency =
                 finalPayFrequency,
+
             hourlyRate =
                 finalHourlyRate,
         )
@@ -483,10 +613,12 @@ class EmployeeService(
             }
 
         val ssnLast4 =
-            normalizedSsn?.takeLast(4)
+            normalizedSsn
+                ?.takeLast(4)
 
         return repository.update(
-            id = id,
+            id =
+                id,
 
             employeeNumber =
                 employeeNumber,
@@ -534,7 +666,9 @@ class EmployeeService(
     private fun validateEmployeeNumber(
         value: String,
     ) {
-        if (value.isBlank()) {
+        if (
+            value.isBlank()
+        ) {
             throw ValidationException(
                 message =
                     "Employee number is required.",
@@ -545,7 +679,9 @@ class EmployeeService(
             )
         }
 
-        if (value.length > 50) {
+        if (
+            value.length > 50
+        ) {
             throw ValidationException(
                 message =
                     "Employee number is too long.",
@@ -561,22 +697,28 @@ class EmployeeService(
         value: String,
         field: String,
     ) {
-        if (value.isBlank()) {
+        if (
+            value.isBlank()
+        ) {
             throw ValidationException(
                 message =
                     "Employee name is required.",
                 details = mapOf(
-                    field to "required"
+                    field to
+                            "required"
                 ),
             )
         }
 
-        if (value.length > 100) {
+        if (
+            value.length > 100
+        ) {
             throw ValidationException(
                 message =
                     "Employee name is too long.",
                 details = mapOf(
-                    field to "max_length"
+                    field to
+                            "max_length"
                 ),
             )
         }
@@ -586,7 +728,9 @@ class EmployeeService(
         value: String,
     ) {
         if (
-            !EMAIL_REGEX.matches(value)
+            !EMAIL_REGEX.matches(
+                value
+            )
         ) {
             throw ValidationException(
                 message =
@@ -603,16 +747,19 @@ class EmployeeService(
         value: String?,
     ): EmployeePayType? {
 
-        if (value.isNullOrBlank()) {
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
         return try {
-            EmployeePayType.valueOf(
-                value
-                    .trim()
-                    .uppercase()
-            )
+            EmployeePayType
+                .valueOf(
+                    value
+                        .trim()
+                        .uppercase()
+                )
         } catch (
             _: IllegalArgumentException
         ) {
@@ -627,7 +774,9 @@ class EmployeeService(
         value: String?,
     ): EmployeePayFrequency? {
 
-        if (value.isNullOrBlank()) {
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
@@ -652,16 +801,19 @@ class EmployeeService(
         value: String?,
     ): EmployeeStatus? {
 
-        if (value.isNullOrBlank()) {
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
         return try {
-            EmployeeStatus.valueOf(
-                value
-                    .trim()
-                    .uppercase()
-            )
+            EmployeeStatus
+                .valueOf(
+                    value
+                        .trim()
+                        .uppercase()
+                )
         } catch (
             _: IllegalArgumentException
         ) {
@@ -684,7 +836,9 @@ class EmployeeService(
         hourlyRate: BigDecimal?,
     ) {
 
-        when (payType) {
+        when (
+            payType
+        ) {
 
             EmployeePayType.SALARY -> {
 
@@ -750,7 +904,9 @@ class EmployeeService(
         value: String?,
     ): String? {
 
-        if (value.isNullOrBlank()) {
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
@@ -776,7 +932,9 @@ class EmployeeService(
         field: String,
     ): BigDecimal? {
 
-        if (value.isNullOrBlank()) {
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
@@ -795,7 +953,8 @@ class EmployeeService(
             }
 
         if (
-            amount < BigDecimal.ZERO
+            amount <
+            BigDecimal.ZERO
         ) {
             throw ValidationException(
                 message =
@@ -806,17 +965,16 @@ class EmployeeService(
         return amount
     }
 
-    companion object {
-        private val EMAIL_REGEX =
-            Regex(
-                "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
-            )
-    }
     private suspend fun requireEmployeeAccess(
         companyId: UUID,
         currentEmployeeId: UUID,
         targetEmployeeId: UUID,
     ) {
+
+        /*
+         * An employee can always access
+         * their own record.
+         */
         if (
             currentEmployeeId ==
             targetEmployeeId
@@ -824,22 +982,59 @@ class EmployeeService(
             return
         }
 
-        val currentBranchIds =
-            branchAccessRepository
-                .findBranchIdsByEmployee(
-                    companyId = companyId,
+        /*
+         * SUPER_ADMIN and
+         * TENANT_ADMINISTRATOR can access
+         * every Employee inside the
+         * selected Company.
+         */
+        val hasFullCompanyAccess =
+            branchScopeService
+                .hasFullCompanyAccess(
+                    companyId =
+                        companyId,
+
                     employeeId =
                         currentEmployeeId,
                 )
 
-        if (currentBranchIds.isEmpty()) {
+        if (
+            hasFullCompanyAccess
+        ) {
+            return
+        }
+
+        /*
+         * Normal employees use their
+         * effective Branch Scope.
+         */
+        val currentBranchIds =
+            branchScopeService
+                .findAccessibleBranchIds(
+                    companyId =
+                        companyId,
+
+                    employeeId =
+                        currentEmployeeId,
+                )
+
+        if (
+            currentBranchIds.isEmpty()
+        ) {
             throw employeeNotFound()
         }
 
+        /*
+         * Target employees continue using
+         * their explicitly assigned
+         * Branch Access.
+         */
         val targetBranchIds =
             branchAccessRepository
                 .findBranchIdsByEmployee(
-                    companyId = companyId,
+                    companyId =
+                        companyId,
+
                     employeeId =
                         targetEmployeeId,
                 )
@@ -849,11 +1044,13 @@ class EmployeeService(
                 it in currentBranchIds
             }
 
-        if (!hasSharedBranch) {
+        if (
+            !hasSharedBranch
+        ) {
             /*
              * Return 404 instead of 403
              * so employees outside the
-             * current branch scope are
+             * current Branch Scope are
              * not disclosed.
              */
             throw employeeNotFound()
@@ -867,4 +1064,12 @@ class EmployeeService(
             message =
                 "The requested employee does not exist.",
         )
+
+    companion object {
+
+        private val EMAIL_REGEX =
+            Regex(
+                "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+            )
+    }
 }
