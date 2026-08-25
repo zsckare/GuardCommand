@@ -4,19 +4,43 @@ import {
     Edit03,
     Plus,
 } from '@untitledui/icons'
+
 import {
     Link,
     useParams,
+    useSearchParams,
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
+import { ClientContractsTab } from '../../contracts/components/ClientContractsTab'
 import { useLocations } from '../../locations/hooks/useLocations'
 import { useClient } from '../hooks/useClient'
+
+
 
 export function ClientDetailPage() {
     const { clientId = '' } = useParams()
     const { hasPermission } = useAuth()
+
+    const [
+        searchParams,
+        setSearchParams,
+    ] = useSearchParams()
+
+    function handleTabChange(
+        tab: 'general' | 'contracts',
+    ) {
+        if (tab === 'general') {
+            setSearchParams({})
+            return
+        }
+
+        setSearchParams({
+            tab: 'contracts',
+        })
+    }
+
 
     const clientQuery =
         useClient(clientId)
@@ -25,10 +49,28 @@ export function ClientDetailPage() {
         useLocations(clientId)
 
     const canUpdate =
-        hasPermission('client.update')
+        hasPermission(
+            'client.update',
+        )
 
     const canCreateLocation =
-        hasPermission('location.create')
+        hasPermission(
+            'location.create',
+        )
+
+    const canViewContracts =
+        hasPermission(
+            'contract.view',
+        )
+
+    const requestedTab =
+        searchParams.get('tab')
+
+    const activeTab =
+        requestedTab === 'contracts' &&
+            canViewContracts
+            ? 'contracts'
+            : 'general'
 
     if (
         clientQuery.isLoading ||
@@ -102,7 +144,9 @@ export function ClientDetailPage() {
                             </h1>
 
                             <StatusBadge
-                                status={client.status}
+                                status={
+                                    client.status
+                                }
                             />
                         </div>
 
@@ -123,220 +167,296 @@ export function ClientDetailPage() {
                 )}
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
-                <div className="border-b border-gray-200 px-6 py-5">
-                    <h2 className="text-base font-semibold text-gray-900">
-                        Client information
-                    </h2>
+            <div className="mb-6 border-b border-gray-200">
+                <nav className="-mb-px flex gap-6">
+                    <button
+                        type="button"
+                        onClick={() =>
+                            handleTabChange(
+                                'general',
+                            )
+                        }
+                        className={[
+                            'border-b-2 px-1 pb-3 text-sm font-semibold transition',
+                            activeTab ===
+                                'general'
+                                ? 'border-gray-900 text-gray-900'
+                                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
+                        ].join(' ')}
+                    >
+                        General
+                    </button>
 
-                    <p className="mt-1 text-sm text-gray-500">
-                        Basic client details.
-                    </p>
-                </div>
-
-                <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
-                    <InfoItem
-                        label="Client code"
-                        value={client.code}
-                    />
-
-                    <InfoItem
-                        label="Status"
-                        value={formatStatus(
-                            client.status,
-                        )}
-                    />
-
-                    <InfoItem
-                        label="Client name"
-                        value={client.name}
-                    />
-                </div>
+                    {canViewContracts && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                handleTabChange(
+                                    'contracts',
+                                )
+                            }
+                            className={[
+                                'border-b-2 px-1 pb-3 text-sm font-semibold transition',
+                                activeTab ===
+                                    'contracts'
+                                    ? 'border-gray-900 text-gray-900'
+                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
+                            ].join(' ')}
+                        >
+                            Contracts
+                        </button>
+                    )}
+                </nav>
             </div>
 
-            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
-                <div className="border-b border-gray-200 px-6 py-5">
-                    <h2 className="text-base font-semibold text-gray-900">
-                        Contact information
-                    </h2>
+            {activeTab ===
+                'general' && (
+                    <>
+                        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                            <div className="border-b border-gray-200 px-6 py-5">
+                                <h2 className="text-base font-semibold text-gray-900">
+                                    Client information
+                                </h2>
 
-                    <p className="mt-1 text-sm text-gray-500">
-                        Primary contact and billing details.
-                    </p>
-                </div>
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Basic client details.
+                                </p>
+                            </div>
 
-                <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
-                    <InfoItem
-                        label="Contact name"
-                        value={
-                            client.contactName ?? '—'
-                        }
-                    />
+                            <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
+                                <InfoItem
+                                    label="Client code"
+                                    value={
+                                        client.code
+                                    }
+                                />
 
-                    <InfoItem
-                        label="Contact email"
-                        value={
-                            client.contactEmail ?? '—'
-                        }
-                    />
+                                <InfoItem
+                                    label="Status"
+                                    value={formatStatus(
+                                        client.status,
+                                    )}
+                                />
 
-                    <InfoItem
-                        label="Contact phone"
-                        value={
-                            client.contactPhone ?? '—'
-                        }
-                    />
-
-                    <InfoItem
-                        label="Billing email"
-                        value={
-                            client.billingEmail ?? '—'
-                        }
-                    />
-                </div>
-            </div>
-
-            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
-                <div className="border-b border-gray-200 px-6 py-5">
-                    <h2 className="text-base font-semibold text-gray-900">
-                        Address
-                    </h2>
-
-                    <p className="mt-1 text-sm text-gray-500">
-                        Client billing or corporate address.
-                    </p>
-                </div>
-
-                <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
-                    <InfoItem
-                        label="Address"
-                        value={
-                            client.address ?? '—'
-                        }
-                    />
-
-                    <InfoItem
-                        label="Apt / Suite"
-                        value={
-                            client.aptSuite ?? '—'
-                        }
-                    />
-                </div>
-            </div>
-
-            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
-                <div className="flex flex-col gap-4 border-b border-gray-200 px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-base font-semibold text-gray-900">
-                                Locations
-                            </h2>
-
-                            {!locationsQuery.isLoading && (
-                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
-                                    {locations.length}
-                                </span>
-                            )}
+                                <InfoItem
+                                    label="Client name"
+                                    value={
+                                        client.name
+                                    }
+                                />
+                            </div>
                         </div>
 
-                        <p className="mt-1 text-sm text-gray-500">
-                            Locations assigned to this client.
-                        </p>
-                    </div>
+                        <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                            <div className="border-b border-gray-200 px-6 py-5">
+                                <h2 className="text-base font-semibold text-gray-900">
+                                    Contact information
+                                </h2>
 
-                    {canCreateLocation && (
-                        <Link
-                            to={`/clients/${client.id}/locations/new`}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800"
-                        >
-                            <Plus className="size-4" />
-                            Add location
-                        </Link>
-                    )}
-                </div>
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Primary contact and billing details.
+                                </p>
+                            </div>
 
-                {locationsQuery.isError && (
-                    <div className="px-6 py-12 text-center">
-                        <p className="text-sm font-semibold text-gray-900">
-                            Unable to load locations
-                        </p>
+                            <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
+                                <InfoItem
+                                    label="Contact name"
+                                    value={
+                                        client.contactName ??
+                                        '—'
+                                    }
+                                />
 
-                        <p className="mt-1 text-sm text-gray-500">
-                            {locationsQuery.error instanceof ApiError
-                                ? locationsQuery.error.message
-                                : 'An unexpected error occurred.'}
-                        </p>
-                    </div>
+                                <InfoItem
+                                    label="Contact email"
+                                    value={
+                                        client.contactEmail ??
+                                        '—'
+                                    }
+                                />
+
+                                <InfoItem
+                                    label="Contact phone"
+                                    value={
+                                        client.contactPhone ??
+                                        '—'
+                                    }
+                                />
+
+                                <InfoItem
+                                    label="Billing email"
+                                    value={
+                                        client.billingEmail ??
+                                        '—'
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                            <div className="border-b border-gray-200 px-6 py-5">
+                                <h2 className="text-base font-semibold text-gray-900">
+                                    Address
+                                </h2>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Client billing or corporate address.
+                                </p>
+                            </div>
+
+                            <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
+                                <InfoItem
+                                    label="Address"
+                                    value={
+                                        client.address ??
+                                        '—'
+                                    }
+                                />
+
+                                <InfoItem
+                                    label="Apt / Suite"
+                                    value={
+                                        client.aptSuite ??
+                                        '—'
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                            <div className="flex flex-col gap-4 border-b border-gray-200 px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h2 className="text-base font-semibold text-gray-900">
+                                            Locations
+                                        </h2>
+
+                                        {!locationsQuery.isLoading && (
+                                            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                                                {
+                                                    locations.length
+                                                }
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <p className="mt-1 text-sm text-gray-500">
+                                        Locations assigned to this client.
+                                    </p>
+                                </div>
+
+                                {canCreateLocation && (
+                                    <Link
+                                        to={`/clients/${client.id}/locations/new`}
+                                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800"
+                                    >
+                                        <Plus className="size-4" />
+                                        Add location
+                                    </Link>
+                                )}
+                            </div>
+
+                            {locationsQuery.isError && (
+                                <div className="px-6 py-12 text-center">
+                                    <p className="text-sm font-semibold text-gray-900">
+                                        Unable to load locations
+                                    </p>
+
+                                    <p className="mt-1 text-sm text-gray-500">
+                                        {locationsQuery.error instanceof
+                                            ApiError
+                                            ? locationsQuery
+                                                .error
+                                                .message
+                                            : 'An unexpected error occurred.'}
+                                    </p>
+                                </div>
+                            )}
+
+                            {!locationsQuery.isError &&
+                                locations.length ===
+                                0 && (
+                                    <div className="px-6 py-12 text-center">
+                                        <p className="text-sm font-semibold text-gray-900">
+                                            No locations yet
+                                        </p>
+
+                                        <p className="mt-1 text-sm text-gray-500">
+                                            Add the first location for this client.
+                                        </p>
+
+                                        {canCreateLocation && (
+                                            <Link
+                                                to={`/clients/${client.id}/locations/new`}
+                                                className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800"
+                                            >
+                                                <Plus className="size-4" />
+                                                Add location
+                                            </Link>
+                                        )}
+                                    </div>
+                                )}
+
+                            {!locationsQuery.isError &&
+                                locations.length >
+                                0 && (
+                                    <div className="divide-y divide-gray-200">
+                                        {locations.map(
+                                            (
+                                                location,
+                                            ) => (
+                                                <div
+                                                    key={
+                                                        location.id
+                                                    }
+                                                    className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <p className="text-sm font-semibold text-gray-900">
+                                                                {
+                                                                    location.name
+                                                                }
+                                                            </p>
+
+                                                            <StatusBadge
+                                                                status={
+                                                                    location.status
+                                                                }
+                                                            />
+                                                        </div>
+
+                                                        <p className="mt-1 text-sm text-gray-500">
+                                                            {formatLocationAddress(
+                                                                location,
+                                                            )}
+                                                        </p>
+                                                    </div>
+
+                                                    <Link
+                                                        to={`/locations/${location.id}`}
+                                                        className="shrink-0 text-sm font-semibold text-gray-600 hover:text-gray-900"
+                                                    >
+                                                        View
+                                                    </Link>
+                                                </div>
+                                            ),
+                                        )}
+                                    </div>
+                                )}
+                        </div>
+                    </>
                 )}
 
-                {!locationsQuery.isError &&
-                    locations.length === 0 && (
-                        <div className="px-6 py-12 text-center">
-                            <p className="text-sm font-semibold text-gray-900">
-                                No locations yet
-                            </p>
-
-                            <p className="mt-1 text-sm text-gray-500">
-                                Add the first location for this client.
-                            </p>
-
-                            {canCreateLocation && (
-                                <Link
-                                    to={`/clients/${client.id}/locations/new`}
-                                    className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800"
-                                >
-                                    <Plus className="size-4" />
-                                    Add location
-                                </Link>
-                            )}
-                        </div>
-                    )}
-
-                {!locationsQuery.isError &&
-                    locations.length > 0 && (
-                        <div className="divide-y divide-gray-200">
-                            {locations.map(
-                                (location) => (
-                                    <div
-                                        key={
-                                            location.id
-                                        }
-                                        className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <p className="text-sm font-semibold text-gray-900">
-                                                    {
-                                                        location.name
-                                                    }
-                                                </p>
-
-                                                <StatusBadge
-                                                    status={
-                                                        location.status
-                                                    }
-                                                />
-                                            </div>
-
-                                            <p className="mt-1 text-sm text-gray-500">
-                                                {formatLocationAddress(
-                                                    location,
-                                                )}
-                                            </p>
-                                        </div>
-
-                                        <Link
-                                            to={`/locations/${location.id}`}
-                                            className="shrink-0 text-sm font-semibold text-gray-600 hover:text-gray-900"
-                                        >
-                                            View
-                                        </Link>
-                                    </div>
-                                ),
-                            )}
-                        </div>
-                    )}
-            </div>
+            {activeTab ===
+                'contracts' &&
+                canViewContracts && (
+                    <ClientContractsTab
+                        clientId={
+                            client.id
+                        }
+                    />
+                )}
         </section>
     )
 }
@@ -398,8 +518,10 @@ function formatStatus(
     return value
         .toLowerCase()
         .replaceAll('_', ' ')
-        .replace(/\b\w/g, (letter) =>
-            letter.toUpperCase(),
+        .replace(
+            /\b\w/g,
+            (letter) =>
+                letter.toUpperCase(),
         )
 }
 
@@ -419,12 +541,15 @@ function formatLocationAddress(
         .filter(Boolean)
         .join(', ')
 
-    return [
-        location.addressLine1,
-        cityState || null,
-        location.postalCode,
-        location.country,
-    ]
-        .filter(Boolean)
-        .join(' · ') || 'No address provided'
+    return (
+        [
+            location.addressLine1,
+            cityState || null,
+            location.postalCode,
+            location.country,
+        ]
+            .filter(Boolean)
+            .join(' · ') ||
+        'No address provided'
+    )
 }

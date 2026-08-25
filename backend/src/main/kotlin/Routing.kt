@@ -27,6 +27,9 @@ import com.modules.company.CompanyRepository
 import com.modules.company.CompanyService
 import com.modules.company.companyAdministratorRoutes
 import com.modules.company.companyRoutes
+import com.modules.contract.ContractRepository
+import com.modules.contract.ContractService
+import com.modules.contract.contractRoutes
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.employeeRoutes
@@ -229,6 +232,21 @@ fun Application.configureRouting() {
             repository = holidayRepository,
         )
 
+    val contractRepository =
+        ContractRepository()
+
+    val contractService =
+        ContractService(
+            repository =
+                contractRepository,
+
+            clientRepository =
+                clientRepository,
+
+            holidayRepository =
+                holidayRepository,
+        )
+
 
 
 
@@ -286,5 +304,13 @@ fun Application.configureRouting() {
             service = holidayService,
             authorizationService = authorizationService,
         )
+        contractRoutes(
+            service =
+                contractService,
+
+            authorizationService =
+                authorizationService,
+        )
+
     }
 }

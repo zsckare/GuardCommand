@@ -38,6 +38,9 @@ import { CreateSitePage } from '@/sites/pages/ CreateSitePage'
 import { HolidaysPage } from '../payroll/holidays/pages/HolidaysPage'
 import { CreateHolidayPage } from '@/payroll/holidays/pages/CreateHolidayPage'
 import { EditHolidayPage } from '@/payroll/holidays/pages/EditHolidayPage'
+import { CreateContractPage } from '../contracts/pages/CreateContractPage'
+import { EditContractVersionPage } from '../contracts/pages/EditContractVersionPage'
+import { ContractVersionPage } from '../contracts/pages/ContractVersionPage'
 
 export const router =
   createBrowserRouter([
@@ -541,7 +544,45 @@ export const router =
               ],
             },
 
-
+            {
+              element: (
+                <PermissionRoute
+                  permission="contract.create"
+                />
+              ),
+              children: [
+                {
+                  path: '/clients/:clientId/contracts/new',
+                  element: <CreateContractPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="contract.update"
+                />
+              ),
+              children: [
+                {
+                  path: '/clients/:clientId/contracts/:contractId/versions/:versionId/edit',
+                  element: <EditContractVersionPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="contract.view"
+                />
+              ),
+              children: [
+                {
+                  path: '/clients/:clientId/contracts/:contractId/versions/:versionId',
+                  element: <ContractVersionPage />,
+                },
+              ],
+            },
 
 
           ],

@@ -1,0 +1,112 @@
+export type InvoiceGenerationFrequency =
+    | 'WEEKLY'
+    | 'BIWEEKLY'
+    | 'MONTHLY'
+
+export type InvoiceGenerationMode =
+    | 'SINGLE_SITE'
+    | 'COMBINED_BY_CLIENT'
+
+export type ContractVersionStatus =
+    | 'DRAFT'
+    | 'ACTIVE'
+    | 'SUPERSEDED'
+
+export type ContractHolidayRateType =
+    | 'HOLIDAY'
+    | 'REGULAR'
+
+export type ContractHoliday = {
+    id: string
+    holidayId: string
+
+    holidayName: string
+    holidayDate: string
+
+    rateType: ContractHolidayRateType
+}
+
+export type ContractVersion = {
+    id: string
+    contractId: string
+
+    version: number
+    status: ContractVersionStatus
+
+    invoiceGenerationFrequency:
+    InvoiceGenerationFrequency
+
+    invoiceGenerationMode:
+    InvoiceGenerationMode
+
+    allowEarlyCheckIn: boolean
+
+    overtimeMultiplier: string
+    doubleTimeMultiplier: string
+
+    effectiveDate: string | null
+
+    holidays: ContractHoliday[]
+}
+
+export type Contract = {
+    id: string
+    companyId: string
+    clientId: string
+
+    contractNumber: string
+    name: string
+
+    activeVersion:
+        ContractVersion | null
+
+    draftVersion:
+        ContractVersion | null
+}
+
+export type ContractHolidayRequest = {
+    holidayId: string
+    rateType: ContractHolidayRateType
+}
+
+export type CreateContractRequest = {
+    clientId: string
+    contractNumber: string
+    name: string
+
+    invoiceGenerationFrequency:
+    InvoiceGenerationFrequency
+
+    invoiceGenerationMode:
+    InvoiceGenerationMode
+
+    allowEarlyCheckIn: boolean
+
+    overtimeMultiplier: string
+    doubleTimeMultiplier: string
+
+    effectiveDate?: string | null
+
+    holidays: ContractHolidayRequest[]
+}
+
+export type CreateContractRevisionRequest = {
+    effectiveDate?: string | null
+}
+
+export type UpdateContractVersionRequest = {
+    invoiceGenerationFrequency?:
+    InvoiceGenerationFrequency
+
+    invoiceGenerationMode?:
+    InvoiceGenerationMode
+
+    allowEarlyCheckIn?: boolean
+
+    overtimeMultiplier?: string
+    doubleTimeMultiplier?: string
+
+    effectiveDate?: string | null
+
+    holidays?: ContractHolidayRequest[]
+}
