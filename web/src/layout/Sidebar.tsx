@@ -1,11 +1,15 @@
 import {
   Building07,
+  ChevronDown,
   HomeLine,
   LogOut01,
   Settings04,
   User01,
+  Wallet03,
 } from '@untitledui/icons'
+import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
+
 import { useAuth } from '../auth/hooks/useAuth'
 
 export function Sidebar() {
@@ -14,6 +18,11 @@ export function Sidebar() {
     logout,
     hasPermission,
   } = useAuth()
+
+  const [
+    payrollOpen,
+    setPayrollOpen,
+  ] = useState(false)
 
   async function handleLogout() {
     await logout()
@@ -50,42 +59,91 @@ export function Sidebar() {
           <SidebarLink
             to="/"
             label="Overview"
-            icon={<HomeLine className="size-5" />}
+            icon={
+              <HomeLine className="size-5" />
+            }
           />
 
           {hasPermission(
             'platform.company.view',
           ) && (
-              <SidebarLink
-                to="/companies"
-                label="Companies"
-                icon={<Building07 className="size-5" />}
-              />
-            )}
-          {hasPermission(
-            'employee.view',
-          ) && (
-              <SidebarLink
-                to="/employees"
-                label="Employees"
-                icon={<User01 className="size-5" />}
-              />
-            )}
-          {hasPermission('client.view') && (
             <SidebarLink
-              to="/clients"
-              label="Clients"
-              icon={<Building07 className="size-5" />}
-            />
-          )}
-          {hasPermission('role.view') && (
-            <SidebarLink
-              to="/roles"
-              label="Roles"
-              icon={<Settings04 className="size-5" />}
+              to="/companies"
+              label="Companies"
+              icon={
+                <Building07 className="size-5" />
+              }
             />
           )}
 
+          {hasPermission(
+            'employee.view',
+          ) && (
+            <SidebarLink
+              to="/employees"
+              label="Employees"
+              icon={
+                <User01 className="size-5" />
+              }
+            />
+          )}
+
+          {hasPermission(
+            'client.view',
+          ) && (
+            <SidebarLink
+              to="/clients"
+              label="Clients"
+              icon={
+                <Building07 className="size-5" />
+              }
+            />
+          )}
+
+          {hasPermission(
+            'role.view',
+          ) && (
+            <SidebarLink
+              to="/roles"
+              label="Roles"
+              icon={
+                <Settings04 className="size-5" />
+              }
+            />
+          )}
+
+          <SidebarGroup
+            label="Payroll"
+            icon={
+              <Wallet03 className="size-5" />
+            }
+            open={payrollOpen}
+            onToggle={() =>
+              setPayrollOpen(
+                (current) => !current,
+              )
+            }
+          >
+            <SidebarSubItem
+              label="Holidays"
+            />
+
+            <SidebarSubItem
+              label="PTO"
+            />
+
+            <SidebarSubItem
+              label="Pay Periods"
+            />
+
+            <SidebarSubItem
+              label="Timesheets"
+            />
+
+            <SidebarSubItem
+              label="Payroll Runs"
+            />
+          </SidebarGroup>
         </nav>
       </div>
 
@@ -113,7 +171,9 @@ export function Sidebar() {
 
           <button
             type="button"
-            onClick={() => void handleLogout()}
+            onClick={() =>
+              void handleLogout()
+            }
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 hover:text-gray-900"
           >
             <LogOut01 className="size-4" />
@@ -159,15 +219,84 @@ function SidebarLink({
   )
 }
 
+type SidebarGroupProps = {
+  label: string
+  icon: React.ReactNode
+  open: boolean
+  onToggle: () => void
+  children: React.ReactNode
+}
+
+function SidebarGroup({
+  label,
+  icon,
+  open,
+  onToggle,
+  children,
+}: SidebarGroupProps) {
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 hover:text-gray-900"
+      >
+        <span className="text-gray-500">
+          {icon}
+        </span>
+
+        <span className="flex-1 text-left">
+          {label}
+        </span>
+
+        <ChevronDown
+          className={[
+            'size-4 text-gray-400 transition-transform',
+            open
+              ? 'rotate-180'
+              : '',
+          ].join(' ')}
+        />
+      </button>
+
+      {open && (
+        <div className="ml-5 mt-1 space-y-1 border-l border-gray-200 pl-4">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SidebarSubItem({
+  label,
+}: {
+  label: string
+}) {
+  return (
+    <button
+      type="button"
+      className="flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-gray-500 transition hover:bg-gray-50 hover:text-gray-900"
+    >
+      {label}
+    </button>
+  )
+}
+
 function getInitials(
   firstName?: string,
   lastName?: string,
 ) {
   const first =
-    firstName?.charAt(0).toUpperCase() ?? ''
+    firstName
+      ?.charAt(0)
+      .toUpperCase() ?? ''
 
   const last =
-    lastName?.charAt(0).toUpperCase() ?? ''
+    lastName
+      ?.charAt(0)
+      .toUpperCase() ?? ''
 
   return first + last || 'U'
 }
