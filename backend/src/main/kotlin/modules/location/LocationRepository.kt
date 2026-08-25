@@ -4,6 +4,7 @@ import com.database.dbQuery
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
@@ -11,7 +12,6 @@ import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
-import org.jetbrains.exposed.v1.core.eq
 
 class LocationRepository {
 
@@ -34,37 +34,62 @@ class LocationRepository {
         supervisorEmployeeId: UUID?,
 
         geofenceActive: Boolean,
-        geofenceRadius: Int?,
+        geofenceRadius: BigDecimal?,
     ): Location = dbQuery {
         val id = UUID.randomUUID()
+
         val now =
             OffsetDateTime.now(
-                ZoneOffset.UTC
+                ZoneOffset.UTC,
             )
 
         LocationsTable.insert {
-            it[LocationsTable.id] = id
-            it[LocationsTable.companyId] = companyId
-            it[LocationsTable.clientId] = clientId
+            it[LocationsTable.id] =
+                id
 
-            it[LocationsTable.name] = name
+            it[LocationsTable.companyId] =
+                companyId
 
-            it[LocationsTable.addressLine1] = addressLine1
-            it[LocationsTable.addressLine2] = addressLine2
-            it[LocationsTable.city] = city
-            it[LocationsTable.state] = state
-            it[LocationsTable.postalCode] = postalCode
-            it[LocationsTable.country] = country
-            it[LocationsTable.timezone] = timezone
+            it[LocationsTable.clientId] =
+                clientId
+
+            it[LocationsTable.name] =
+                name
+
+            it[LocationsTable.addressLine1] =
+                addressLine1
+
+            it[LocationsTable.addressLine2] =
+                addressLine2
+
+            it[LocationsTable.city] =
+                city
+
+            it[LocationsTable.state] =
+                state
+
+            it[LocationsTable.postalCode] =
+                postalCode
+
+            it[LocationsTable.country] =
+                country
+
+            it[LocationsTable.timezone] =
+                timezone
 
             it[LocationsTable.status] =
                 LocationStatus.ACTIVE.name
 
-            it[LocationsTable.payRate] = payRate
-            it[LocationsTable.billRate] = billRate
+            it[LocationsTable.payRate] =
+                payRate
 
-            it[LocationsTable.supervisorEmployeeId] =
-                supervisorEmployeeId
+            it[LocationsTable.billRate] =
+                billRate
+
+            it[
+                LocationsTable
+                    .supervisorEmployeeId
+            ] = supervisorEmployeeId
 
             it[LocationsTable.geofenceActive] =
                 geofenceActive
@@ -72,8 +97,11 @@ class LocationRepository {
             it[LocationsTable.geofenceRadius] =
                 geofenceRadius
 
-            it[LocationsTable.createdAt] = now
-            it[LocationsTable.updatedAt] = now
+            it[LocationsTable.createdAt] =
+                now
+
+            it[LocationsTable.updatedAt] =
+                now
         }
 
         Location(
@@ -91,7 +119,8 @@ class LocationRepository {
             country = country,
             timezone = timezone,
 
-            status = LocationStatus.ACTIVE,
+            status =
+                LocationStatus.ACTIVE,
 
             payRate = payRate,
             billRate = billRate,
@@ -99,11 +128,17 @@ class LocationRepository {
             supervisorEmployeeId =
                 supervisorEmployeeId,
 
-            geofenceActive = geofenceActive,
-            geofenceRadius = geofenceRadius,
+            geofenceActive =
+                geofenceActive,
 
-            createdAt = now.toInstant(),
-            updatedAt = now.toInstant(),
+            geofenceRadius =
+                geofenceRadius,
+
+            createdAt =
+                now.toInstant(),
+
+            updatedAt =
+                now.toInstant(),
         )
     }
 
@@ -115,7 +150,10 @@ class LocationRepository {
             .selectAll()
             .where {
                 (LocationsTable.id eq id) and
-                        (LocationsTable.companyId eq companyId)
+                        (
+                                LocationsTable.companyId eq
+                                        companyId
+                                )
             }
             .singleOrNull()
             ?.toLocation()
@@ -128,19 +166,30 @@ class LocationRepository {
         LocationsTable
             .selectAll()
             .where {
-                (LocationsTable.companyId eq companyId) and
-                        (LocationsTable.clientId eq clientId)
+                (
+                        LocationsTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                LocationsTable.clientId eq
+                                        clientId
+                                )
             }
             .orderBy(
-                LocationsTable.name to SortOrder.ASC
+                LocationsTable.name to
+                        SortOrder.ASC,
             )
-            .map { it.toLocation() }
+            .map {
+                it.toLocation()
+            }
     }
 
     suspend fun update(
         id: UUID,
         companyId: UUID,
+
         name: String?,
+
         addressLine1: String?,
         addressLine2: String?,
         city: String?,
@@ -148,87 +197,132 @@ class LocationRepository {
         postalCode: String?,
         country: String?,
         timezone: String?,
+
         status: LocationStatus?,
+
         payRate: BigDecimal?,
         billRate: BigDecimal?,
+
         supervisorEmployeeId: UUID?,
+
         geofenceActive: Boolean?,
-        geofenceRadius: Int?,
+        geofenceRadius: BigDecimal?,
     ): Location? = dbQuery {
 
         val now =
             OffsetDateTime.now(
-                ZoneOffset.UTC
+                ZoneOffset.UTC,
             )
 
         val updatedRows =
             LocationsTable.update(
                 where = {
-                    (LocationsTable.id eq id) and
-                            (LocationsTable.companyId eq companyId)
-                }
+                    (
+                            LocationsTable.id eq id
+                            ) and
+                            (
+                                    LocationsTable.companyId eq
+                                            companyId
+                                    )
+                },
             ) {
+
                 name?.let { value ->
-                    it[LocationsTable.name] = value
+                    it[LocationsTable.name] =
+                        value
                 }
 
                 addressLine1?.let { value ->
-                    it[LocationsTable.addressLine1] = value
+                    it[
+                        LocationsTable
+                            .addressLine1
+                    ] = value
                 }
 
                 addressLine2?.let { value ->
-                    it[LocationsTable.addressLine2] = value
+                    it[
+                        LocationsTable
+                            .addressLine2
+                    ] = value
                 }
 
                 city?.let { value ->
-                    it[LocationsTable.city] = value
+                    it[LocationsTable.city] =
+                        value
                 }
 
                 state?.let { value ->
-                    it[LocationsTable.state] = value
+                    it[LocationsTable.state] =
+                        value
                 }
 
                 postalCode?.let { value ->
-                    it[LocationsTable.postalCode] = value
+                    it[
+                        LocationsTable
+                            .postalCode
+                    ] = value
                 }
 
                 country?.let { value ->
-                    it[LocationsTable.country] = value
+                    it[
+                        LocationsTable.country
+                    ] = value
                 }
 
                 timezone?.let { value ->
-                    it[LocationsTable.timezone] = value
+                    it[
+                        LocationsTable.timezone
+                    ] = value
                 }
 
                 status?.let { value ->
-                    it[LocationsTable.status] = value.name
+                    it[LocationsTable.status] =
+                        value.name
                 }
 
                 payRate?.let { value ->
-                    it[LocationsTable.payRate] = value
+                    it[
+                        LocationsTable.payRate
+                    ] = value
                 }
 
                 billRate?.let { value ->
-                    it[LocationsTable.billRate] = value
+                    it[
+                        LocationsTable.billRate
+                    ] = value
                 }
 
                 supervisorEmployeeId?.let { value ->
-                    it[LocationsTable.supervisorEmployeeId] = value
+                    it[
+                        LocationsTable
+                            .supervisorEmployeeId
+                    ] = value
                 }
 
+                /*
+                 * Geofence is updated as one unit.
+                 *
+                 * This is important because when
+                 * geofence is disabled we need to
+                 * explicitly write:
+                 *
+                 * geofence_active = false
+                 * geofence_radius = NULL
+                 */
                 if (geofenceActive != null) {
-                    it[LocationsTable.geofenceActive] =
-                        geofenceActive
+                    it[
+                        LocationsTable
+                            .geofenceActive
+                    ] = geofenceActive
 
-                    it[LocationsTable.geofenceRadius] =
-                        geofenceRadius
+                    it[
+                        LocationsTable
+                            .geofenceRadius
+                    ] = geofenceRadius
                 }
 
-                geofenceRadius?.let { value ->
-                    it[LocationsTable.geofenceRadius] = value
-                }
-
-                it[LocationsTable.updatedAt] = now
+                it[LocationsTable.updatedAt] =
+                    now
             }
 
         if (updatedRows == 0) {
@@ -237,53 +331,96 @@ class LocationRepository {
             LocationsTable
                 .selectAll()
                 .where {
-                    (LocationsTable.id eq id) and
-                            (LocationsTable.companyId eq companyId)
+                    (
+                            LocationsTable.id eq id
+                            ) and
+                            (
+                                    LocationsTable.companyId eq
+                                            companyId
+                                    )
                 }
                 .singleOrNull()
                 ?.toLocation()
         }
     }
 
-    private fun ResultRow.toLocation(): Location =
+    private fun ResultRow.toLocation():
+            Location =
         Location(
-            id = this[LocationsTable.id],
-            companyId = this[LocationsTable.companyId],
-            clientId = this[LocationsTable.clientId],
+            id =
+                this[
+                    LocationsTable.id
+                ],
 
-            name = this[LocationsTable.name],
+            companyId =
+                this[
+                    LocationsTable.companyId
+                ],
+
+            clientId =
+                this[
+                    LocationsTable.clientId
+                ],
+
+            name =
+                this[
+                    LocationsTable.name
+                ],
 
             addressLine1 =
-                this[LocationsTable.addressLine1],
+                this[
+                    LocationsTable
+                        .addressLine1
+                ],
 
             addressLine2 =
-                this[LocationsTable.addressLine2],
+                this[
+                    LocationsTable
+                        .addressLine2
+                ],
 
             city =
-                this[LocationsTable.city],
+                this[
+                    LocationsTable.city
+                ],
 
             state =
-                this[LocationsTable.state],
+                this[
+                    LocationsTable.state
+                ],
 
             postalCode =
-                this[LocationsTable.postalCode],
+                this[
+                    LocationsTable
+                        .postalCode
+                ],
 
             country =
-                this[LocationsTable.country],
+                this[
+                    LocationsTable.country
+                ],
 
             timezone =
-                this[LocationsTable.timezone],
+                this[
+                    LocationsTable.timezone
+                ],
 
             status =
                 LocationStatus.valueOf(
-                    this[LocationsTable.status]
+                    this[
+                        LocationsTable.status
+                    ],
                 ),
 
             payRate =
-                this[LocationsTable.payRate],
+                this[
+                    LocationsTable.payRate
+                ],
 
             billRate =
-                this[LocationsTable.billRate],
+                this[
+                    LocationsTable.billRate
+                ],
 
             supervisorEmployeeId =
                 this[
@@ -293,12 +430,14 @@ class LocationRepository {
 
             geofenceActive =
                 this[
-                    LocationsTable.geofenceActive
+                    LocationsTable
+                        .geofenceActive
                 ],
 
             geofenceRadius =
                 this[
-                    LocationsTable.geofenceRadius
+                    LocationsTable
+                        .geofenceRadius
                 ],
 
             createdAt =

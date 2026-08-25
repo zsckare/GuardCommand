@@ -1,0 +1,72 @@
+export type LocationStatus =
+    | 'ACTIVE'
+    | 'INACTIVE'
+
+export type Location = {
+    id: string
+    companyId: string
+    clientId: string
+
+    name: string
+
+    addressLine1: string | null
+    addressLine2: string | null
+    city: string | null
+    state: string | null
+    postalCode: string | null
+    country: string | null
+    timezone: string | null
+
+    status: LocationStatus
+
+    payRate: string | null
+    billRate: string | null
+
+    supervisorEmployeeId: string | null
+
+    geofenceActive: boolean
+    geofenceRadius: string | null
+}
+
+export type CreateLocationRequest = {
+    clientId: string
+    name: string
+
+    addressLine1: string | null
+    addressLine2: string | null
+    city: string | null
+    state: string | null
+    postalCode: string | null
+    country: string | null
+    timezone: string | null
+
+    payRate: string | null
+    billRate: string | null
+
+    supervisorEmployeeId: string | null
+
+    geofenceActive: boolean
+    geofenceRadius: string | null
+}
+
+export type UpdateLocationRequest = {
+    name?: string
+
+    addressLine1?: string | null
+    addressLine2?: string | null
+    city?: string | null
+    state?: string | null
+    postalCode?: string | null
+    country?: string | null
+    timezone?: string | null
+
+    status?: LocationStatus
+
+    payRate?: string | null
+    billRate?: string | null
+
+    supervisorEmployeeId?: string | null
+
+    geofenceActive?: boolean
+    geofenceRadius?: string | null
+}

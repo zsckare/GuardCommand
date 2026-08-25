@@ -2,6 +2,7 @@ import {
     ArrowLeft,
     Building07,
     Edit03,
+    Plus,
 } from '@untitledui/icons'
 import {
     Link,
@@ -10,6 +11,7 @@ import {
 
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
+import { useLocations } from '../../locations/hooks/useLocations'
 import { useClient } from '../hooks/useClient'
 
 export function ClientDetailPage() {
@@ -19,10 +21,19 @@ export function ClientDetailPage() {
     const clientQuery =
         useClient(clientId)
 
+    const locationsQuery =
+        useLocations(clientId)
+
     const canUpdate =
         hasPermission('client.update')
 
-    if (clientQuery.isLoading) {
+    const canCreateLocation =
+        hasPermission('location.create')
+
+    if (
+        clientQuery.isLoading ||
+        locationsQuery.isLoading
+    ) {
         return (
             <div className="py-16 text-center text-sm text-gray-500">
                 Loading client...
@@ -64,6 +75,9 @@ export function ClientDetailPage() {
 
     const client =
         clientQuery.data
+
+    const locations =
+        locationsQuery.data ?? []
 
     return (
         <section className="mx-auto max-w-4xl">
@@ -211,28 +225,117 @@ export function ClientDetailPage() {
             </div>
 
             <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
-                <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5">
+                <div className="flex flex-col gap-4 border-b border-gray-200 px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                        <h2 className="text-base font-semibold text-gray-900">
-                            Locations
-                        </h2>
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-base font-semibold text-gray-900">
+                                Locations
+                            </h2>
+
+                            {!locationsQuery.isLoading && (
+                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                                    {locations.length}
+                                </span>
+                            )}
+                        </div>
 
                         <p className="mt-1 text-sm text-gray-500">
                             Locations assigned to this client.
                         </p>
                     </div>
+
+                    {canCreateLocation && (
+                        <Link
+                            to={`/clients/${client.id}/locations/new`}
+                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800"
+                        >
+                            <Plus className="size-4" />
+                            Add location
+                        </Link>
+                    )}
                 </div>
 
-                <div className="px-6 py-12 text-center">
-                    <p className="text-sm font-semibold text-gray-900">
-                        No locations yet
-                    </p>
+                {locationsQuery.isError && (
+                    <div className="px-6 py-12 text-center">
+                        <p className="text-sm font-semibold text-gray-900">
+                            Unable to load locations
+                        </p>
 
-                    <p className="mt-1 text-sm text-gray-500">
-                        Locations will be managed here once
-                        the location module is available.
-                    </p>
-                </div>
+                        <p className="mt-1 text-sm text-gray-500">
+                            {locationsQuery.error instanceof ApiError
+                                ? locationsQuery.error.message
+                                : 'An unexpected error occurred.'}
+                        </p>
+                    </div>
+                )}
+
+                {!locationsQuery.isError &&
+                    locations.length === 0 && (
+                        <div className="px-6 py-12 text-center">
+                            <p className="text-sm font-semibold text-gray-900">
+                                No locations yet
+                            </p>
+
+                            <p className="mt-1 text-sm text-gray-500">
+                                Add the first location for this client.
+                            </p>
+
+                            {canCreateLocation && (
+                                <Link
+                                    to={`/clients/${client.id}/locations/new`}
+                                    className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800"
+                                >
+                                    <Plus className="size-4" />
+                                    Add location
+                                </Link>
+                            )}
+                        </div>
+                    )}
+
+                {!locationsQuery.isError &&
+                    locations.length > 0 && (
+                        <div className="divide-y divide-gray-200">
+                            {locations.map(
+                                (location) => (
+                                    <div
+                                        key={
+                                            location.id
+                                        }
+                                        className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <p className="text-sm font-semibold text-gray-900">
+                                                    {
+                                                        location.name
+                                                    }
+                                                </p>
+
+                                                <StatusBadge
+                                                    status={
+                                                        location.status
+                                                    }
+                                                />
+                                            </div>
+
+                                            <p className="mt-1 text-sm text-gray-500">
+                                                {formatLocationAddress(
+                                                    location,
+                                                )}
+                                            </p>
+                                        </div>
+
+                                        <Link
+                                            to={`/locations/${location.id}`}
+                                            className="shrink-0 text-sm font-semibold text-gray-600 hover:text-gray-900"
+                                        >
+                                            View
+                                        </Link>
+                                    </div>
+                                ),
+                            )}
+                        </div>
+                    )}
             </div>
         </section>
     )
@@ -298,4 +401,30 @@ function formatStatus(
         .replace(/\b\w/g, (letter) =>
             letter.toUpperCase(),
         )
+}
+
+function formatLocationAddress(
+    location: {
+        addressLine1: string | null
+        city: string | null
+        state: string | null
+        postalCode: string | null
+        country: string | null
+    },
+): string {
+    const cityState = [
+        location.city,
+        location.state,
+    ]
+        .filter(Boolean)
+        .join(', ')
+
+    return [
+        location.addressLine1,
+        cityState || null,
+        location.postalCode,
+        location.country,
+    ]
+        .filter(Boolean)
+        .join(' · ') || 'No address provided'
 }

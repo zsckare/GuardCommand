@@ -33,6 +33,9 @@ import com.modules.employee.employeeRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
+import com.modules.site.SiteRepository
+import com.modules.site.SiteService
+import com.modules.site.siteRoutes
 import com.security.AesGcmFieldEncryptionService
 import com.security.Argon2PasswordHasher
 import com.security.DefaultSecureTokenGenerator
@@ -204,6 +207,18 @@ fun Application.configureRouting() {
             employeeRepository =
                 employeeRepository,
         )
+    val siteRepository =
+        SiteRepository()
+
+    val siteService =
+        SiteService(
+            repository =
+                siteRepository,
+            locationRepository =
+                locationRepository,
+        )
+
+
 
 
     routing {
@@ -239,6 +254,13 @@ fun Application.configureRouting() {
         locationRoutes(
             service =
                 locationService,
+            authorizationService =
+                authorizationService,
+        )
+
+        siteRoutes(
+            service =
+                siteService,
             authorizationService =
                 authorizationService,
         )

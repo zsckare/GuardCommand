@@ -21,7 +21,7 @@ data class CreateLocationRequest(
     val supervisorEmployeeId: String? = null,
 
     val geofenceActive: Boolean = false,
-    val geofenceRadius: Int? = null,
+    val geofenceRadius: String? = null,
 )
 
 @Serializable
@@ -44,7 +44,7 @@ data class UpdateLocationRequest(
     val supervisorEmployeeId: String? = null,
 
     val geofenceActive: Boolean? = null,
-    val geofenceRadius: Int? = null,
+    val geofenceRadius: String? = null,
 )
 
 @Serializable
@@ -71,7 +71,7 @@ data class LocationResponse(
     val supervisorEmployeeId: String?,
 
     val geofenceActive: Boolean,
-    val geofenceRadius: Int?,
+    val geofenceRadius: String?,
 )
 
 fun Location.toResponse(): LocationResponse =
@@ -79,6 +79,7 @@ fun Location.toResponse(): LocationResponse =
         id = id.toString(),
         companyId = companyId.toString(),
         clientId = clientId.toString(),
+
         name = name,
 
         addressLine1 = addressLine1,
@@ -91,12 +92,20 @@ fun Location.toResponse(): LocationResponse =
 
         status = status.name,
 
-        payRate = payRate?.toPlainString(),
-        billRate = billRate?.toPlainString(),
+        payRate =
+            payRate?.toPlainString(),
+
+        billRate =
+            billRate?.toPlainString(),
 
         supervisorEmployeeId =
-            supervisorEmployeeId?.toString(),
+            supervisorEmployeeId
+                ?.toString(),
 
-        geofenceActive = geofenceActive,
-        geofenceRadius = geofenceRadius,
+        geofenceActive =
+            geofenceActive,
+
+        geofenceRadius =
+            geofenceRadius
+                ?.toPlainString(),
     )

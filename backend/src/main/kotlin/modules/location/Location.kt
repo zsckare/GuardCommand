@@ -27,7 +27,7 @@ data class Location(
     val supervisorEmployeeId: UUID?,
 
     val geofenceActive: Boolean,
-    val geofenceRadius: Int?,
+    val geofenceRadius: BigDecimal?,
 
     val createdAt: Instant,
     val updatedAt: Instant,

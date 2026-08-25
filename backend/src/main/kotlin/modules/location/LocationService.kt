@@ -98,11 +98,19 @@ class LocationService(
             request.timezone
         )
 
+        val geofenceRadius =
+            parseDecimal(
+                value =
+                    request.geofenceRadius,
+                field =
+                    "geofenceRadius",
+            )
+
         validateGeofence(
             active =
                 request.geofenceActive,
             radius =
-                request.geofenceRadius,
+                geofenceRadius,
         )
 
         return repository.create(
@@ -145,8 +153,11 @@ class LocationService(
                     request.timezone
                 ),
 
-            payRate = payRate,
-            billRate = billRate,
+            payRate =
+                payRate,
+
+            billRate =
+                billRate,
 
             supervisorEmployeeId =
                 supervisorEmployeeId,
@@ -158,7 +169,7 @@ class LocationService(
                 if (
                     request.geofenceActive
                 ) {
-                    request.geofenceRadius
+                    geofenceRadius
                 } else {
                     null
                 },
@@ -176,7 +187,8 @@ class LocationService(
                 companyId = companyId,
             )
             ?: throw NotFoundException(
-                code = "CLIENT_NOT_FOUND",
+                code =
+                    "CLIENT_NOT_FOUND",
                 message =
                     "The requested client does not exist.",
             )
@@ -197,7 +209,8 @@ class LocationService(
                 companyId = companyId,
             )
             ?: throw NotFoundException(
-                code = "LOCATION_NOT_FOUND",
+                code =
+                    "LOCATION_NOT_FOUND",
                 message =
                     "The requested location does not exist.",
             )
@@ -209,14 +222,17 @@ class LocationService(
     ): Location {
 
         val current =
-            repository.findByIdAndCompany(
-                id = id,
-                companyId = companyId,
-            ) ?: throw NotFoundException(
-                code = "LOCATION_NOT_FOUND",
-                message =
-                    "The requested location does not exist.",
-            )
+            repository
+                .findByIdAndCompany(
+                    id = id,
+                    companyId = companyId,
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "LOCATION_NOT_FOUND",
+                    message =
+                        "The requested location does not exist.",
+                )
 
         if (
             request.name == null &&
@@ -253,32 +269,38 @@ class LocationService(
                 }
 
         val timezone =
-            request.timezone?.let {
-                normalize(it)
-            }
+            request.timezone
+                ?.let {
+                    normalize(it)
+                }
 
-        validateTimezone(timezone)
+        validateTimezone(
+            timezone
+        )
 
         val payRate =
-            request.payRate?.let {
-                parseMoney(
-                    value = it,
-                    field = "payRate",
-                )
-            }
+            request.payRate
+                ?.let {
+                    parseMoney(
+                        value = it,
+                        field = "payRate",
+                    )
+                }
 
         val billRate =
-            request.billRate?.let {
-                parseMoney(
-                    value = it,
-                    field = "billRate",
-                )
-            }
+            request.billRate
+                ?.let {
+                    parseMoney(
+                        value = it,
+                        field = "billRate",
+                    )
+                }
 
         val status =
-            request.status?.let {
-                parseStatus(it)
-            }
+            request.status
+                ?.let {
+                    parseStatus(it)
+                }
 
         val supervisorEmployeeId =
             request.supervisorEmployeeId
@@ -293,17 +315,20 @@ class LocationService(
             supervisorEmployeeId != null
         ) {
             val supervisor =
-                employeeRepository.findById(
-                    supervisorEmployeeId
-                ) ?: throw NotFoundException(
-                    code =
-                        "EMPLOYEE_NOT_FOUND",
-                    message =
-                        "The requested supervisor does not exist.",
-                )
+                employeeRepository
+                    .findById(
+                        supervisorEmployeeId
+                    )
+                    ?: throw NotFoundException(
+                        code =
+                            "EMPLOYEE_NOT_FOUND",
+                        message =
+                            "The requested supervisor does not exist.",
+                    )
 
             if (
-                supervisor.companyId != companyId
+                supervisor.companyId !=
+                companyId
             ) {
                 throw NotFoundException(
                     code =
@@ -314,9 +339,16 @@ class LocationService(
             }
         }
 
-        /*
-         * Calculate the final geofence state.
-         */
+        val requestedGeofenceRadius =
+            request.geofenceRadius
+                ?.let {
+                    parseDecimal(
+                        value = it,
+                        field =
+                            "geofenceRadius",
+                    )
+                }
+
         val finalGeofenceActive =
             request.geofenceActive
                 ?: current.geofenceActive
@@ -327,7 +359,7 @@ class LocationService(
                     null
 
                 request.geofenceRadius != null ->
-                    request.geofenceRadius
+                    requestedGeofenceRadius
 
                 else ->
                     current.geofenceRadius
@@ -347,34 +379,40 @@ class LocationService(
             name = name,
 
             addressLine1 =
-                request.addressLine1?.let {
-                    normalize(it)
-                },
+                request.addressLine1
+                    ?.let {
+                        normalize(it)
+                    },
 
             addressLine2 =
-                request.addressLine2?.let {
-                    normalize(it)
-                },
+                request.addressLine2
+                    ?.let {
+                        normalize(it)
+                    },
 
             city =
-                request.city?.let {
-                    normalize(it)
-                },
+                request.city
+                    ?.let {
+                        normalize(it)
+                    },
 
             state =
-                request.state?.let {
-                    normalize(it)
-                },
+                request.state
+                    ?.let {
+                        normalize(it)
+                    },
 
             postalCode =
-                request.postalCode?.let {
-                    normalize(it)
-                },
+                request.postalCode
+                    ?.let {
+                        normalize(it)
+                    },
 
             country =
-                request.country?.let {
-                    normalize(it)
-                },
+                request.country
+                    ?.let {
+                        normalize(it)
+                    },
 
             timezone =
                 timezone,
@@ -391,20 +429,18 @@ class LocationService(
             supervisorEmployeeId =
                 supervisorEmployeeId,
 
-            /*
-             * Write the final geofence state,
-             * not only the incoming patch.
-             */
             geofenceActive =
                 finalGeofenceActive,
 
             geofenceRadius =
                 finalGeofenceRadius,
-        ) ?: throw NotFoundException(
-            code = "LOCATION_NOT_FOUND",
-            message =
-                "The requested location does not exist.",
         )
+            ?: throw NotFoundException(
+                code =
+                    "LOCATION_NOT_FOUND",
+                message =
+                    "The requested location does not exist.",
+            )
     }
 
     private fun parseStatus(
@@ -431,9 +467,12 @@ class LocationService(
 
     private fun validateGeofence(
         active: Boolean,
-        radius: Int?,
+        radius: BigDecimal?,
     ) {
-        if (!active && radius != null) {
+        if (
+            !active &&
+            radius != null
+        ) {
             throw ValidationException(
                 message =
                     "Geofence radius must be empty when geofence is disabled.",
@@ -442,7 +481,10 @@ class LocationService(
 
         if (
             active &&
-            (radius == null || radius <= 0)
+            (
+                    radius == null ||
+                            radius <= BigDecimal.ZERO
+                    )
         ) {
             throw ValidationException(
                 message =
@@ -459,7 +501,9 @@ class LocationService(
         }
 
         try {
-            ZoneId.of(value.trim())
+            ZoneId.of(
+                value.trim()
+            )
         } catch (
             _: Exception
         ) {
@@ -480,7 +524,9 @@ class LocationService(
 
         val amount =
             try {
-                value.trim().toBigDecimal()
+                value
+                    .trim()
+                    .toBigDecimal()
             } catch (
                 _: NumberFormatException
             ) {
@@ -490,7 +536,9 @@ class LocationService(
                 )
             }
 
-        if (amount < BigDecimal.ZERO) {
+        if (
+            amount < BigDecimal.ZERO
+        ) {
             throw ValidationException(
                 message =
                     "$field cannot be negative.",
@@ -498,6 +546,48 @@ class LocationService(
         }
 
         return amount
+    }
+
+    private fun parseDecimal(
+        value: String?,
+        field: String,
+    ): BigDecimal? {
+        if (value.isNullOrBlank()) {
+            return null
+        }
+
+        val result =
+            try {
+                value
+                    .trim()
+                    .toBigDecimal()
+            } catch (
+                _: NumberFormatException
+            ) {
+                throw ValidationException(
+                    message =
+                        "$field must be a valid number.",
+                    details = mapOf(
+                        field to
+                                "invalid_format"
+                    ),
+                )
+            }
+
+        if (
+            result < BigDecimal.ZERO
+        ) {
+            throw ValidationException(
+                message =
+                    "$field cannot be negative.",
+                details = mapOf(
+                    field to
+                            "invalid_value"
+                ),
+            )
+        }
+
+        return result
     }
 
     private fun normalize(

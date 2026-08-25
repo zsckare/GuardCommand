@@ -5,25 +5,36 @@ import {
 import { PermissionRoute } from '../auth/components/PermissionRoute'
 import { ProtectedRoute } from '../auth/components/ProtectedRoute'
 import { LoginPage } from '../auth/pages/LoginPage'
+
 import { CompaniesPage } from '../companies/pages/CompaniesPage'
-import { AppLayout } from '../layout/AppLayout'
-import { ForbiddenPage } from './ForbiddenPage'
-import { HomePage } from './HomePage'
 import { CreateCompanyPage } from '../companies/pages/CreateCompanyPage'
 import { CompanyDetailPage } from '../companies/pages/CompanyDetailPage'
 
 import { EmployeesPage } from '../employees/pages/EmployeesPage'
 import { CreateEmployeePage } from '../employees/pages/CreateEmployeePage'
+import { EmployeeDetailPage } from '../employees/pages/EmployeeDetailPage'
+import { EditEmployeePage } from '../employees/pages/EditEmployeePage'
+
 import { RolesPage } from '../roles/pages/RolesPage'
 import { CreateRolePage } from '../roles/pages/CreateRolePage'
 import { RoleDetailPage } from '../roles/pages/RoleDetailPage'
-import { EmployeeDetailPage } from '../employees/pages/EmployeeDetailPage'
-import { EditEmployeePage } from '../employees/pages/EditEmployeePage'
+
 import { ClientsPage } from '../clients/pages/ClientsPage'
 import { CreateClientPage } from '../clients/pages/CreateClientPage'
 import { ClientDetailPage } from '../clients/pages/ClientDetailPage'
-import { EditClientPage } from '@/clients/pages/EditClientPage'
+import { EditClientPage } from '../clients/pages/EditClientPage'
 
+import { CreateLocationPage } from '../locations/pages/CreateLocationPage'
+import { LocationDetailPage } from '../locations/pages/LocationDetailPage'
+import { EditLocationPage } from '../locations/pages/EditLocationPage'
+
+import { AppLayout } from '../layout/AppLayout'
+
+import { ForbiddenPage } from './ForbiddenPage'
+import { HomePage } from './HomePage'
+import { SiteDetailPage } from '@/sites/pages/SiteDetailPage'
+import { EditSitePage } from '@/sites/pages/EditSitePage'
+import { CreateSitePage } from '@/sites/pages/ CreateSitePage'
 
 export const router =
   createBrowserRouter([
@@ -50,17 +61,23 @@ export const router =
               element: <HomePage />,
             },
 
+            /*
+             * Companies
+             */
+
             {
               element: (
                 <PermissionRoute
                   permission="platform.company.view"
                 />
               ),
+
               children: [
                 {
                   path: '/companies',
                   element: <CompaniesPage />,
                 },
+
                 {
                   path: '/companies/:companyId',
                   element: <CompanyDetailPage />,
@@ -74,6 +91,7 @@ export const router =
                   permission="platform.company.create"
                 />
               ),
+
               children: [
                 {
                   path: '/companies/new',
@@ -81,64 +99,104 @@ export const router =
                 },
               ],
             },
+
+            /*
+             * Employees - View
+             */
+
             {
               element: (
                 <PermissionRoute
                   permission="employee.view"
                 />
               ),
+
               children: [
                 {
                   path: '/employees',
                   element: <EmployeesPage />,
                 },
+
                 {
                   path: '/employees/:employeeId',
                   element: <EmployeeDetailPage />,
                 },
-                {
-                  path: '/employees/:employeeId/edit',
-                  element: <EditEmployeePage />,
-                },
               ],
             },
+
+            /*
+             * Employees - Create
+             */
+
             {
               element: (
                 <PermissionRoute
                   permission="employee.create"
                 />
               ),
+
               children: [
                 {
                   path: '/employees/new',
                   element: <CreateEmployeePage />,
                 },
-
               ],
             },
+
+            /*
+             * Employees - Update
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="employee.update"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/employees/:employeeId/edit',
+                  element: <EditEmployeePage />,
+                },
+              ],
+            },
+
+            /*
+             * Roles - View
+             */
+
             {
               element: (
                 <PermissionRoute
                   permission="role.view"
                 />
               ),
+
               children: [
                 {
                   path: '/roles',
                   element: <RolesPage />,
                 },
+
                 {
                   path: '/roles/:roleId',
                   element: <RoleDetailPage />,
                 },
               ],
             },
+
+            /*
+             * Roles - Create
+             */
+
             {
               element: (
                 <PermissionRoute
                   permission="role.create"
                 />
               ),
+
               children: [
                 {
                   path: '/roles/new',
@@ -146,31 +204,296 @@ export const router =
                 },
               ],
             },
+
+            /*
+             * Clients - View
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="client.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/clients',
+                  element: <ClientsPage />,
+                },
+
+                {
+                  path: '/clients/:clientId',
+                  element: <ClientDetailPage />,
+                },
+              ],
+            },
+
+            /*
+             * Clients - Create
+             */
+
             {
               element: (
                 <PermissionRoute
                   permission="client.create"
                 />
               ),
+
               children: [
-                {
-                  path: '/clients',
-                  element: <ClientsPage />,
-                },
                 {
                   path: '/clients/new',
                   element: <CreateClientPage />,
                 },
-                {
-                  path: '/clients/:clientId',
-                  element: <ClientDetailPage />,
-                },
+              ],
+            },
+
+            /*
+             * Clients - Update
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="client.update"
+                />
+              ),
+
+              children: [
                 {
                   path: '/clients/:clientId/edit',
                   element: <EditClientPage />,
                 },
               ],
             },
+
+            /*
+             * Locations - View
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId',
+                  element: <LocationDetailPage />,
+                },
+              ],
+            },
+
+            /*
+             * Locations - Create
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.create"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/clients/:clientId/locations/new',
+                  element: <CreateLocationPage />,
+                },
+              ],
+            },
+
+            /*
+             * Locations - Update
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.update"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId/edit',
+                  element: <EditLocationPage />,
+                },
+              ],
+            },
+            /*
+ * Locations - View
+ */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId',
+                  element: <LocationDetailPage />,
+                },
+              ],
+            },
+
+            /*
+             * Locations - Create
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.create"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/clients/:clientId/locations/new',
+                  element: <CreateLocationPage />,
+                },
+              ],
+            },
+
+            /*
+             * Locations - Update
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.update"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId/edit',
+                  element: <EditLocationPage />,
+                },
+              ],
+            },
+
+            /*
+ * Locations - View
+ */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId',
+                  element: <LocationDetailPage />,
+                },
+              ],
+            },
+
+            /*
+             * Locations - Create
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.create"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/clients/:clientId/locations/new',
+                  element: <CreateLocationPage />,
+                },
+              ],
+            },
+
+            /*
+             * Locations - Update
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="location.update"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId/edit',
+                  element: <EditLocationPage />,
+                },
+              ],
+            },
+
+            /*
+             * Sites - View
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="site.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/sites/:siteId',
+                  element: <SiteDetailPage />,
+                },
+              ],
+            },
+
+            /*
+             * Sites - Create
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="site.create"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/locations/:locationId/sites/new',
+                  element: <CreateSitePage />,
+                },
+              ],
+            },
+
+            /*
+             * Sites - Update
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="site.update"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/sites/:siteId/edit',
+                  element: <EditSitePage />,
+                },
+              ],
+            },
+
           ],
         },
       ],

@@ -116,8 +116,10 @@ object LocationsTable : Table("locations") {
         )
 
     val geofenceRadius =
-        integer(
-            "geofence_radius"
+        decimal(
+            "geofence_radius",
+            precision = 8,
+            scale = 2,
         )
             .nullable()
 
