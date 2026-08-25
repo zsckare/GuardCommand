@@ -103,7 +103,9 @@ export function Sidebar() {
 
 
 
-          <SidebarGroup
+          {hasPermission(
+            'payroll.holiday.view',
+          ) && (<SidebarGroup
             label="Payroll"
             icon={
               <Wallet03 className="size-5" />
@@ -115,7 +117,8 @@ export function Sidebar() {
               )
             }
           >
-            <SidebarSubItem
+            <SidebarSubLink
+              to="/payroll/holidays"
               label="Holidays"
             />
 
@@ -134,7 +137,7 @@ export function Sidebar() {
             <SidebarSubItem
               label="Payroll Runs"
             />
-          </SidebarGroup>
+          </SidebarGroup>)}
 
 
           <SidebarGroup
@@ -319,4 +322,30 @@ function getInitials(
       .toUpperCase() ?? ''
 
   return first + last || 'U'
+}
+
+type SidebarSubLinkProps = {
+  to: string
+  label: string
+}
+
+function SidebarSubLink({
+  to,
+  label,
+}: SidebarSubLinkProps) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        [
+          'flex w-full items-center rounded-md px-3 py-2 text-sm font-medium transition',
+          isActive
+            ? 'bg-gray-100 text-gray-900'
+            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900',
+        ].join(' ')
+      }
+    >
+      {label}
+    </NavLink>
+  )
 }

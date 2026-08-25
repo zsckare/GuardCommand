@@ -35,6 +35,9 @@ import { HomePage } from './HomePage'
 import { SiteDetailPage } from '@/sites/pages/SiteDetailPage'
 import { EditSitePage } from '@/sites/pages/EditSitePage'
 import { CreateSitePage } from '@/sites/pages/ CreateSitePage'
+import { HolidaysPage } from '../payroll/holidays/pages/HolidaysPage'
+import { CreateHolidayPage } from '@/payroll/holidays/pages/CreateHolidayPage'
+import { EditHolidayPage } from '@/payroll/holidays/pages/EditHolidayPage'
 
 export const router =
   createBrowserRouter([
@@ -324,8 +327,8 @@ export const router =
               ],
             },
             /*
- * Locations - View
- */
+            * Locations - View
+            */
 
             {
               element: (
@@ -381,8 +384,8 @@ export const router =
             },
 
             /*
- * Locations - View
- */
+            * Locations - View
+            */
 
             {
               element: (
@@ -493,6 +496,53 @@ export const router =
                 },
               ],
             },
+
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="payroll.holiday.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/payroll/holidays',
+                  element: <HolidaysPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="payroll.holiday.create"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/payroll/holidays/new',
+                  element: <CreateHolidayPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="payroll.holiday.update"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/payroll/holidays/:holidayId/edit',
+                  element: <EditHolidayPage />,
+                },
+              ],
+            },
+
+
+
 
           ],
         },

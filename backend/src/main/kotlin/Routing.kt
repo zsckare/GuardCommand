@@ -33,6 +33,9 @@ import com.modules.employee.employeeRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
+import com.modules.payroll.holiday.HolidayRepository
+import com.modules.payroll.holiday.HolidayService
+import com.modules.payroll.holiday.holidayRoutes
 import com.modules.site.SiteRepository
 import com.modules.site.SiteService
 import com.modules.site.siteRoutes
@@ -218,6 +221,14 @@ fun Application.configureRouting() {
                 locationRepository,
         )
 
+    val holidayRepository =
+        HolidayRepository()
+
+    val holidayService =
+        HolidayService(
+            repository = holidayRepository,
+        )
+
 
 
 
@@ -230,27 +241,33 @@ fun Application.configureRouting() {
         }
 
         companyRoutes(companyService,authorizationService)
+
         employeeRoutes(employeeService,authorizationService)
+
         credentialsRoutes(credentialsService)
         authRoutes(authService,  emailVerificationService =
             emailVerificationService,
         )
+
         roleRoutes(
             roleService = roleService,
             permissionRepository = permissionRepository,
             employeeRoleService = employeeRoleService,
             authorizationService = authorizationService,
         )
+
         companyAdministratorRoutes(
             service =
                 companyAdministratorService,
             authorizationService =
                 authorizationService,
         )
+
         clientRoutes(
             service = clientService,
             authorizationService = authorizationService,
         )
+
         locationRoutes(
             service =
                 locationService,
@@ -263,6 +280,11 @@ fun Application.configureRouting() {
                 siteService,
             authorizationService =
                 authorizationService,
+        )
+
+        holidayRoutes(
+            service = holidayService,
+            authorizationService = authorizationService,
         )
     }
 }
