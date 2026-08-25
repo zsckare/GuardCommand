@@ -3,6 +3,7 @@ package com.modules.contract
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.branch.BranchScopeService
 import com.modules.client.ClientRepository
 import com.modules.payroll.holiday.HolidayRepository
 import java.math.BigDecimal
@@ -14,10 +15,12 @@ class ContractService(
     private val repository: ContractRepository,
     private val clientRepository: ClientRepository,
     private val holidayRepository: HolidayRepository,
+    private val branchScopeService: BranchScopeService,
 ) {
 
     suspend fun create(
         companyId: UUID,
+        employeeId: UUID,
         request: CreateContractRequest,
     ): ContractResponse {
 
@@ -27,17 +30,19 @@ class ContractService(
                     "clientId"
                 )
 
-        clientRepository
-            .findByIdAndCompany(
-                id = clientId,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "CLIENT_NOT_FOUND",
-                message =
-                    "The requested client does not exist.",
-            )
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = clientId,
+                    companyId = companyId,
+                )
+                ?: throw clientNotFound()
+
+        requireClientAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = client.branchId,
+        )
 
         /*
          * A client can only have one
@@ -216,20 +221,23 @@ class ContractService(
 
     suspend fun findByClient(
         companyId: UUID,
+        employeeId: UUID,
         clientId: UUID,
     ): ContractResponse {
 
-        clientRepository
-            .findByIdAndCompany(
-                id = clientId,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "CLIENT_NOT_FOUND",
-                message =
-                    "The requested client does not exist.",
-            )
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = clientId,
+                    companyId = companyId,
+                )
+                ?: throw clientNotFound()
+
+        requireClientAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = client.branchId,
+        )
 
         val contract =
             repository
@@ -252,6 +260,7 @@ class ContractService(
 
     suspend fun findById(
         companyId: UUID,
+        employeeId: UUID,
         contractId: UUID,
     ): ContractResponse {
 
@@ -263,6 +272,12 @@ class ContractService(
                 )
                 ?: throw contractNotFound()
 
+        requireContractAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            contract = contract,
+        )
+
         return buildContractResponse(
             contract = contract,
             companyId = companyId,
@@ -271,15 +286,23 @@ class ContractService(
 
     suspend fun findVersions(
         companyId: UUID,
+        employeeId: UUID,
         contractId: UUID,
     ): List<ContractVersionResponse> {
 
-        repository
-            .findContractByIdAndCompany(
-                id = contractId,
-                companyId = companyId,
-            )
-            ?: throw contractNotFound()
+        val contract =
+            repository
+                .findContractByIdAndCompany(
+                    id = contractId,
+                    companyId = companyId,
+                )
+                ?: throw contractNotFound()
+
+        requireContractAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            contract = contract,
+        )
 
         return repository
             .findVersions(
@@ -304,6 +327,7 @@ class ContractService(
 
     suspend fun findVersion(
         companyId: UUID,
+        employeeId: UUID,
         versionId: UUID,
     ): ContractVersionResponse {
 
@@ -314,6 +338,12 @@ class ContractService(
                     companyId = companyId,
                 )
                 ?: throw versionNotFound()
+
+        requireVersionAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            contractId = version.contractId,
+        )
 
         val holidays =
             repository
@@ -331,16 +361,24 @@ class ContractService(
 
     suspend fun createRevision(
         companyId: UUID,
+        employeeId: UUID,
         contractId: UUID,
         request: CreateContractVersionRequest,
     ): ContractVersionResponse {
 
-        repository
-            .findContractByIdAndCompany(
-                id = contractId,
-                companyId = companyId,
-            )
-            ?: throw contractNotFound()
+        val contract =
+            repository
+                .findContractByIdAndCompany(
+                    id = contractId,
+                    companyId = companyId,
+                )
+                ?: throw contractNotFound()
+
+        requireContractAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            contract = contract,
+        )
 
         val versions =
             repository.findVersions(
@@ -475,6 +513,7 @@ class ContractService(
 
     suspend fun updateDraft(
         companyId: UUID,
+        employeeId: UUID,
         versionId: UUID,
         request: UpdateContractVersionRequest,
     ): ContractVersionResponse {
@@ -486,6 +525,12 @@ class ContractService(
                     companyId = companyId,
                 )
                 ?: throw versionNotFound()
+
+        requireVersionAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            contractId = current.contractId,
+        )
 
         if (
             current.status !=
@@ -619,6 +664,7 @@ class ContractService(
 
     suspend fun activateVersion(
         companyId: UUID,
+        employeeId: UUID,
         versionId: UUID,
     ): ContractVersionResponse {
 
@@ -629,6 +675,12 @@ class ContractService(
                     companyId = companyId,
                 )
                 ?: throw versionNotFound()
+
+        requireVersionAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            contractId = version.contractId,
+        )
 
         if (
             version.status !=
@@ -744,6 +796,122 @@ class ContractService(
             draftVersion =
                 draftResponse,
         )
+    }
+
+    /*
+     * Contract Branch Scope
+     *
+     * Contract inherits its Branch from:
+     *
+     * Contract
+     *   -> Client
+     *   -> Client.branchId
+     */
+    private suspend fun requireClientAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID?,
+    ) {
+
+        if (branchId == null) {
+            throw clientNotFound()
+        }
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    branchId = branchId,
+                )
+
+        if (!hasAccess) {
+            /*
+             * Do not disclose that a Client
+             * outside the current Branch
+             * Scope exists.
+             */
+            throw clientNotFound()
+        }
+    }
+
+    private suspend fun requireContractAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        contract: Contract,
+    ) {
+
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = contract.clientId,
+                    companyId = companyId,
+                )
+                ?: throw contractNotFound()
+
+        val branchId =
+            client.branchId
+                ?: throw contractNotFound()
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    branchId = branchId,
+                )
+
+        if (!hasAccess) {
+            /*
+             * Return CONTRACT_NOT_FOUND rather
+             * than exposing a Contract from
+             * another Branch.
+             */
+            throw contractNotFound()
+        }
+    }
+
+    private suspend fun requireVersionAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        contractId: UUID,
+    ) {
+
+        val contract =
+            repository
+                .findContractByIdAndCompany(
+                    id = contractId,
+                    companyId = companyId,
+                )
+                ?: throw versionNotFound()
+
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = contract.clientId,
+                    companyId = companyId,
+                )
+                ?: throw versionNotFound()
+
+        val branchId =
+            client.branchId
+                ?: throw versionNotFound()
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    branchId = branchId,
+                )
+
+        if (!hasAccess) {
+            /*
+             * Versions outside the user's
+             * Branch Scope remain undisclosed.
+             */
+            throw versionNotFound()
+        }
     }
 
     private suspend fun validateHolidays(
@@ -891,7 +1059,8 @@ class ContractService(
             }
 
         if (
-            multiplier < BigDecimal.ONE
+            multiplier <
+            BigDecimal.ONE
         ) {
             throw ValidationException(
                 message =
@@ -946,6 +1115,14 @@ class ContractService(
                     "$field must be a valid UUID.",
             )
         }
+
+    private fun clientNotFound() =
+        NotFoundException(
+            code =
+                "CLIENT_NOT_FOUND",
+            message =
+                "The requested client does not exist.",
+        )
 
     private fun contractNotFound() =
         NotFoundException(

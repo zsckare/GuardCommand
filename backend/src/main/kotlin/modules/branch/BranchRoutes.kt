@@ -25,14 +25,22 @@ fun Route.branchRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "branch.view",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "branch.view",
+                    )
 
                 val branches =
                     service.findAll(
-                        companyId = user.companyId,
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
                     )
 
                 call.respond(
@@ -48,18 +56,27 @@ fun Route.branchRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "branch.create",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "branch.create",
+                    )
 
                 val request =
-                    call.receive<CreateBranchRequest>()
+                    call.receive<
+                            CreateBranchRequest
+                            >()
 
                 val branch =
                     service.create(
-                        companyId = user.companyId,
-                        request = request,
+                        companyId =
+                            user.companyId,
+
+                        request =
+                            request,
                     )
 
                 call.respond(
@@ -75,17 +92,24 @@ fun Route.branchRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "branch.view",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "branch.view",
+                    )
 
                 val branchId =
-                    call.parameters["branchId"]
+                    call.parameters[
+                        "branchId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
                                 "Invalid branch ID.",
+
                             details = mapOf(
                                 "branchId" to
                                         "invalid_format",
@@ -94,8 +118,14 @@ fun Route.branchRoutes(
 
                 val branch =
                     service.findById(
-                        companyId = user.companyId,
-                        branchId = branchId,
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
+                        branchId =
+                            branchId,
                     )
 
                 call.respond(
@@ -111,17 +141,24 @@ fun Route.branchRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "branch.update",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "branch.update",
+                    )
 
                 val branchId =
-                    call.parameters["branchId"]
+                    call.parameters[
+                        "branchId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
                                 "Invalid branch ID.",
+
                             details = mapOf(
                                 "branchId" to
                                         "invalid_format",
@@ -129,13 +166,23 @@ fun Route.branchRoutes(
                         )
 
                 val request =
-                    call.receive<UpdateBranchRequest>()
+                    call.receive<
+                            UpdateBranchRequest
+                            >()
 
                 val branch =
                     service.update(
-                        companyId = user.companyId,
-                        branchId = branchId,
-                        request = request,
+                        companyId =
+                            user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
+                        branchId =
+                            branchId,
+
+                        request =
+                            request,
                     )
 
                 call.respond(
@@ -150,6 +197,8 @@ fun Route.branchRoutes(
 private fun String.toUUID(): UUID? =
     try {
         UUID.fromString(this)
-    } catch (_: IllegalArgumentException) {
+    } catch (
+        _: IllegalArgumentException
+    ) {
         null
     }

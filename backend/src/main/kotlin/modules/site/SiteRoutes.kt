@@ -16,10 +16,16 @@ fun Route.siteRoutes(
 ) {
     authenticate("auth-jwt") {
 
+        /*
+         * Location-scoped Site collection.
+         */
         route(
             "/api/v1/locations/{locationId}/sites"
         ) {
 
+            /*
+             * GET /api/v1/locations/{locationId}/sites
+             */
             get {
                 val user =
                     call.authenticatedUser()
@@ -28,6 +34,7 @@ fun Route.siteRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "site.view",
                     )
@@ -40,6 +47,7 @@ fun Route.siteRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid location ID.",
+
                             details = mapOf(
                                 "locationId" to
                                         "invalid_format"
@@ -47,12 +55,17 @@ fun Route.siteRoutes(
                         )
 
                 val sites =
-                    service.findAllByLocation(
-                        companyId =
-                            user.companyId,
-                        locationId =
-                            locationId,
-                    )
+                    service
+                        .findAllByLocation(
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                user.employeeId,
+
+                            locationId =
+                                locationId,
+                        )
                         .map {
                             it.toResponse()
                         }
@@ -63,6 +76,9 @@ fun Route.siteRoutes(
                 )
             }
 
+            /*
+             * POST /api/v1/locations/{locationId}/sites
+             */
             post {
                 val user =
                     call.authenticatedUser()
@@ -71,6 +87,7 @@ fun Route.siteRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "site.create",
                     )
@@ -83,6 +100,7 @@ fun Route.siteRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid location ID.",
+
                             details = mapOf(
                                 "locationId" to
                                         "invalid_format"
@@ -94,6 +112,10 @@ fun Route.siteRoutes(
                             CreateSiteRequest
                             >()
 
+                /*
+                 * URL is authoritative for
+                 * the parent Location.
+                 */
                 val normalizedRequest =
                     request.copy(
                         locationId =
@@ -104,6 +126,10 @@ fun Route.siteRoutes(
                     service.create(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         request =
                             normalizedRequest,
                     )
@@ -115,10 +141,16 @@ fun Route.siteRoutes(
             }
         }
 
+        /*
+         * Individual Site routes.
+         */
         route(
             "/api/v1/sites/{siteId}"
         ) {
 
+            /*
+             * GET /api/v1/sites/{siteId}
+             */
             get {
                 val user =
                     call.authenticatedUser()
@@ -127,6 +159,7 @@ fun Route.siteRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "site.view",
                     )
@@ -139,6 +172,7 @@ fun Route.siteRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid site ID.",
+
                             details = mapOf(
                                 "siteId" to
                                         "invalid_format"
@@ -149,6 +183,10 @@ fun Route.siteRoutes(
                     service.findById(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         id =
                             siteId,
                     )
@@ -159,6 +197,9 @@ fun Route.siteRoutes(
                 )
             }
 
+            /*
+             * PATCH /api/v1/sites/{siteId}
+             */
             patch {
                 val user =
                     call.authenticatedUser()
@@ -167,6 +208,7 @@ fun Route.siteRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "site.update",
                     )
@@ -179,6 +221,7 @@ fun Route.siteRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid site ID.",
+
                             details = mapOf(
                                 "siteId" to
                                         "invalid_format"
@@ -194,8 +237,13 @@ fun Route.siteRoutes(
                     service.update(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         id =
                             siteId,
+
                         request =
                             request,
                     )

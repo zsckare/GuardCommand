@@ -240,17 +240,6 @@ fun Application.configureRouting() {
                 permissionRepository,
         )
 
-    val employeeRoleService =
-        EmployeeRoleService(
-            employeeRepository =
-                employeeRepository,
-
-            roleRepository =
-                roleRepository,
-
-            employeeRoleRepository =
-                employeeRoleRepository,
-        )
 
     /*
      * Employee.
@@ -275,7 +264,17 @@ fun Application.configureRouting() {
             branchScopeService =
                 branchScopeService,
         )
+    val employeeRoleService =
+        EmployeeRoleService(
+            employeeService =
+                employeeService,
 
+            roleRepository =
+                roleRepository,
+
+            employeeRoleRepository =
+                employeeRoleRepository,
+        )
     /*
      * Company provisioning.
      */
@@ -374,7 +373,11 @@ fun Application.configureRouting() {
      */
     val branchService =
         BranchService(
-            branchRepository
+            repository =
+                branchRepository,
+
+            branchScopeService =
+                branchScopeService,
         )
 
     /*
@@ -452,6 +455,9 @@ fun Application.configureRouting() {
 
             locationRepository =
                 locationRepository,
+
+            branchScopeService =
+                branchScopeService,
         )
 
     /*
@@ -482,6 +488,9 @@ fun Application.configureRouting() {
 
             holidayRepository =
                 holidayRepository,
+
+            branchScopeService =
+                branchScopeService,
         )
 
     /*

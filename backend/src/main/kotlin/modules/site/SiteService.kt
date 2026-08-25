@@ -2,17 +2,25 @@ package com.modules.site
 
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.branch.BranchScopeService
 import com.modules.location.LocationRepository
 import java.math.BigDecimal
 import java.util.UUID
 
 class SiteService(
-    private val repository: SiteRepository,
-    private val locationRepository: LocationRepository,
+    private val repository:
+    SiteRepository,
+
+    private val locationRepository:
+    LocationRepository,
+
+    private val branchScopeService:
+    BranchScopeService,
 ) {
 
     suspend fun create(
         companyId: UUID,
+        employeeId: UUID,
         request: CreateSiteRequest,
     ): Site {
 
@@ -22,17 +30,23 @@ class SiteService(
                     "locationId"
                 )
 
-        locationRepository
-            .findByIdAndCompany(
-                id = locationId,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "LOCATION_NOT_FOUND",
-                message =
-                    "The requested location does not exist.",
-            )
+        val location =
+            locationRepository
+                .findByIdAndCompany(
+                    id = locationId,
+                    companyId = companyId,
+                )
+                ?: throw locationNotFound()
+
+        /*
+         * Site inherits its Branch Scope
+         * from its parent Location.
+         */
+        requireLocationAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = location.branchId,
+        )
 
         val name =
             request.name.trim()
@@ -96,20 +110,23 @@ class SiteService(
 
     suspend fun findAllByLocation(
         companyId: UUID,
+        employeeId: UUID,
         locationId: UUID,
     ): List<Site> {
 
-        locationRepository
-            .findByIdAndCompany(
-                id = locationId,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "LOCATION_NOT_FOUND",
-                message =
-                    "The requested location does not exist.",
-            )
+        val location =
+            locationRepository
+                .findByIdAndCompany(
+                    id = locationId,
+                    companyId = companyId,
+                )
+                ?: throw locationNotFound()
+
+        requireLocationAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = location.branchId,
+        )
 
         return repository
             .findAllByLocation(
@@ -120,22 +137,42 @@ class SiteService(
 
     suspend fun findById(
         companyId: UUID,
+        employeeId: UUID,
         id: UUID,
-    ): Site =
-        repository
-            .findByIdAndCompany(
-                id = id,
-                companyId = companyId,
-            )
-            ?: throw NotFoundException(
-                code =
-                    "SITE_NOT_FOUND",
-                message =
-                    "The requested site does not exist.",
-            )
+    ): Site {
+
+        val site =
+            repository
+                .findByIdAndCompany(
+                    id = id,
+                    companyId = companyId,
+                )
+                ?: throw siteNotFound()
+
+        /*
+         * A Site does not have branchId
+         * directly, so resolve its Location.
+         */
+        val location =
+            locationRepository
+                .findByIdAndCompany(
+                    id = site.locationId,
+                    companyId = companyId,
+                )
+                ?: throw siteNotFound()
+
+        requireSiteAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = location.branchId,
+        )
+
+        return site
+    }
 
     suspend fun update(
         companyId: UUID,
+        employeeId: UUID,
         id: UUID,
         request: UpdateSiteRequest,
     ): Site {
@@ -146,12 +183,25 @@ class SiteService(
                     id = id,
                     companyId = companyId,
                 )
-                ?: throw NotFoundException(
-                    code =
-                        "SITE_NOT_FOUND",
-                    message =
-                        "The requested site does not exist.",
+                ?: throw siteNotFound()
+
+        /*
+         * Resolve the Site's Location so
+         * Branch Scope can be enforced.
+         */
+        val location =
+            locationRepository
+                .findByIdAndCompany(
+                    id = current.locationId,
+                    companyId = companyId,
                 )
+                ?: throw siteNotFound()
+
+        requireSiteAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = location.branchId,
+        )
 
         if (
             request.name == null &&
@@ -252,13 +302,86 @@ class SiteService(
             geofenceRadius =
                 finalGeofenceRadius,
         )
-            ?: throw NotFoundException(
-                code =
-                    "SITE_NOT_FOUND",
-                message =
-                    "The requested site does not exist.",
-            )
+            ?: throw siteNotFound()
     }
+
+    /*
+     * Used when the parent Location is the
+     * resource being accessed directly.
+     */
+    private suspend fun requireLocationAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID?,
+    ) {
+
+        if (branchId == null) {
+            throw locationNotFound()
+        }
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    branchId = branchId,
+                )
+
+        if (!hasAccess) {
+            /*
+             * Hide Locations outside the
+             * employee's Branch Scope.
+             */
+            throw locationNotFound()
+        }
+    }
+
+    /*
+     * Used when accessing an individual
+     * Site.
+     *
+     * Returning SITE_NOT_FOUND prevents
+     * disclosure that a Site exists in a
+     * Branch outside the employee's scope.
+     */
+    private suspend fun requireSiteAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID?,
+    ) {
+
+        if (branchId == null) {
+            throw siteNotFound()
+        }
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    branchId = branchId,
+                )
+
+        if (!hasAccess) {
+            throw siteNotFound()
+        }
+    }
+
+    private fun locationNotFound() =
+        NotFoundException(
+            code =
+                "LOCATION_NOT_FOUND",
+            message =
+                "The requested location does not exist.",
+        )
+
+    private fun siteNotFound() =
+        NotFoundException(
+            code =
+                "SITE_NOT_FOUND",
+            message =
+                "The requested site does not exist.",
+        )
 
     private fun parseStatus(
         value: String,
@@ -306,7 +429,8 @@ class SiteService(
             }
 
         if (
-            amount < BigDecimal.ZERO
+            amount <
+            BigDecimal.ZERO
         ) {
             throw ValidationException(
                 message =
@@ -345,7 +469,8 @@ class SiteService(
             }
 
         if (
-            result < BigDecimal.ZERO
+            result <
+            BigDecimal.ZERO
         ) {
             throw ValidationException(
                 message =
@@ -364,6 +489,7 @@ class SiteService(
         active: Boolean,
         radius: BigDecimal?,
     ) {
+
         if (
             !active &&
             radius != null
@@ -378,7 +504,8 @@ class SiteService(
             active &&
             (
                     radius == null ||
-                            radius <= BigDecimal.ZERO
+                            radius <=
+                            BigDecimal.ZERO
                     )
         ) {
             throw ValidationException(

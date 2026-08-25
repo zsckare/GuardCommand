@@ -29,12 +29,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.create",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.create",
+                    )
 
                 val request =
                     call.receive<
@@ -45,6 +47,10 @@ fun Route.contractRoutes(
                     service.create(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         request =
                             request,
                     )
@@ -62,12 +68,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.view",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.view",
+                    )
 
                 val contractId =
                     call.parameters[
@@ -80,6 +88,10 @@ fun Route.contractRoutes(
                     service.findById(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         contractId =
                             contractId,
                     )
@@ -99,12 +111,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.view",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.view",
+                    )
 
                 val contractId =
                     call.parameters[
@@ -117,6 +131,10 @@ fun Route.contractRoutes(
                     service.findVersions(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         contractId =
                             contractId,
                     )
@@ -138,12 +156,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.update",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.update",
+                    )
 
                 val contractId =
                     call.parameters[
@@ -161,8 +181,13 @@ fun Route.contractRoutes(
                     service.createRevision(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         contractId =
                             contractId,
+
                         request =
                             request,
                     )
@@ -174,10 +199,9 @@ fun Route.contractRoutes(
             }
         }
 
-
         /*
          * Routes that work directly
-         * with a contract version.
+         * with a Contract Version.
          */
         route(
             "/api/v1/contract-versions"
@@ -190,12 +214,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.view",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.view",
+                    )
 
                 val versionId =
                     call.parameters[
@@ -208,6 +234,10 @@ fun Route.contractRoutes(
                     service.findVersion(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         versionId =
                             versionId,
                     )
@@ -227,12 +257,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.update",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.update",
+                    )
 
                 val versionId =
                     call.parameters[
@@ -250,8 +282,13 @@ fun Route.contractRoutes(
                     service.updateDraft(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         versionId =
                             versionId,
+
                         request =
                             request,
                     )
@@ -271,12 +308,14 @@ fun Route.contractRoutes(
                 val user =
                     call.authenticatedUser()
 
-                authorizationService.requirePermission(
-                    employeeId =
-                        user.employeeId,
-                    permission =
-                        "contract.activate",
-                )
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "contract.activate",
+                    )
 
                 val versionId =
                     call.parameters[
@@ -289,6 +328,10 @@ fun Route.contractRoutes(
                     service.activateVersion(
                         companyId =
                             user.companyId,
+
+                        employeeId =
+                            user.employeeId,
+
                         versionId =
                             versionId,
                     )
@@ -300,9 +343,8 @@ fun Route.contractRoutes(
             }
         }
 
-
         /*
-         * Client → Contract lookup.
+         * Client -> Contract lookup.
          */
         get(
             "/api/v1/clients/{clientId}/contract"
@@ -310,12 +352,14 @@ fun Route.contractRoutes(
             val user =
                 call.authenticatedUser()
 
-            authorizationService.requirePermission(
-                employeeId =
-                    user.employeeId,
-                permission =
-                    "contract.view",
-            )
+            authorizationService
+                .requirePermission(
+                    employeeId =
+                        user.employeeId,
+
+                    permission =
+                        "contract.view",
+                )
 
             val clientId =
                 call.parameters[
@@ -328,6 +372,10 @@ fun Route.contractRoutes(
                 service.findByClient(
                     companyId =
                         user.companyId,
+
+                    employeeId =
+                        user.employeeId,
+
                     clientId =
                         clientId,
                 )
@@ -348,6 +396,7 @@ private fun String?.toUUIDOrThrow(
         throw ValidationException(
             message =
                 "$field is required.",
+
             details =
                 mapOf(
                     field to
@@ -364,6 +413,7 @@ private fun String?.toUUIDOrThrow(
         throw ValidationException(
             message =
                 "$field must be a valid UUID.",
+
             details =
                 mapOf(
                     field to

@@ -6,13 +6,18 @@ import com.common.ValidationException
 import java.util.UUID
 
 class BranchService(
-    private val repository: BranchRepository,
+    private val repository:
+    BranchRepository,
+
+    private val branchScopeService:
+    BranchScopeService,
 ) {
 
     suspend fun create(
         companyId: UUID,
         request: CreateBranchRequest,
     ): BranchResponse {
+
         val code =
             request.code
                 .trim()
@@ -58,29 +63,79 @@ class BranchService(
 
     suspend fun findAll(
         companyId: UUID,
-    ): List<BranchResponse> =
-        repository
+        employeeId: UUID,
+    ): List<BranchResponse> {
+
+        /*
+         * Resolve the effective Branch Scope.
+         *
+         * SUPER_ADMIN:
+         * all Branches of the selected Company.
+         *
+         * TENANT_ADMINISTRATOR:
+         * all Branches of their Company.
+         *
+         * Other employees:
+         * explicit employee_branch_access.
+         */
+        val accessibleBranchIds =
+            branchScopeService
+                .findAccessibleBranchIds(
+                    companyId =
+                        companyId,
+
+                    employeeId =
+                        employeeId,
+                )
+                .toSet()
+
+        if (accessibleBranchIds.isEmpty()) {
+            return emptyList()
+        }
+
+        /*
+         * Keep the existing repository query
+         * and filter using the effective
+         * Branch Scope.
+         */
+        return repository
             .findAllByCompany(
-                companyId,
+                companyId
             )
+            .filter {
+                it.id in accessibleBranchIds
+            }
             .map {
                 it.toResponse()
             }
+    }
 
     suspend fun findById(
         companyId: UUID,
+        employeeId: UUID,
         branchId: UUID,
-    ): BranchResponse =
-        repository
-            .findByIdAndCompany(
-                id = branchId,
-                companyId = companyId,
-            )
-            ?.toResponse()
-            ?: throw branchNotFound()
+    ): BranchResponse {
+
+        val branch =
+            repository
+                .findByIdAndCompany(
+                    id = branchId,
+                    companyId = companyId,
+                )
+                ?: throw branchNotFound()
+
+        requireBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = branch.id,
+        )
+
+        return branch.toResponse()
+    }
 
     suspend fun update(
         companyId: UUID,
+        employeeId: UUID,
         branchId: UUID,
         request: UpdateBranchRequest,
     ): BranchResponse {
@@ -92,6 +147,17 @@ class BranchService(
                     companyId = companyId,
                 )
                 ?: throw branchNotFound()
+
+        /*
+         * Do not allow access to a Branch
+         * outside the employee's effective
+         * Branch Scope.
+         */
+        requireBranchAccess(
+            companyId = companyId,
+            employeeId = employeeId,
+            branchId = current.id,
+        )
 
         if (
             request.code == null &&
@@ -138,8 +204,11 @@ class BranchService(
         ) {
             val existing =
                 repository.findByCode(
-                    companyId = companyId,
-                    code = code,
+                    companyId =
+                        companyId,
+
+                    code =
+                        code,
                 )
 
             if (
@@ -163,6 +232,36 @@ class BranchService(
         )
             ?.toResponse()
             ?: throw branchNotFound()
+    }
+
+    private suspend fun requireBranchAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID,
+    ) {
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId =
+                        companyId,
+
+                    employeeId =
+                        employeeId,
+
+                    branchId =
+                        branchId,
+                )
+
+        if (!hasAccess) {
+            /*
+             * Return 404 instead of 403
+             * so Branches outside the
+             * employee's scope are not
+             * disclosed.
+             */
+            throw branchNotFound()
+        }
     }
 
     private fun branchNotFound() =

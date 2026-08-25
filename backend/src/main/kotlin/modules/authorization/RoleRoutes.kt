@@ -13,56 +13,109 @@ fun Route.roleRoutes(
     roleService: RoleService,
     permissionRepository: PermissionRepository,
     employeeRoleService: EmployeeRoleService,
-    authorizationService: AuthorizationService
+    authorizationService: AuthorizationService,
 ) {
 
     authenticate("auth-jwt") {
 
-        route("/api/v1/employees/{employeeId}/roles") {
+        /*
+         * Employee Role assignments.
+         */
+        route(
+            "/api/v1/employees/{employeeId}/roles"
+        ) {
 
+            /*
+             * GET /api/v1/employees/{employeeId}/roles
+             */
             get {
                 val user =
                     call.authenticatedUser()
-                authorizationService.requirePermission(
-                    employeeId = user.employeeId,
-                    permission = "permission.view",
-                )
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "role.view",
+                    )
+
                 val employeeId =
-                    call.parameters["employeeId"]
+                    call.parameters[
+                        "employeeId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
-                            message = "Invalid employee ID."
+                            message =
+                                "Invalid employee ID.",
                         )
 
                 val response =
-                    employeeRoleService.getRoles(
-                        employeeId = employeeId,
-                        companyId = user.companyId,
-                    )
+                    employeeRoleService
+                        .getRoles(
+                            employeeId =
+                                employeeId,
 
-                call.respond(response)
+                            companyId =
+                                user.companyId,
+
+                            currentEmployeeId =
+                                user.employeeId,
+                        )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    response,
+                )
             }
 
+            /*
+             * PUT /api/v1/employees/{employeeId}/roles
+             */
             put {
                 val user =
                     call.authenticatedUser()
 
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "employee.roles.manage",
+                    )
+
                 val employeeId =
-                    call.parameters["employeeId"]
+                    call.parameters[
+                        "employeeId"
+                    ]
                         ?.toUUID()
                         ?: throw ValidationException(
-                            message = "Invalid employee ID."
+                            message =
+                                "Invalid employee ID.",
                         )
 
                 val request =
-                    call.receive<UpdateEmployeeRolesRequest>()
+                    call.receive<
+                            UpdateEmployeeRolesRequest
+                            >()
 
                 val response =
-                    employeeRoleService.updateRoles(
-                        employeeId = employeeId,
-                        companyId = user.companyId,
-                        request = request,
-                    )
+                    employeeRoleService
+                        .updateRoles(
+                            employeeId =
+                                employeeId,
+
+                            companyId =
+                                user.companyId,
+
+                            currentEmployeeId =
+                                user.employeeId,
+
+                            request =
+                                request,
+                        )
 
                 call.respond(
                     HttpStatusCode.OK,
@@ -70,65 +123,77 @@ fun Route.roleRoutes(
                 )
             }
         }
+
         route("/api/v1") {
 
+            /*
+             * GET /api/v1/permissions
+             */
             get("/permissions") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "permission.view",
+                    )
+
                 val permissions =
                     permissionRepository
                         .findTenantPermissions()
-                        .map { it.toResponse() }
+                        .map {
+                            it.toResponse()
+                        }
 
-                call.respond(permissions)
+                call.respond(
+                    HttpStatusCode.OK,
+                    permissions,
+                )
             }
 
             route("/roles") {
 
-                get("/{roleId}/permissions") {
+                /*
+                 * GET /api/v1/roles/{roleId}/permissions
+                 */
+                get(
+                    "/{roleId}/permissions"
+                ) {
                     val user =
                         call.authenticatedUser()
-                    authorizationService.requirePermission(
-                        user.employeeId,
-                        "role.view",
-                    )
+
+                    authorizationService
+                        .requirePermission(
+                            employeeId =
+                                user.employeeId,
+
+                            permission =
+                                "role.view",
+                        )
+
                     val roleId =
-                        call.parameters["roleId"]
+                        call.parameters[
+                            "roleId"
+                        ]
                             ?.toUUID()
                             ?: throw ValidationException(
-                                message = "Invalid role ID."
+                                message =
+                                    "Invalid role ID.",
                             )
 
                     val response =
-                        roleService.getPermissions(
-                            roleId = roleId,
-                            companyId = user.companyId,
-                        )
+                        roleService
+                            .getPermissions(
+                                roleId =
+                                    roleId,
 
-                    call.respond(response)
-                }
-
-                put("/{roleId}/permissions") {
-                    val user =
-                        call.authenticatedUser()
-                    authorizationService.requirePermission(
-                        user.employeeId,
-                        "role.permissions.manage",
-                    )
-                    val roleId =
-                        call.parameters["roleId"]
-                            ?.toUUID()
-                            ?: throw ValidationException(
-                                message = "Invalid role ID."
+                                companyId =
+                                    user.companyId,
                             )
-
-                    val request =
-                        call.receive<UpdateRolePermissionsRequest>()
-
-                    val response =
-                        roleService.updatePermissions(
-                            roleId = roleId,
-                            companyId = user.companyId,
-                            request = request,
-                        )
 
                     call.respond(
                         HttpStatusCode.OK,
@@ -136,35 +201,117 @@ fun Route.roleRoutes(
                     )
                 }
 
+                /*
+                 * PUT /api/v1/roles/{roleId}/permissions
+                 */
+                put(
+                    "/{roleId}/permissions"
+                ) {
+                    val user =
+                        call.authenticatedUser()
+
+                    authorizationService
+                        .requirePermission(
+                            employeeId =
+                                user.employeeId,
+
+                            permission =
+                                "role.permissions.manage",
+                        )
+
+                    val roleId =
+                        call.parameters[
+                            "roleId"
+                        ]
+                            ?.toUUID()
+                            ?: throw ValidationException(
+                                message =
+                                    "Invalid role ID.",
+                            )
+
+                    val request =
+                        call.receive<
+                                UpdateRolePermissionsRequest
+                                >()
+
+                    val response =
+                        roleService
+                            .updatePermissions(
+                                roleId =
+                                    roleId,
+
+                                companyId =
+                                    user.companyId,
+
+                                request =
+                                    request,
+                            )
+
+                    call.respond(
+                        HttpStatusCode.OK,
+                        response,
+                    )
+                }
+
+                /*
+                 * GET /api/v1/roles
+                 */
                 get {
                     val user =
                         call.authenticatedUser()
-                    authorizationService.requirePermission(
-                        user.employeeId,
-                        "role.view",
-                    )
+
+                    authorizationService
+                        .requirePermission(
+                            employeeId =
+                                user.employeeId,
+
+                            permission =
+                                "role.view",
+                        )
+
                     val roles =
                         roleService
-                            .findAll(user.companyId)
-                            .map { it.toResponse() }
+                            .findAll(
+                                user.companyId
+                            )
+                            .map {
+                                it.toResponse()
+                            }
 
-                    call.respond(roles)
+                    call.respond(
+                        HttpStatusCode.OK,
+                        roles,
+                    )
                 }
 
+                /*
+                 * POST /api/v1/roles
+                 */
                 post {
                     val user =
                         call.authenticatedUser()
-                    authorizationService.requirePermission(
-                        user.employeeId,
-                        "role.create",
-                    )
+
+                    authorizationService
+                        .requirePermission(
+                            employeeId =
+                                user.employeeId,
+
+                            permission =
+                                "role.create",
+                        )
+
                     val request =
-                        call.receive<CreateRoleRequest>()
+                        call.receive<
+                                CreateRoleRequest
+                                >()
 
                     val role =
                         roleService.create(
-                            companyId = user.companyId,
-                            request = request,
+                            companyId =
+                                user.companyId,
+
+                            request =
+                                request,
                         )
 
                     call.respond(
@@ -173,25 +320,44 @@ fun Route.roleRoutes(
                     )
                 }
 
+                /*
+                 * GET /api/v1/roles/{roleId}
+                 */
                 get("/{roleId}") {
                     val user =
                         call.authenticatedUser()
 
+                    authorizationService
+                        .requirePermission(
+                            employeeId =
+                                user.employeeId,
+
+                            permission =
+                                "role.view",
+                        )
+
                     val roleId =
-                        call.parameters["roleId"]
+                        call.parameters[
+                            "roleId"
+                        ]
                             ?.toUUID()
                             ?: throw ValidationException(
-                                message = "Invalid role ID."
+                                message =
+                                    "Invalid role ID.",
                             )
 
                     val role =
                         roleService.findById(
-                            id = roleId,
-                            companyId = user.companyId,
+                            id =
+                                roleId,
+
+                            companyId =
+                                user.companyId,
                         )
 
                     call.respond(
-                        role.toResponse()
+                        HttpStatusCode.OK,
+                        role.toResponse(),
                     )
                 }
             }
@@ -202,6 +368,8 @@ fun Route.roleRoutes(
 private fun String.toUUID(): UUID? =
     try {
         UUID.fromString(this)
-    } catch (_: IllegalArgumentException) {
+    } catch (
+        _: IllegalArgumentException
+    ) {
         null
     }
