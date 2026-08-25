@@ -16,6 +16,7 @@ class ClientRepository {
 
     suspend fun create(
         companyId: UUID,
+        branchId: UUID,
         code: String,
         name: String,
         contactName: String?,
@@ -35,6 +36,8 @@ class ClientRepository {
             it[ClientsTable.id] = id
             it[ClientsTable.companyId] =
                 companyId
+            it[ClientsTable.branchId] =
+                branchId
             it[ClientsTable.code] = code
             it[ClientsTable.name] = name
 
@@ -69,6 +72,7 @@ class ClientRepository {
         Client(
             id = id,
             companyId = companyId,
+            branchId = branchId,
             code = code,
             name = name,
             status = ClientStatus.ACTIVE,
@@ -142,6 +146,7 @@ class ClientRepository {
     suspend fun update(
         id: UUID,
         companyId: UUID,
+        branchId: UUID?,
         code: String?,
         name: String?,
         status: ClientStatus?,
@@ -182,6 +187,11 @@ class ClientRepository {
 
                 contactName?.let { value ->
                     it[ClientsTable.contactName] =
+                        value
+                }
+
+                branchId?.let { value ->
+                    it[ClientsTable.branchId] =
                         value
                 }
 
@@ -277,6 +287,10 @@ class ClientRepository {
                     ClientsTable.aptSuite
                 ],
 
+            branchId =
+                this[
+                    ClientsTable.branchId
+                ],
             createdAt =
                 this[
                     ClientsTable.createdAt

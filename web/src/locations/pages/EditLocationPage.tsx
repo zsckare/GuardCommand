@@ -1,7 +1,4 @@
-import {
-    ArrowLeft,
-    MarkerPin01,
-} from '@untitledui/icons'
+
 import {
     useEffect,
     useState,
@@ -15,6 +12,7 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { useEmployees } from '../../employees/hooks/useEmployees'
 import { useLocation } from '../hooks/useLocation'
@@ -24,6 +22,7 @@ import type {
 } from '../types'
 import { US_STATES } from '../../common/usStates'
 import { US_TIMEZONES } from '../../common/usTimezones'
+import { ArrowLeft, MarkerPin01 } from '@untitledui/icons'
 
 export function EditLocationPage() {
     const { locationId = '' } = useParams()
@@ -35,11 +34,17 @@ export function EditLocationPage() {
     const employeesQuery =
         useEmployees()
 
+    const branchesQuery =
+        useBranches()
+
     const updateLocation =
         useUpdateLocation()
 
     const canUpdate =
         hasPermission('location.update')
+
+    const [branchId, setBranchId] =
+        useState('')
 
     const [name, setName] =
         useState('')
@@ -101,6 +106,10 @@ export function EditLocationPage() {
         if (!location) {
             return
         }
+
+        setBranchId(
+            location.branchId ?? '',
+        )
 
         setName(location.name)
         setStatus(location.status)
@@ -167,7 +176,8 @@ export function EditLocationPage() {
 
     if (
         locationQuery.isLoading ||
-        employeesQuery.isLoading
+        employeesQuery.isLoading ||
+        branchesQuery.isLoading
     ) {
         return (
             <div className="py-16 text-center text-sm text-gray-500">
@@ -214,6 +224,8 @@ export function EditLocationPage() {
         )
 
     const hasChanges =
+        branchId !==
+            (location.branchId ?? '') ||
         name.trim() !==
         location.name ||
         status !==
@@ -250,6 +262,13 @@ export function EditLocationPage() {
         event.preventDefault()
 
         setValidationError(null)
+
+        if (!branchId) {
+            setValidationError(
+                'Branch is required.',
+            )
+            return
+        }
 
         if (!name.trim()) {
             setValidationError(
@@ -299,6 +318,8 @@ export function EditLocationPage() {
                 locationId,
 
                 request: {
+                    branchId,
+
                     name:
                         name.trim(),
 
@@ -358,6 +379,10 @@ export function EditLocationPage() {
     }
 
     function resetFields() {
+        setBranchId(
+            location.branchId ?? '',
+        )
+
         setName(location.name)
         setStatus(location.status)
 
@@ -478,6 +503,48 @@ export function EditLocationPage() {
                                     message="Location updated successfully."
                                 />
                             )}
+
+                        <FormField
+                            label="Branch"
+                            description="Branch responsible for this location."
+                        >
+                            {branchesQuery.isError ? (
+                                <div className="text-sm text-red-600">
+                                    Unable to load branches.
+                                </div>
+                            ) : (
+                                <select
+                                    value={branchId}
+                                    onChange={(event) => {
+                                        setBranchId(
+                                            event.target.value,
+                                        )
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
+                                    required
+                                    className={inputClasses}
+                                >
+                                    <option value="">
+                                        Select a branch
+                                    </option>
+
+                                    {branchesQuery.data?.map(
+                                        (branch) => (
+                                            <option
+                                                key={branch.id}
+                                                value={branch.id}
+                                            >
+                                                {branch.code} —{' '}
+                                                {branch.name}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            )}
+                        </FormField>
 
                         <FormField label="Location name">
                             <input
@@ -791,7 +858,9 @@ export function EditLocationPage() {
                             type="submit"
                             disabled={
                                 updateLocation.isPending ||
+                                branchesQuery.isLoading ||
                                 !hasChanges ||
+                                !branchId ||
                                 !name.trim()
                             }
                             className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:opacity-50"

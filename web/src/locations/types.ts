@@ -7,6 +7,8 @@ export type Location = {
     companyId: string
     clientId: string
 
+    branchId: string | null
+
     name: string
 
     addressLine1: string | null
@@ -30,6 +32,8 @@ export type Location = {
 
 export type CreateLocationRequest = {
     clientId: string
+    branchId: string
+
     name: string
 
     addressLine1: string | null
@@ -50,6 +54,8 @@ export type CreateLocationRequest = {
 }
 
 export type UpdateLocationRequest = {
+    branchId?: string
+
     name?: string
 
     addressLine1?: string | null

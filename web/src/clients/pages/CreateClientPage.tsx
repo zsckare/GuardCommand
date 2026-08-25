@@ -13,11 +13,23 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useCreateClient } from '../hooks/useCreateClient'
 
 export function CreateClientPage() {
-    const navigate = useNavigate()
-    const createClient = useCreateClient()
+    const navigate =
+        useNavigate()
+
+    const createClient =
+        useCreateClient()
+
+    const branchesQuery =
+        useBranches()
+
+    const [
+        branchId,
+        setBranchId,
+    ] = useState('')
 
     const [code, setCode] =
         useState('')
@@ -55,10 +67,19 @@ export function CreateClientPage() {
 
         setValidationError(null)
 
+        if (!branchId) {
+            setValidationError(
+                'Branch is required.',
+            )
+
+            return
+        }
+
         if (!code.trim()) {
             setValidationError(
                 'Client code is required.',
             )
+
             return
         }
 
@@ -66,14 +87,20 @@ export function CreateClientPage() {
             setValidationError(
                 'Client name is required.',
             )
+
             return
         }
 
         try {
             const client =
                 await createClient.mutateAsync({
-                    code: code.trim(),
-                    name: name.trim(),
+                    branchId,
+
+                    code:
+                        code.trim(),
+
+                    name:
+                        name.trim(),
 
                     contactName:
                         contactName.trim() ||
@@ -112,7 +139,8 @@ export function CreateClientPage() {
     }
 
     const apiError =
-        createClient.error instanceof ApiError
+        createClient.error instanceof
+        ApiError
             ? createClient.error
             : null
 
@@ -136,7 +164,8 @@ export function CreateClientPage() {
                 </h1>
 
                 <p className="mt-1 text-sm text-gray-600">
-                    Add a new client to your company.
+                    Add a new client to your
+                    company.
                 </p>
             </div>
 
@@ -167,34 +196,119 @@ export function CreateClientPage() {
                     description="Basic client details."
                 >
                     <FormField
+                        label="Branch"
+                        description="Branch responsible for this client."
+                    >
+                        {branchesQuery.isLoading ? (
+                            <div className="flex h-10 items-center text-sm text-gray-500">
+                                Loading branches...
+                            </div>
+                        ) : branchesQuery.isError ? (
+                            <div className="text-sm text-red-600">
+                                Unable to load branches.
+                            </div>
+                        ) : (
+                            <select
+                                value={
+                                    branchId
+                                }
+                                onChange={(
+                                    event,
+                                ) => {
+                                    setBranchId(
+                                        event
+                                            .target
+                                            .value,
+                                    )
+
+                                    setValidationError(
+                                        null,
+                                    )
+                                }}
+                                required
+                                autoFocus
+                                className={
+                                    inputClasses
+                                }
+                            >
+                                <option value="">
+                                    Select a branch
+                                </option>
+
+                                {branchesQuery.data?.map(
+                                    (
+                                        branch,
+                                    ) => (
+                                        <option
+                                            key={
+                                                branch.id
+                                            }
+                                            value={
+                                                branch.id
+                                            }
+                                        >
+                                            {
+                                                branch.code
+                                            }{' '}
+                                            —{' '}
+                                            {
+                                                branch.name
+                                            }
+                                        </option>
+                                    ),
+                                )}
+                            </select>
+                        )}
+                    </FormField>
+
+                    <FormField
                         label="Client code"
                         description="Unique client identifier within your company."
                     >
                         <input
                             value={code}
-                            onChange={(event) =>
+                            onChange={(
+                                event,
+                            ) => {
                                 setCode(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
-                            }
+
+                                setValidationError(
+                                    null,
+                                )
+                            }}
                             placeholder="ACME"
                             required
-                            autoFocus
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
 
-                    <FormField label="Client name">
+                    <FormField
+                        label="Client name"
+                    >
                         <input
                             value={name}
-                            onChange={(event) =>
+                            onChange={(
+                                event,
+                            ) => {
                                 setName(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
-                            }
+
+                                setValidationError(
+                                    null,
+                                )
+                            }}
                             placeholder="Acme Corporation"
                             required
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
                 </FormCard>
@@ -203,41 +317,68 @@ export function CreateClientPage() {
                     title="Contact information"
                     description="Primary contact and billing details."
                 >
-                    <FormField label="Contact name">
+                    <FormField
+                        label="Contact name"
+                    >
                         <input
-                            value={contactName}
-                            onChange={(event) =>
+                            value={
+                                contactName
+                            }
+                            onChange={(
+                                event,
+                            ) =>
                                 setContactName(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
 
-                    <FormField label="Contact email">
+                    <FormField
+                        label="Contact email"
+                    >
                         <input
                             type="email"
-                            value={contactEmail}
-                            onChange={(event) =>
+                            value={
+                                contactEmail
+                            }
+                            onChange={(
+                                event,
+                            ) =>
                                 setContactEmail(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
 
-                    <FormField label="Contact phone">
+                    <FormField
+                        label="Contact phone"
+                    >
                         <input
                             type="tel"
-                            value={contactPhone}
-                            onChange={(event) =>
+                            value={
+                                contactPhone
+                            }
+                            onChange={(
+                                event,
+                            ) =>
                                 setContactPhone(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
 
@@ -247,13 +388,20 @@ export function CreateClientPage() {
                     >
                         <input
                             type="email"
-                            value={billingEmail}
-                            onChange={(event) =>
+                            value={
+                                billingEmail
+                            }
+                            onChange={(
+                                event,
+                            ) =>
                                 setBillingEmail(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
                 </FormCard>
@@ -262,29 +410,45 @@ export function CreateClientPage() {
                     title="Address"
                     description="Client billing or corporate address."
                 >
-                    <FormField label="Address">
+                    <FormField
+                        label="Address"
+                    >
                         <input
                             value={address}
-                            onChange={(event) =>
+                            onChange={(
+                                event,
+                            ) =>
                                 setAddress(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }
                             placeholder="123 Main Street"
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
 
-                    <FormField label="Apt / Suite">
+                    <FormField
+                        label="Apt / Suite"
+                    >
                         <input
-                            value={aptSuite}
-                            onChange={(event) =>
+                            value={
+                                aptSuite
+                            }
+                            onChange={(
+                                event,
+                            ) =>
                                 setAptSuite(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }
                             placeholder="Suite 200"
-                            className={inputClasses}
+                            className={
+                                inputClasses
+                            }
                         />
                     </FormField>
                 </FormCard>
@@ -300,11 +464,18 @@ export function CreateClientPage() {
                     <button
                         type="submit"
                         disabled={
-                            createClient.isPending
+                            createClient
+                                .isPending ||
+                            branchesQuery
+                                .isLoading ||
+                            !branchId ||
+                            !code.trim() ||
+                            !name.trim()
                         }
                         className="inline-flex h-10 items-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        {createClient.isPending
+                        {createClient
+                            .isPending
                             ? 'Creating...'
                             : 'Create client'}
                     </button>
@@ -369,7 +540,9 @@ function FormField({
                 )}
             </div>
 
-            <div>{children}</div>
+            <div>
+                {children}
+            </div>
         </div>
     )
 }

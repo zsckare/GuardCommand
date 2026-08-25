@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class CreateLocationRequest(
     val clientId: String,
+    val branchId: String,
+
     val name: String,
 
     val addressLine1: String? = null,
@@ -26,6 +28,8 @@ data class CreateLocationRequest(
 
 @Serializable
 data class UpdateLocationRequest(
+    val branchId: String? = null,
+
     val name: String? = null,
 
     val addressLine1: String? = null,
@@ -53,6 +57,8 @@ data class LocationResponse(
     val companyId: String,
     val clientId: String,
 
+    val branchId: String?,
+
     val name: String,
 
     val addressLine1: String?,
@@ -77,20 +83,37 @@ data class LocationResponse(
 fun Location.toResponse(): LocationResponse =
     LocationResponse(
         id = id.toString(),
-        companyId = companyId.toString(),
-        clientId = clientId.toString(),
+
+        companyId =
+            companyId.toString(),
+
+        clientId =
+            clientId.toString(),
+
+        branchId =
+            branchId?.toString(),
 
         name = name,
 
-        addressLine1 = addressLine1,
-        addressLine2 = addressLine2,
+        addressLine1 =
+            addressLine1,
+
+        addressLine2 =
+            addressLine2,
+
         city = city,
+
         state = state,
-        postalCode = postalCode,
+
+        postalCode =
+            postalCode,
+
         country = country,
+
         timezone = timezone,
 
-        status = status.name,
+        status =
+            status.name,
 
         payRate =
             payRate?.toPlainString(),

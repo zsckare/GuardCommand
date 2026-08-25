@@ -14,6 +14,7 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { useEmployees } from '../../employees/hooks/useEmployees'
 import { useClient } from '../../clients/hooks/useClient'
 import { useLocation } from '../hooks/useLocation'
+import { useBranch } from '../../branches/hooks/useBranch'
 
 export function LocationDetailPage() {
     const { locationId = '' } = useParams()
@@ -28,6 +29,10 @@ export function LocationDetailPage() {
     const location =
         locationQuery.data
 
+    const branchQuery =
+        useBranch(
+            locationQuery.data?.branchId ?? '',
+        )
     const clientQuery =
         useClient(
             location?.clientId ?? '',
@@ -185,6 +190,19 @@ export function LocationDetailPage() {
                         value={
                             location.timezone ??
                             'Not configured'
+                        }
+
+                    />
+                    <InfoItem
+                        label="Branch"
+                        value={
+                            location.branchId
+                                ? branchQuery.isLoading
+                                    ? 'Loading...'
+                                    : branchQuery.data
+                                        ? `${branchQuery.data.code} — ${branchQuery.data.name}`
+                                        : 'Unable to load branch'
+                                : 'Not assigned'
                         }
                     />
                 </div>

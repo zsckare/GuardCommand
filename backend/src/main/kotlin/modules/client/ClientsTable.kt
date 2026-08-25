@@ -1,5 +1,6 @@
 package com.modules.client
 
+import com.modules.branch.BranchesTable
 import com.modules.company.CompaniesTable
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.java.javaUUID
@@ -15,6 +16,14 @@ object ClientsTable : Table("clients") {
             .references(
                 CompaniesTable.id
             )
+
+    val branchId =
+        javaUUID("branch_id")
+            .references(
+                BranchesTable.id
+            )
+            .nullable()
+
     val code =
         varchar(
             "code",

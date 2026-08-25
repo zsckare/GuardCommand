@@ -16,7 +16,7 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { ClientContractsTab } from '../../contracts/components/ClientContractsTab'
 import { useLocations } from '../../locations/hooks/useLocations'
 import { useClient } from '../hooks/useClient'
-
+import { useBranch } from '../../branches/hooks/useBranch'
 
 
 export function ClientDetailPage() {
@@ -42,12 +42,16 @@ export function ClientDetailPage() {
     }
 
 
+
     const clientQuery =
         useClient(clientId)
 
     const locationsQuery =
         useLocations(clientId)
-
+    const branchQuery =
+        useBranch(
+            clientQuery.data?.branchId ?? '',
+        )
     const canUpdate =
         hasPermission(
             'client.update',
@@ -288,6 +292,18 @@ export function ClientDetailPage() {
                                     value={
                                         client.billingEmail ??
                                         '—'
+                                    }
+                                />
+                                <InfoItem
+                                    label="Branch"
+                                    value={
+                                        client.branchId
+                                            ? branchQuery.isLoading
+                                                ? 'Loading...'
+                                                : branchQuery.data
+                                                    ? `${branchQuery.data.code} — ${branchQuery.data.name}`
+                                                    : 'Unable to load branch'
+                                            : 'Not assigned'
                                     }
                                 />
                             </div>

@@ -3,12 +3,14 @@ package com.modules.client
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.branch.BranchRepository
 import com.modules.company.CompanyRepository
 import java.util.UUID
 
 class ClientService(
     private val repository: ClientRepository,
     private val companyRepository: CompanyRepository,
+    private val branchRepository: BranchRepository,
 ) {
 
     suspend fun create(
@@ -53,6 +55,23 @@ class ClientService(
             validateEmail(it)
         }
 
+        val branchId =
+            request.branchId
+                .toUUIDOrThrow(
+                    "branchId"
+                )
+
+        branchRepository
+            .findByIdAndCompany(
+                id = branchId,
+                companyId = companyId,
+            )
+            ?: throw NotFoundException(
+                code =
+                    "BRANCH_NOT_FOUND",
+                message =
+                    "The requested branch does not exist.",
+            )
         if (
             repository.findByCode(
                 companyId = companyId,
@@ -69,6 +88,7 @@ class ClientService(
 
         return repository.create(
             companyId = companyId,
+            branchId = branchId,
             code = code,
             name = name,
 
@@ -133,6 +153,7 @@ class ClientService(
         companyId: UUID,
         id: UUID,
         request: UpdateClientRequest,
+
     ): Client {
 
         val current =
@@ -159,7 +180,25 @@ class ClientService(
                     "At least one field must be provided.",
             )
         }
+        val branchId =
+            request.branchId
+                ?.toUUIDOrThrow(
+                    "branchId"
+                )
 
+        if (branchId != null) {
+            branchRepository
+                .findByIdAndCompany(
+                    id = branchId,
+                    companyId = companyId,
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "BRANCH_NOT_FOUND",
+                    message =
+                        "The requested branch does not exist.",
+                )
+        }
         val code =
             request.code?.let {
                 normalizeCode(it)
@@ -223,7 +262,7 @@ class ClientService(
         return repository.update(
             id = current.id,
             companyId = companyId,
-
+            branchId = branchId,
             code = code,
             name = name,
             status = status,
@@ -398,4 +437,17 @@ class ClientService(
                 "^[A-Z0-9_-]+$"
             )
     }
+    private fun String.toUUIDOrThrow(
+        field: String,
+    ): UUID =
+        try {
+            UUID.fromString(this)
+        } catch (
+            _: IllegalArgumentException
+        ) {
+            throw ValidationException(
+                message =
+                    "$field must be a valid UUID.",
+            )
+        }
 }

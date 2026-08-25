@@ -18,6 +18,7 @@ class LocationRepository {
     suspend fun create(
         companyId: UUID,
         clientId: UUID,
+        branchId: UUID,
         name: String,
 
         addressLine1: String?,
@@ -36,7 +37,9 @@ class LocationRepository {
         geofenceActive: Boolean,
         geofenceRadius: BigDecimal?,
     ): Location = dbQuery {
-        val id = UUID.randomUUID()
+
+        val id =
+            UUID.randomUUID()
 
         val now =
             OffsetDateTime.now(
@@ -52,6 +55,9 @@ class LocationRepository {
 
             it[LocationsTable.clientId] =
                 clientId
+
+            it[LocationsTable.branchId] =
+                branchId
 
             it[LocationsTable.name] =
                 name
@@ -89,12 +95,19 @@ class LocationRepository {
             it[
                 LocationsTable
                     .supervisorEmployeeId
-            ] = supervisorEmployeeId
+            ] =
+                supervisorEmployeeId
 
-            it[LocationsTable.geofenceActive] =
+            it[
+                LocationsTable
+                    .geofenceActive
+            ] =
                 geofenceActive
 
-            it[LocationsTable.geofenceRadius] =
+            it[
+                LocationsTable
+                    .geofenceRadius
+            ] =
                 geofenceRadius
 
             it[LocationsTable.createdAt] =
@@ -106,24 +119,48 @@ class LocationRepository {
 
         Location(
             id = id,
-            companyId = companyId,
-            clientId = clientId,
 
-            name = name,
+            companyId =
+                companyId,
 
-            addressLine1 = addressLine1,
-            addressLine2 = addressLine2,
-            city = city,
-            state = state,
-            postalCode = postalCode,
-            country = country,
-            timezone = timezone,
+            clientId =
+                clientId,
+
+            branchId =
+                branchId,
+
+            name =
+                name,
+
+            addressLine1 =
+                addressLine1,
+
+            addressLine2 =
+                addressLine2,
+
+            city =
+                city,
+
+            state =
+                state,
+
+            postalCode =
+                postalCode,
+
+            country =
+                country,
+
+            timezone =
+                timezone,
 
             status =
                 LocationStatus.ACTIVE,
 
-            payRate = payRate,
-            billRate = billRate,
+            payRate =
+                payRate,
+
+            billRate =
+                billRate,
 
             supervisorEmployeeId =
                 supervisorEmployeeId,
@@ -146,10 +183,14 @@ class LocationRepository {
         id: UUID,
         companyId: UUID,
     ): Location? = dbQuery {
+
         LocationsTable
             .selectAll()
             .where {
-                (LocationsTable.id eq id) and
+                (
+                        LocationsTable.id eq
+                                id
+                        ) and
                         (
                                 LocationsTable.companyId eq
                                         companyId
@@ -163,6 +204,7 @@ class LocationRepository {
         companyId: UUID,
         clientId: UUID,
     ): List<Location> = dbQuery {
+
         LocationsTable
             .selectAll()
             .where {
@@ -187,6 +229,8 @@ class LocationRepository {
     suspend fun update(
         id: UUID,
         companyId: UUID,
+
+        branchId: UUID?,
 
         name: String?,
 
@@ -218,7 +262,8 @@ class LocationRepository {
             LocationsTable.update(
                 where = {
                     (
-                            LocationsTable.id eq id
+                            LocationsTable.id eq
+                                    id
                             ) and
                             (
                                     LocationsTable.companyId eq
@@ -227,8 +272,17 @@ class LocationRepository {
                 },
             ) {
 
+                branchId?.let { value ->
+                    it[
+                        LocationsTable.branchId
+                    ] =
+                        value
+                }
+
                 name?.let { value ->
-                    it[LocationsTable.name] =
+                    it[
+                        LocationsTable.name
+                    ] =
                         value
                 }
 
@@ -236,23 +290,29 @@ class LocationRepository {
                     it[
                         LocationsTable
                             .addressLine1
-                    ] = value
+                    ] =
+                        value
                 }
 
                 addressLine2?.let { value ->
                     it[
                         LocationsTable
                             .addressLine2
-                    ] = value
+                    ] =
+                        value
                 }
 
                 city?.let { value ->
-                    it[LocationsTable.city] =
+                    it[
+                        LocationsTable.city
+                    ] =
                         value
                 }
 
                 state?.let { value ->
-                    it[LocationsTable.state] =
+                    it[
+                        LocationsTable.state
+                    ] =
                         value
                 }
 
@@ -260,43 +320,51 @@ class LocationRepository {
                     it[
                         LocationsTable
                             .postalCode
-                    ] = value
+                    ] =
+                        value
                 }
 
                 country?.let { value ->
                     it[
                         LocationsTable.country
-                    ] = value
+                    ] =
+                        value
                 }
 
                 timezone?.let { value ->
                     it[
                         LocationsTable.timezone
-                    ] = value
+                    ] =
+                        value
                 }
 
                 status?.let { value ->
-                    it[LocationsTable.status] =
+                    it[
+                        LocationsTable.status
+                    ] =
                         value.name
                 }
 
                 payRate?.let { value ->
                     it[
                         LocationsTable.payRate
-                    ] = value
+                    ] =
+                        value
                 }
 
                 billRate?.let { value ->
                     it[
                         LocationsTable.billRate
-                    ] = value
+                    ] =
+                        value
                 }
 
                 supervisorEmployeeId?.let { value ->
                     it[
                         LocationsTable
                             .supervisorEmployeeId
-                    ] = value
+                    ] =
+                        value
                 }
 
                 /*
@@ -309,19 +377,25 @@ class LocationRepository {
                  * geofence_active = false
                  * geofence_radius = NULL
                  */
-                if (geofenceActive != null) {
+                if (
+                    geofenceActive != null
+                ) {
                     it[
                         LocationsTable
                             .geofenceActive
-                    ] = geofenceActive
+                    ] =
+                        geofenceActive
 
                     it[
                         LocationsTable
                             .geofenceRadius
-                    ] = geofenceRadius
+                    ] =
+                        geofenceRadius
                 }
 
-                it[LocationsTable.updatedAt] =
+                it[
+                    LocationsTable.updatedAt
+                ] =
                     now
             }
 
@@ -332,7 +406,8 @@ class LocationRepository {
                 .selectAll()
                 .where {
                     (
-                            LocationsTable.id eq id
+                            LocationsTable.id eq
+                                    id
                             ) and
                             (
                                     LocationsTable.companyId eq
@@ -360,6 +435,11 @@ class LocationRepository {
             clientId =
                 this[
                     LocationsTable.clientId
+                ],
+
+            branchId =
+                this[
+                    LocationsTable.branchId
                 ],
 
             name =

@@ -39,8 +39,11 @@ import { HolidaysPage } from '../payroll/holidays/pages/HolidaysPage'
 import { CreateHolidayPage } from '@/payroll/holidays/pages/CreateHolidayPage'
 import { EditHolidayPage } from '@/payroll/holidays/pages/EditHolidayPage'
 import { CreateContractPage } from '../contracts/pages/CreateContractPage'
-import { EditContractVersionPage } from '../contracts/pages/EditContractVersionPage'
-import { ContractVersionPage } from '../contracts/pages/ContractVersionPage'
+import { BranchesPage } from '../branches/pages/BranchesPage'
+import { CreateBranchPage } from '../branches/pages/CreateBranchPage'
+import { EditBranchPage } from '../branches/pages/EditBranchPage'
+import { ContractVersionPage } from '@/contracts/pages/ContractVersionPage'
+import { EditContractVersionPage } from '@/contracts/pages/EditContractVersionPage'
 
 export const router =
   createBrowserRouter([
@@ -583,6 +586,47 @@ export const router =
                 },
               ],
             },
+            {
+              element: (
+                <PermissionRoute
+                  permission="branch.view"
+                />
+              ),
+              children: [
+                {
+                  path: '/branches',
+                  element: <BranchesPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="branch.create"
+                />
+              ),
+              children: [
+                {
+                  path: '/branches/new',
+                  element: <CreateBranchPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute
+                  permission="branch.update"
+                />
+              ),
+              children: [
+                {
+                  path: '/branches/:branchId/edit',
+                  element: <EditBranchPage />,
+                },
+              ],
+            },
+
+
 
 
           ],

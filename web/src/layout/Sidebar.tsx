@@ -156,14 +156,19 @@ export function Sidebar() {
               label="General"
             />
             {hasPermission(
+              'branch.view',
+            ) && (
+                <SidebarSubLink
+                  to="/branches"
+                  label="Branches"
+                />
+              )}
+            {hasPermission(
               'role.view',
             ) && (
-                <SidebarLink
+                <SidebarSubLink
                   to="/roles"
                   label="Roles"
-                  icon={
-                    <Settings04 className="size-5" />
-                  }
                 />
               )}
           </SidebarGroup>

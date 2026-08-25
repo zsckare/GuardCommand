@@ -14,6 +14,7 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useEmployees } from '../../employees/hooks/useEmployees'
 import { useClient } from '../../clients/hooks/useClient'
 import { useCreateLocation } from '../hooks/useCreateLocation'
@@ -31,8 +32,14 @@ export function CreateLocationPage() {
     const employeesQuery =
         useEmployees()
 
+    const branchesQuery =
+        useBranches()
+
     const createLocation =
         useCreateLocation()
+
+    const [branchId, setBranchId] =
+        useState('')
 
     const [name, setName] =
         useState('')
@@ -91,6 +98,13 @@ export function CreateLocationPage() {
 
         setValidationError(null)
 
+        if (!branchId) {
+            setValidationError(
+                'Branch is required.',
+            )
+            return
+        }
+
         if (!name.trim()) {
             setValidationError(
                 'Location name is required.',
@@ -141,6 +155,7 @@ export function CreateLocationPage() {
 
                     request: {
                         clientId,
+                        branchId,
 
                         name:
                             name.trim(),
@@ -303,6 +318,53 @@ export function CreateLocationPage() {
                     title="Location information"
                     description="Basic operational information for this location."
                 >
+                    <FormField
+                        label="Branch"
+                        description="Branch responsible for this location."
+                    >
+                        {branchesQuery.isLoading ? (
+                            <div className="flex h-10 items-center text-sm text-gray-500">
+                                Loading branches...
+                            </div>
+                        ) : branchesQuery.isError ? (
+                            <div className="text-sm text-red-600">
+                                Unable to load branches.
+                            </div>
+                        ) : (
+                            <select
+                                value={branchId}
+                                onChange={(event) => {
+                                    setBranchId(
+                                        event.target.value,
+                                    )
+
+                                    setValidationError(
+                                        null,
+                                    )
+                                }}
+                                required
+                                autoFocus
+                                className={inputClasses}
+                            >
+                                <option value="">
+                                    Select a branch
+                                </option>
+
+                                {branchesQuery.data?.map(
+                                    (branch) => (
+                                        <option
+                                            key={branch.id}
+                                            value={branch.id}
+                                        >
+                                            {branch.code} —{' '}
+                                            {branch.name}
+                                        </option>
+                                    ),
+                                )}
+                            </select>
+                        )}
+                    </FormField>
+
                     <FormField label="Location name">
                         <input
                             value={name}
@@ -313,7 +375,6 @@ export function CreateLocationPage() {
                             }
                             placeholder="Dallas Distribution Center"
                             required
-                            autoFocus
                             className={inputClasses}
                         />
                     </FormField>

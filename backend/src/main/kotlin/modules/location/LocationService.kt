@@ -2,6 +2,7 @@ package com.modules.location
 
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.branch.BranchRepository
 import com.modules.client.ClientRepository
 import com.modules.employee.EmployeeRepository
 import java.math.BigDecimal
@@ -11,6 +12,7 @@ import java.util.UUID
 class LocationService(
     private val repository: LocationRepository,
     private val clientRepository: ClientRepository,
+    private val branchRepository: BranchRepository,
     private val employeeRepository: EmployeeRepository,
 ) {
 
@@ -20,9 +22,10 @@ class LocationService(
     ): Location {
 
         val clientId =
-            request.clientId.toUUIDOrThrow(
-                "clientId"
-            )
+            request.clientId
+                .toUUIDOrThrow(
+                    "clientId"
+                )
 
         clientRepository
             .findByIdAndCompany(
@@ -30,9 +33,28 @@ class LocationService(
                 companyId = companyId,
             )
             ?: throw NotFoundException(
-                code = "CLIENT_NOT_FOUND",
+                code =
+                    "CLIENT_NOT_FOUND",
                 message =
                     "The requested client does not exist.",
+            )
+
+        val branchId =
+            request.branchId
+                .toUUIDOrThrow(
+                    "branchId"
+                )
+
+        branchRepository
+            .findByIdAndCompany(
+                id = branchId,
+                companyId = companyId,
+            )
+            ?: throw NotFoundException(
+                code =
+                    "BRANCH_NOT_FOUND",
+                message =
+                    "The requested branch does not exist.",
             )
 
         val name =
@@ -109,14 +131,23 @@ class LocationService(
         validateGeofence(
             active =
                 request.geofenceActive,
+
             radius =
                 geofenceRadius,
         )
 
         return repository.create(
-            companyId = companyId,
-            clientId = clientId,
-            name = name,
+            companyId =
+                companyId,
+
+            clientId =
+                clientId,
+
+            branchId =
+                branchId,
+
+            name =
+                name,
 
             addressLine1 =
                 normalize(
@@ -193,10 +224,14 @@ class LocationService(
                     "The requested client does not exist.",
             )
 
-        return repository.findAllByClient(
-            companyId = companyId,
-            clientId = clientId,
-        )
+        return repository
+            .findAllByClient(
+                companyId =
+                    companyId,
+
+                clientId =
+                    clientId,
+            )
     }
 
     suspend fun findById(
@@ -235,6 +270,7 @@ class LocationService(
                 )
 
         if (
+            request.branchId == null &&
             request.name == null &&
             request.addressLine1 == null &&
             request.addressLine2 == null &&
@@ -254,6 +290,26 @@ class LocationService(
                 message =
                     "At least one field must be provided.",
             )
+        }
+
+        val branchId =
+            request.branchId
+                ?.toUUIDOrThrow(
+                    "branchId"
+                )
+
+        if (branchId != null) {
+            branchRepository
+                .findByIdAndCompany(
+                    id = branchId,
+                    companyId = companyId,
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "BRANCH_NOT_FOUND",
+                    message =
+                        "The requested branch does not exist.",
+                )
         }
 
         val name =
@@ -368,15 +424,23 @@ class LocationService(
         validateGeofence(
             active =
                 finalGeofenceActive,
+
             radius =
                 finalGeofenceRadius,
         )
 
         return repository.update(
-            id = id,
-            companyId = companyId,
+            id =
+                id,
 
-            name = name,
+            companyId =
+                companyId,
+
+            branchId =
+                branchId,
+
+            name =
+                name,
 
             addressLine1 =
                 request.addressLine1
@@ -458,10 +522,12 @@ class LocationService(
             throw ValidationException(
                 message =
                     "Invalid location status.",
-                details = mapOf(
-                    "status" to
-                            "invalid_value"
-                ),
+
+                details =
+                    mapOf(
+                        "status" to
+                                "invalid_value"
+                    ),
             )
         }
 
@@ -483,7 +549,8 @@ class LocationService(
             active &&
             (
                     radius == null ||
-                            radius <= BigDecimal.ZERO
+                            radius <=
+                            BigDecimal.ZERO
                     )
         ) {
             throw ValidationException(
@@ -496,7 +563,9 @@ class LocationService(
     private fun validateTimezone(
         value: String?,
     ) {
-        if (value.isNullOrBlank()) {
+        if (
+            value.isNullOrBlank()
+        ) {
             return
         }
 
@@ -518,7 +587,10 @@ class LocationService(
         value: String?,
         field: String,
     ): BigDecimal? {
-        if (value.isNullOrBlank()) {
+
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
@@ -537,7 +609,8 @@ class LocationService(
             }
 
         if (
-            amount < BigDecimal.ZERO
+            amount <
+            BigDecimal.ZERO
         ) {
             throw ValidationException(
                 message =
@@ -552,7 +625,10 @@ class LocationService(
         value: String?,
         field: String,
     ): BigDecimal? {
-        if (value.isNullOrBlank()) {
+
+        if (
+            value.isNullOrBlank()
+        ) {
             return null
         }
 
@@ -567,23 +643,28 @@ class LocationService(
                 throw ValidationException(
                     message =
                         "$field must be a valid number.",
-                    details = mapOf(
-                        field to
-                                "invalid_format"
-                    ),
+
+                    details =
+                        mapOf(
+                            field to
+                                    "invalid_format"
+                        ),
                 )
             }
 
         if (
-            result < BigDecimal.ZERO
+            result <
+            BigDecimal.ZERO
         ) {
             throw ValidationException(
                 message =
                     "$field cannot be negative.",
-                details = mapOf(
-                    field to
-                            "invalid_value"
-                ),
+
+                details =
+                    mapOf(
+                        field to
+                                "invalid_value"
+                    ),
             )
         }
 

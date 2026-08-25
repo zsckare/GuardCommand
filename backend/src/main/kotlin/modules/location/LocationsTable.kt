@@ -1,5 +1,6 @@
 package com.modules.location
 
+import com.modules.branch.BranchesTable
 import com.modules.client.ClientsTable
 import com.modules.company.CompaniesTable
 import com.modules.employee.EmployeesTable
@@ -23,6 +24,13 @@ object LocationsTable : Table("locations") {
             .references(
                 ClientsTable.id
             )
+
+    val branchId =
+        javaUUID("branch_id")
+            .references(
+                BranchesTable.id
+            )
+            .nullable()
 
     val name =
         varchar(

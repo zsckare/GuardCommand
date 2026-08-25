@@ -18,6 +18,9 @@ import com.modules.authorization.PermissionRepository
 import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.roleRoutes
+import com.modules.branch.BranchRepository
+import com.modules.branch.BranchService
+import com.modules.branch.branchRoutes
 import com.modules.client.ClientRepository
 import com.modules.client.ClientService
 import com.modules.client.clientRoutes
@@ -195,11 +198,14 @@ fun Application.configureRouting() {
 
     val clientRepository =
         ClientRepository()
-
+    val branchRepository = BranchRepository()
     val clientService =
         ClientService(
-            repository = clientRepository,
+            repository =
+                clientRepository,
             companyRepository = companyRepository,
+            branchRepository =
+                branchRepository,
         )
     val locationRepository =
         LocationRepository()
@@ -208,8 +214,13 @@ fun Application.configureRouting() {
         LocationService(
             repository =
                 locationRepository,
+
             clientRepository =
                 clientRepository,
+
+            branchRepository =
+                branchRepository,
+
             employeeRepository =
                 employeeRepository,
         )
@@ -246,6 +257,9 @@ fun Application.configureRouting() {
             holidayRepository =
                 holidayRepository,
         )
+    val branchService = BranchService(branchRepository)
+
+
 
 
 
@@ -312,5 +326,9 @@ fun Application.configureRouting() {
                 authorizationService,
         )
 
+        branchRoutes(
+            service = branchService,
+            authorizationService = authorizationService,
+        )
     }
 }

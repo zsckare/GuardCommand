@@ -16,6 +16,7 @@ import {
 
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useClient } from '../hooks/useClient'
 import { useUpdateClient } from '../hooks/useUpdateClient'
 import type {
@@ -23,8 +24,11 @@ import type {
 } from '../types'
 
 export function EditClientPage() {
-    const { clientId = '' } = useParams()
-    const { hasPermission } = useAuth()
+    const { clientId = '' } =
+        useParams()
+
+    const { hasPermission } =
+        useAuth()
 
     const clientQuery =
         useClient(clientId)
@@ -32,8 +36,18 @@ export function EditClientPage() {
     const updateClient =
         useUpdateClient()
 
+    const branchesQuery =
+        useBranches()
+
     const canUpdate =
-        hasPermission('client.update')
+        hasPermission(
+            'client.update',
+        )
+
+    const [
+        branchId,
+        setBranchId,
+    ] = useState('')
 
     const [code, setCode] =
         useState('')
@@ -42,7 +56,9 @@ export function EditClientPage() {
         useState('')
 
     const [status, setStatus] =
-        useState<ClientStatus>('ACTIVE')
+        useState<ClientStatus>(
+            'ACTIVE',
+        )
 
     const [contactName, setContactName] =
         useState('')
@@ -65,7 +81,9 @@ export function EditClientPage() {
     const [
         validationError,
         setValidationError,
-    ] = useState<string | null>(null)
+    ] = useState<string | null>(
+        null,
+    )
 
     useEffect(() => {
         const client =
@@ -74,6 +92,10 @@ export function EditClientPage() {
         if (!client) {
             return
         }
+
+        setBranchId(
+            client.branchId ?? '',
+        )
 
         setCode(client.code)
         setName(client.name)
@@ -113,7 +135,9 @@ export function EditClientPage() {
         )
     }
 
-    if (clientQuery.isLoading) {
+    if (
+        clientQuery.isLoading
+    ) {
         return (
             <div className="py-16 text-center text-sm text-gray-500">
                 Loading client...
@@ -139,6 +163,15 @@ export function EditClientPage() {
                     <p className="text-sm font-semibold text-gray-900">
                         Unable to load client
                     </p>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        {clientQuery.error instanceof
+                        ApiError
+                            ? clientQuery
+                                  .error
+                                  .message
+                            : 'An unexpected error occurred.'}
+                    </p>
                 </div>
             </section>
         )
@@ -148,33 +181,48 @@ export function EditClientPage() {
         clientQuery.data
 
     const hasChanges =
-        code.trim() !== client.code ||
-        name.trim() !== client.name ||
-        status !== client.status ||
+        branchId !==
+            (client.branchId ?? '') ||
+        code.trim() !==
+            client.code ||
+        name.trim() !==
+            client.name ||
+        status !==
+            client.status ||
         contactName.trim() !==
-        (client.contactName ?? '') ||
+            (client.contactName ?? '') ||
         contactEmail.trim() !==
-        (client.contactEmail ?? '') ||
+            (client.contactEmail ?? '') ||
         contactPhone.trim() !==
-        (client.contactPhone ?? '') ||
+            (client.contactPhone ?? '') ||
         billingEmail.trim() !==
-        (client.billingEmail ?? '') ||
+            (client.billingEmail ?? '') ||
         address.trim() !==
-        (client.address ?? '') ||
+            (client.address ?? '') ||
         aptSuite.trim() !==
-        (client.aptSuite ?? '')
+            (client.aptSuite ?? '')
 
     async function handleSubmit(
-        event: FormEvent<HTMLFormElement>,
+        event:
+            FormEvent<HTMLFormElement>,
     ) {
         event.preventDefault()
 
         setValidationError(null)
 
+        if (!branchId) {
+            setValidationError(
+                'Branch is required.',
+            )
+
+            return
+        }
+
         if (!code.trim()) {
             setValidationError(
                 'Client code is required.',
             )
+
             return
         }
 
@@ -182,6 +230,7 @@ export function EditClientPage() {
             setValidationError(
                 'Client name is required.',
             )
+
             return
         }
 
@@ -190,8 +239,14 @@ export function EditClientPage() {
                 clientId,
 
                 request: {
-                    code: code.trim(),
-                    name: name.trim(),
+                    branchId,
+
+                    code:
+                        code.trim(),
+
+                    name:
+                        name.trim(),
+
                     status,
 
                     contactName:
@@ -225,6 +280,10 @@ export function EditClientPage() {
     }
 
     function resetFields() {
+        setBranchId(
+            client.branchId ?? '',
+        )
+
         setCode(client.code)
         setName(client.name)
         setStatus(client.status)
@@ -254,11 +313,13 @@ export function EditClientPage() {
         )
 
         setValidationError(null)
+
         updateClient.reset()
     }
 
     const apiError =
-        updateClient.error instanceof ApiError
+        updateClient.error instanceof
+        ApiError
             ? updateClient.error
             : null
 
@@ -282,7 +343,8 @@ export function EditClientPage() {
                 </h1>
 
                 <p className="mt-1 text-sm text-gray-600">
-                    Update client information and status.
+                    Update client information
+                    and status.
                 </p>
             </div>
 
@@ -296,7 +358,8 @@ export function EditClientPage() {
                         </h2>
 
                         <p className="mt-1 text-sm text-gray-500">
-                            Update the client's basic details.
+                            Update the client's
+                            basic details.
                         </p>
                     </div>
 
@@ -326,14 +389,83 @@ export function EditClientPage() {
                             )}
 
                         <FormField
+                            label="Branch"
+                            description="Branch responsible for this client."
+                        >
+                            {branchesQuery.isLoading ? (
+                                <div className="flex h-10 items-center text-sm text-gray-500">
+                                    Loading branches...
+                                </div>
+                            ) : branchesQuery.isError ? (
+                                <div className="text-sm text-red-600">
+                                    Unable to load branches.
+                                </div>
+                            ) : (
+                                <select
+                                    value={
+                                        branchId
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) => {
+                                        setBranchId(
+                                            event
+                                                .target
+                                                .value,
+                                        )
+
+                                        setValidationError(
+                                            null,
+                                        )
+                                    }}
+                                    required
+                                    className={
+                                        inputClasses
+                                    }
+                                >
+                                    <option value="">
+                                        Select a branch
+                                    </option>
+
+                                    {branchesQuery.data?.map(
+                                        (
+                                            branch,
+                                        ) => (
+                                            <option
+                                                key={
+                                                    branch.id
+                                                }
+                                                value={
+                                                    branch.id
+                                                }
+                                            >
+                                                {
+                                                    branch.code
+                                                }{' '}
+                                                —{' '}
+                                                {
+                                                    branch.name
+                                                }
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            )}
+                        </FormField>
+
+                        <FormField
                             label="Client code"
                             description="Unique client identifier within your company."
                         >
                             <input
                                 value={code}
-                                onChange={(event) => {
+                                onChange={(
+                                    event,
+                                ) => {
                                     setCode(
-                                        event.target.value,
+                                        event
+                                            .target
+                                            .value,
                                     )
 
                                     setValidationError(
@@ -347,12 +479,18 @@ export function EditClientPage() {
                             />
                         </FormField>
 
-                        <FormField label="Client name">
+                        <FormField
+                            label="Client name"
+                        >
                             <input
                                 value={name}
-                                onChange={(event) => {
+                                onChange={(
+                                    event,
+                                ) => {
                                     setName(
-                                        event.target.value,
+                                        event
+                                            .target
+                                            .value,
                                     )
 
                                     setValidationError(
@@ -371,10 +509,15 @@ export function EditClientPage() {
                             description="Controls whether the client is active."
                         >
                             <select
-                                value={status}
-                                onChange={(event) =>
+                                value={
+                                    status
+                                }
+                                onChange={(
+                                    event,
+                                ) =>
                                     setStatus(
-                                        event.target
+                                        event
+                                            .target
                                             .value as ClientStatus,
                                     )
                                 }
@@ -400,17 +543,26 @@ export function EditClientPage() {
                             </h2>
 
                             <p className="mt-1 text-sm text-gray-500">
-                                Update primary contact and billing details.
+                                Update primary
+                                contact and billing
+                                details.
                             </p>
                         </div>
 
                         <div className="space-y-6 px-6 py-6">
-                            <FormField label="Contact name">
+                            <FormField
+                                label="Contact name"
+                            >
                                 <input
-                                    value={contactName}
-                                    onChange={(event) =>
+                                    value={
+                                        contactName
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) =>
                                         setContactName(
-                                            event.target
+                                            event
+                                                .target
                                                 .value,
                                         )
                                     }
@@ -420,13 +572,20 @@ export function EditClientPage() {
                                 />
                             </FormField>
 
-                            <FormField label="Contact email">
+                            <FormField
+                                label="Contact email"
+                            >
                                 <input
                                     type="email"
-                                    value={contactEmail}
-                                    onChange={(event) =>
+                                    value={
+                                        contactEmail
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) =>
                                         setContactEmail(
-                                            event.target
+                                            event
+                                                .target
                                                 .value,
                                         )
                                     }
@@ -436,13 +595,20 @@ export function EditClientPage() {
                                 />
                             </FormField>
 
-                            <FormField label="Contact phone">
+                            <FormField
+                                label="Contact phone"
+                            >
                                 <input
                                     type="tel"
-                                    value={contactPhone}
-                                    onChange={(event) =>
+                                    value={
+                                        contactPhone
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) =>
                                         setContactPhone(
-                                            event.target
+                                            event
+                                                .target
                                                 .value,
                                         )
                                     }
@@ -452,13 +618,20 @@ export function EditClientPage() {
                                 />
                             </FormField>
 
-                            <FormField label="Billing email">
+                            <FormField
+                                label="Billing email"
+                            >
                                 <input
                                     type="email"
-                                    value={billingEmail}
-                                    onChange={(event) =>
+                                    value={
+                                        billingEmail
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) =>
                                         setBillingEmail(
-                                            event.target
+                                            event
+                                                .target
                                                 .value,
                                         )
                                     }
@@ -477,17 +650,26 @@ export function EditClientPage() {
                             </h2>
 
                             <p className="mt-1 text-sm text-gray-500">
-                                Update client billing or corporate address.
+                                Update client
+                                billing or corporate
+                                address.
                             </p>
                         </div>
 
                         <div className="space-y-6 px-6 py-6">
-                            <FormField label="Address">
+                            <FormField
+                                label="Address"
+                            >
                                 <input
-                                    value={address}
-                                    onChange={(event) =>
+                                    value={
+                                        address
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) =>
                                         setAddress(
-                                            event.target
+                                            event
+                                                .target
                                                 .value,
                                         )
                                     }
@@ -497,12 +679,19 @@ export function EditClientPage() {
                                 />
                             </FormField>
 
-                            <FormField label="Apt / Suite">
+                            <FormField
+                                label="Apt / Suite"
+                            >
                                 <input
-                                    value={aptSuite}
-                                    onChange={(event) =>
+                                    value={
+                                        aptSuite
+                                    }
+                                    onChange={(
+                                        event,
+                                    ) =>
                                         setAptSuite(
-                                            event.target
+                                            event
+                                                .target
                                                 .value,
                                         )
                                     }
@@ -517,8 +706,12 @@ export function EditClientPage() {
                     <div className="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
                         <button
                             type="button"
-                            onClick={resetFields}
-                            disabled={!hasChanges}
+                            onClick={
+                                resetFields
+                            }
+                            disabled={
+                                !hasChanges
+                            }
                             className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:opacity-50"
                         >
                             Cancel
@@ -527,14 +720,19 @@ export function EditClientPage() {
                         <button
                             type="submit"
                             disabled={
-                                updateClient.isPending ||
+                                updateClient
+                                    .isPending ||
+                                branchesQuery
+                                    .isLoading ||
                                 !hasChanges ||
+                                !branchId ||
                                 !code.trim() ||
                                 !name.trim()
                             }
                             className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:opacity-50"
                         >
-                            {updateClient.isPending
+                            {updateClient
+                                .isPending
                                 ? 'Saving...'
                                 : 'Save changes'}
                         </button>
@@ -570,7 +768,9 @@ function FormField({
                 )}
             </div>
 
-            <div>{children}</div>
+            <div>
+                {children}
+            </div>
         </div>
     )
 }

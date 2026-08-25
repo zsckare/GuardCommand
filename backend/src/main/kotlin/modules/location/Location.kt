@@ -9,6 +9,8 @@ data class Location(
     val companyId: UUID,
     val clientId: UUID,
 
+    val branchId: UUID?,
+
     val name: String,
 
     val addressLine1: String?,
