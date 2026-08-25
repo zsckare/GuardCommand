@@ -30,6 +30,9 @@ import com.modules.company.companyRoutes
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.employeeRoutes
+import com.modules.location.LocationRepository
+import com.modules.location.LocationService
+import com.modules.location.locationRoutes
 import com.security.AesGcmFieldEncryptionService
 import com.security.Argon2PasswordHasher
 import com.security.DefaultSecureTokenGenerator
@@ -189,6 +192,20 @@ fun Application.configureRouting() {
             repository = clientRepository,
             companyRepository = companyRepository,
         )
+    val locationRepository =
+        LocationRepository()
+
+    val locationService =
+        LocationService(
+            repository =
+                locationRepository,
+            clientRepository =
+                clientRepository,
+            employeeRepository =
+                employeeRepository,
+        )
+
+
     routing {
         get("/") {
             call.respondText("Hello, World!")
@@ -218,6 +235,12 @@ fun Application.configureRouting() {
         clientRoutes(
             service = clientService,
             authorizationService = authorizationService,
+        )
+        locationRoutes(
+            service =
+                locationService,
+            authorizationService =
+                authorizationService,
         )
     }
 }

@@ -1,0 +1,525 @@
+package com.modules.location
+
+import com.common.NotFoundException
+import com.common.ValidationException
+import com.modules.client.ClientRepository
+import com.modules.employee.EmployeeRepository
+import java.math.BigDecimal
+import java.time.ZoneId
+import java.util.UUID
+
+class LocationService(
+    private val repository: LocationRepository,
+    private val clientRepository: ClientRepository,
+    private val employeeRepository: EmployeeRepository,
+) {
+
+    suspend fun create(
+        companyId: UUID,
+        request: CreateLocationRequest,
+    ): Location {
+
+        val clientId =
+            request.clientId.toUUIDOrThrow(
+                "clientId"
+            )
+
+        clientRepository
+            .findByIdAndCompany(
+                id = clientId,
+                companyId = companyId,
+            )
+            ?: throw NotFoundException(
+                code = "CLIENT_NOT_FOUND",
+                message =
+                    "The requested client does not exist.",
+            )
+
+        val name =
+            request.name.trim()
+
+        if (name.isBlank()) {
+            throw ValidationException(
+                message =
+                    "Location name is required.",
+            )
+        }
+
+        val payRate =
+            parseMoney(
+                request.payRate,
+                "payRate",
+            )
+
+        val billRate =
+            parseMoney(
+                request.billRate,
+                "billRate",
+            )
+
+        val supervisorEmployeeId =
+            request.supervisorEmployeeId
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?.toUUIDOrThrow(
+                    "supervisorEmployeeId"
+                )
+
+        if (
+            supervisorEmployeeId != null
+        ) {
+            val employee =
+                employeeRepository
+                    .findById(
+                        supervisorEmployeeId
+                    )
+                    ?: throw NotFoundException(
+                        code =
+                            "EMPLOYEE_NOT_FOUND",
+                        message =
+                            "The requested supervisor does not exist.",
+                    )
+
+            if (
+                employee.companyId !=
+                companyId
+            ) {
+                throw NotFoundException(
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+                    message =
+                        "The requested supervisor does not exist.",
+                )
+            }
+        }
+
+        validateTimezone(
+            request.timezone
+        )
+
+        validateGeofence(
+            active =
+                request.geofenceActive,
+            radius =
+                request.geofenceRadius,
+        )
+
+        return repository.create(
+            companyId = companyId,
+            clientId = clientId,
+            name = name,
+
+            addressLine1 =
+                normalize(
+                    request.addressLine1
+                ),
+
+            addressLine2 =
+                normalize(
+                    request.addressLine2
+                ),
+
+            city =
+                normalize(
+                    request.city
+                ),
+
+            state =
+                normalize(
+                    request.state
+                ),
+
+            postalCode =
+                normalize(
+                    request.postalCode
+                ),
+
+            country =
+                normalize(
+                    request.country
+                ),
+
+            timezone =
+                normalize(
+                    request.timezone
+                ),
+
+            payRate = payRate,
+            billRate = billRate,
+
+            supervisorEmployeeId =
+                supervisorEmployeeId,
+
+            geofenceActive =
+                request.geofenceActive,
+
+            geofenceRadius =
+                if (
+                    request.geofenceActive
+                ) {
+                    request.geofenceRadius
+                } else {
+                    null
+                },
+        )
+    }
+
+    suspend fun findAllByClient(
+        companyId: UUID,
+        clientId: UUID,
+    ): List<Location> {
+
+        clientRepository
+            .findByIdAndCompany(
+                id = clientId,
+                companyId = companyId,
+            )
+            ?: throw NotFoundException(
+                code = "CLIENT_NOT_FOUND",
+                message =
+                    "The requested client does not exist.",
+            )
+
+        return repository.findAllByClient(
+            companyId = companyId,
+            clientId = clientId,
+        )
+    }
+
+    suspend fun findById(
+        companyId: UUID,
+        id: UUID,
+    ): Location =
+        repository
+            .findByIdAndCompany(
+                id = id,
+                companyId = companyId,
+            )
+            ?: throw NotFoundException(
+                code = "LOCATION_NOT_FOUND",
+                message =
+                    "The requested location does not exist.",
+            )
+
+    suspend fun update(
+        companyId: UUID,
+        id: UUID,
+        request: UpdateLocationRequest,
+    ): Location {
+
+        val current =
+            repository.findByIdAndCompany(
+                id = id,
+                companyId = companyId,
+            ) ?: throw NotFoundException(
+                code = "LOCATION_NOT_FOUND",
+                message =
+                    "The requested location does not exist.",
+            )
+
+        if (
+            request.name == null &&
+            request.addressLine1 == null &&
+            request.addressLine2 == null &&
+            request.city == null &&
+            request.state == null &&
+            request.postalCode == null &&
+            request.country == null &&
+            request.timezone == null &&
+            request.status == null &&
+            request.payRate == null &&
+            request.billRate == null &&
+            request.supervisorEmployeeId == null &&
+            request.geofenceActive == null &&
+            request.geofenceRadius == null
+        ) {
+            throw ValidationException(
+                message =
+                    "At least one field must be provided.",
+            )
+        }
+
+        val name =
+            request.name
+                ?.trim()
+                ?.also {
+                    if (it.isBlank()) {
+                        throw ValidationException(
+                            message =
+                                "Location name cannot be blank.",
+                        )
+                    }
+                }
+
+        val timezone =
+            request.timezone?.let {
+                normalize(it)
+            }
+
+        validateTimezone(timezone)
+
+        val payRate =
+            request.payRate?.let {
+                parseMoney(
+                    value = it,
+                    field = "payRate",
+                )
+            }
+
+        val billRate =
+            request.billRate?.let {
+                parseMoney(
+                    value = it,
+                    field = "billRate",
+                )
+            }
+
+        val status =
+            request.status?.let {
+                parseStatus(it)
+            }
+
+        val supervisorEmployeeId =
+            request.supervisorEmployeeId
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?.toUUIDOrThrow(
+                    "supervisorEmployeeId"
+                )
+
+        if (
+            supervisorEmployeeId != null
+        ) {
+            val supervisor =
+                employeeRepository.findById(
+                    supervisorEmployeeId
+                ) ?: throw NotFoundException(
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+                    message =
+                        "The requested supervisor does not exist.",
+                )
+
+            if (
+                supervisor.companyId != companyId
+            ) {
+                throw NotFoundException(
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+                    message =
+                        "The requested supervisor does not exist.",
+                )
+            }
+        }
+
+        /*
+         * Calculate the final geofence state.
+         */
+        val finalGeofenceActive =
+            request.geofenceActive
+                ?: current.geofenceActive
+
+        val finalGeofenceRadius =
+            when {
+                !finalGeofenceActive ->
+                    null
+
+                request.geofenceRadius != null ->
+                    request.geofenceRadius
+
+                else ->
+                    current.geofenceRadius
+            }
+
+        validateGeofence(
+            active =
+                finalGeofenceActive,
+            radius =
+                finalGeofenceRadius,
+        )
+
+        return repository.update(
+            id = id,
+            companyId = companyId,
+
+            name = name,
+
+            addressLine1 =
+                request.addressLine1?.let {
+                    normalize(it)
+                },
+
+            addressLine2 =
+                request.addressLine2?.let {
+                    normalize(it)
+                },
+
+            city =
+                request.city?.let {
+                    normalize(it)
+                },
+
+            state =
+                request.state?.let {
+                    normalize(it)
+                },
+
+            postalCode =
+                request.postalCode?.let {
+                    normalize(it)
+                },
+
+            country =
+                request.country?.let {
+                    normalize(it)
+                },
+
+            timezone =
+                timezone,
+
+            status =
+                status,
+
+            payRate =
+                payRate,
+
+            billRate =
+                billRate,
+
+            supervisorEmployeeId =
+                supervisorEmployeeId,
+
+            /*
+             * Write the final geofence state,
+             * not only the incoming patch.
+             */
+            geofenceActive =
+                finalGeofenceActive,
+
+            geofenceRadius =
+                finalGeofenceRadius,
+        ) ?: throw NotFoundException(
+            code = "LOCATION_NOT_FOUND",
+            message =
+                "The requested location does not exist.",
+        )
+    }
+
+    private fun parseStatus(
+        value: String,
+    ): LocationStatus =
+        try {
+            LocationStatus.valueOf(
+                value
+                    .trim()
+                    .uppercase()
+            )
+        } catch (
+            _: IllegalArgumentException
+        ) {
+            throw ValidationException(
+                message =
+                    "Invalid location status.",
+                details = mapOf(
+                    "status" to
+                            "invalid_value"
+                ),
+            )
+        }
+
+    private fun validateGeofence(
+        active: Boolean,
+        radius: Int?,
+    ) {
+        if (!active && radius != null) {
+            throw ValidationException(
+                message =
+                    "Geofence radius must be empty when geofence is disabled.",
+            )
+        }
+
+        if (
+            active &&
+            (radius == null || radius <= 0)
+        ) {
+            throw ValidationException(
+                message =
+                    "Geofence radius must be greater than zero.",
+            )
+        }
+    }
+
+    private fun validateTimezone(
+        value: String?,
+    ) {
+        if (value.isNullOrBlank()) {
+            return
+        }
+
+        try {
+            ZoneId.of(value.trim())
+        } catch (
+            _: Exception
+        ) {
+            throw ValidationException(
+                message =
+                    "Invalid timezone.",
+            )
+        }
+    }
+
+    private fun parseMoney(
+        value: String?,
+        field: String,
+    ): BigDecimal? {
+        if (value.isNullOrBlank()) {
+            return null
+        }
+
+        val amount =
+            try {
+                value.trim().toBigDecimal()
+            } catch (
+                _: NumberFormatException
+            ) {
+                throw ValidationException(
+                    message =
+                        "$field must be a valid amount.",
+                )
+            }
+
+        if (amount < BigDecimal.ZERO) {
+            throw ValidationException(
+                message =
+                    "$field cannot be negative.",
+            )
+        }
+
+        return amount
+    }
+
+    private fun normalize(
+        value: String?,
+    ): String? =
+        value
+            ?.trim()
+            ?.takeIf {
+                it.isNotEmpty()
+            }
+
+    private fun String.toUUIDOrThrow(
+        field: String,
+    ): UUID =
+        try {
+            UUID.fromString(this)
+        } catch (
+            _: IllegalArgumentException
+        ) {
+            throw ValidationException(
+                message =
+                    "$field must be a valid UUID.",
+            )
+        }
+}

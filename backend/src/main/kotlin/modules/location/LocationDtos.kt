@@ -1,0 +1,102 @@
+package com.modules.location
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CreateLocationRequest(
+    val clientId: String,
+    val name: String,
+
+    val addressLine1: String? = null,
+    val addressLine2: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val postalCode: String? = null,
+    val country: String? = null,
+    val timezone: String? = null,
+
+    val payRate: String? = null,
+    val billRate: String? = null,
+
+    val supervisorEmployeeId: String? = null,
+
+    val geofenceActive: Boolean = false,
+    val geofenceRadius: Int? = null,
+)
+
+@Serializable
+data class UpdateLocationRequest(
+    val name: String? = null,
+
+    val addressLine1: String? = null,
+    val addressLine2: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val postalCode: String? = null,
+    val country: String? = null,
+    val timezone: String? = null,
+
+    val status: String? = null,
+
+    val payRate: String? = null,
+    val billRate: String? = null,
+
+    val supervisorEmployeeId: String? = null,
+
+    val geofenceActive: Boolean? = null,
+    val geofenceRadius: Int? = null,
+)
+
+@Serializable
+data class LocationResponse(
+    val id: String,
+    val companyId: String,
+    val clientId: String,
+
+    val name: String,
+
+    val addressLine1: String?,
+    val addressLine2: String?,
+    val city: String?,
+    val state: String?,
+    val postalCode: String?,
+    val country: String?,
+    val timezone: String?,
+
+    val status: String,
+
+    val payRate: String?,
+    val billRate: String?,
+
+    val supervisorEmployeeId: String?,
+
+    val geofenceActive: Boolean,
+    val geofenceRadius: Int?,
+)
+
+fun Location.toResponse(): LocationResponse =
+    LocationResponse(
+        id = id.toString(),
+        companyId = companyId.toString(),
+        clientId = clientId.toString(),
+        name = name,
+
+        addressLine1 = addressLine1,
+        addressLine2 = addressLine2,
+        city = city,
+        state = state,
+        postalCode = postalCode,
+        country = country,
+        timezone = timezone,
+
+        status = status.name,
+
+        payRate = payRate?.toPlainString(),
+        billRate = billRate?.toPlainString(),
+
+        supervisorEmployeeId =
+            supervisorEmployeeId?.toString(),
+
+        geofenceActive = geofenceActive,
+        geofenceRadius = geofenceRadius,
+    )
