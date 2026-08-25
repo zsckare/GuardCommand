@@ -1,5 +1,6 @@
 import {
     ArrowLeft,
+    Check,
     UserPlus01,
 } from '@untitledui/icons'
 import {
@@ -13,7 +14,9 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useCreateEmployee } from '../hooks/useCreateEmployee'
+import { useUpdateEmployeeBranchAccess } from '../hooks/useUpdateEmployeeBranchAccess'
 import type {
     EmployeePayFrequency,
     EmployeePayType,
@@ -21,7 +24,22 @@ import type {
 
 export function CreateEmployeePage() {
     const navigate = useNavigate()
-    const createEmployee = useCreateEmployee()
+
+    const createEmployee =
+        useCreateEmployee()
+
+    const branchesQuery =
+        useBranches()
+
+    const updateBranchAccess =
+        useUpdateEmployeeBranchAccess()
+
+    const [
+        selectedBranches,
+        setSelectedBranches,
+    ] = useState<Set<string>>(
+        new Set(),
+    )
 
     const [employeeNumber, setEmployeeNumber] =
         useState('')
@@ -66,6 +84,13 @@ export function CreateEmployeePage() {
         event.preventDefault()
 
         setValidationError(null)
+
+        if (selectedBranches.size === 0) {
+            setValidationError(
+                'At least one branch is required.',
+            )
+            return
+        }
 
         if (!employeeNumber.trim()) {
             setValidationError(
@@ -166,6 +191,15 @@ export function CreateEmployeePage() {
                         normalizedSsn || null,
                 })
 
+            await updateBranchAccess.mutateAsync({
+                employeeId: employee.id,
+                request: {
+                    branchIds: [
+                        ...selectedBranches,
+                    ],
+                },
+            })
+
             navigate(
                 `/employees/${employee.id}`,
                 {
@@ -177,10 +211,40 @@ export function CreateEmployeePage() {
         }
     }
 
-    const apiError =
+    function toggleBranch(
+        branchId: string,
+    ) {
+        setSelectedBranches(
+            (current) => {
+                const next =
+                    new Set(current)
+
+                if (next.has(branchId)) {
+                    next.delete(branchId)
+                } else {
+                    next.add(branchId)
+                }
+
+                setValidationError(null)
+
+                return next
+            },
+        )
+    }
+
+    const createApiError =
         createEmployee.error instanceof ApiError
             ? createEmployee.error
             : null
+
+    const branchAccessApiError =
+        updateBranchAccess.error instanceof ApiError
+            ? updateBranchAccess.error
+            : null
+
+    const apiError =
+        createApiError ??
+        branchAccessApiError
 
     return (
         <section className="mx-auto max-w-3xl">
@@ -207,7 +271,8 @@ export function CreateEmployeePage() {
             </div>
 
             {(validationError ||
-                createEmployee.isError) && (
+                createEmployee.isError ||
+                updateBranchAccess.isError) && (
                     <div
                         role="alert"
                         className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3"
@@ -301,6 +366,93 @@ export function CreateEmployeePage() {
                             className={inputClasses}
                         />
                     </FormField>
+                </FormCard>
+
+                <FormCard
+                    title="Branch access"
+                    description="Select one or more branches this employee can access."
+                >
+                    {branchesQuery.isLoading && (
+                        <div className="py-6 text-center text-sm text-gray-500">
+                            Loading branches...
+                        </div>
+                    )}
+
+                    {branchesQuery.isError && (
+                        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                            Unable to load branches.
+                        </div>
+                    )}
+
+                    {!branchesQuery.isLoading &&
+                        !branchesQuery.isError &&
+                        (branchesQuery.data?.length ?? 0) === 0 && (
+                            <div className="py-6">
+                                <p className="text-sm font-medium text-gray-900">
+                                    No branches available
+                                </p>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Create a branch before adding employees.
+                                </p>
+                            </div>
+                        )}
+
+                    {!branchesQuery.isLoading &&
+                        !branchesQuery.isError &&
+                        (branchesQuery.data?.length ?? 0) > 0 && (
+                            <div className="grid gap-3 md:grid-cols-2">
+                                {branchesQuery.data?.map(
+                                    (branch) => {
+                                        const selected =
+                                            selectedBranches.has(
+                                                branch.id,
+                                            )
+
+                                        return (
+                                            <button
+                                                key={branch.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    toggleBranch(
+                                                        branch.id,
+                                                    )
+                                                }
+                                                className={[
+                                                    'flex items-start gap-3 rounded-lg border p-4 text-left transition',
+                                                    selected
+                                                        ? 'border-gray-400 bg-gray-50'
+                                                        : 'border-gray-200 bg-white hover:bg-gray-50',
+                                                ].join(' ')}
+                                            >
+                                                <div
+                                                    className={[
+                                                        'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border',
+                                                        selected
+                                                            ? 'border-gray-900 bg-gray-900 text-white'
+                                                            : 'border-gray-300 bg-white',
+                                                    ].join(' ')}
+                                                >
+                                                    {selected && (
+                                                        <Check className="size-3.5" />
+                                                    )}
+                                                </div>
+
+                                                <div>
+                                                    <p className="text-sm font-semibold text-gray-900">
+                                                        {branch.code}
+                                                    </p>
+
+                                                    <p className="mt-1 text-sm text-gray-500">
+                                                        {branch.name}
+                                                    </p>
+                                                </div>
+                                            </button>
+                                        )
+                                    },
+                                )}
+                            </div>
+                        )}
                 </FormCard>
 
                 <FormCard
@@ -472,11 +624,16 @@ export function CreateEmployeePage() {
                     <button
                         type="submit"
                         disabled={
-                            createEmployee.isPending
+                            createEmployee.isPending ||
+                            updateBranchAccess.isPending ||
+                            branchesQuery.isLoading ||
+                            branchesQuery.isError ||
+                            selectedBranches.size === 0
                         }
                         className="inline-flex h-10 items-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        {createEmployee.isPending
+                        {createEmployee.isPending ||
+                        updateBranchAccess.isPending
                             ? 'Creating...'
                             : 'Create employee'}
                     </button>

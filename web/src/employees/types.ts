@@ -84,3 +84,11 @@ export type UpdateEmployeeRequest = {
 
     status?: string
 }
+
+export type EmployeeBranchAccess = {
+    branchIds: string[]
+}
+
+export type UpdateEmployeeBranchAccessRequest = {
+    branchIds: string[]
+}

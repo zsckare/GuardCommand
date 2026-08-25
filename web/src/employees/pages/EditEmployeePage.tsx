@@ -17,10 +17,13 @@ import {
 
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useRoles } from '../../roles/hooks/useRoles'
 import { useEmployee } from '../hooks/useEmployee'
+import { useEmployeeBranchAccess } from '../hooks/useEmployeeBranchAccess'
 import { useEmployeeRoles } from '../hooks/useEmployeeRoles'
 import { useUpdateEmployee } from '../hooks/useUpdateEmployee'
+import { useUpdateEmployeeBranchAccess } from '../hooks/useUpdateEmployeeBranchAccess'
 import { useUpdateEmployeeRoles } from '../hooks/useUpdateEmployeeRoles'
 import type {
     EmployeePayFrequency,
@@ -41,11 +44,20 @@ export function EditEmployeePage() {
     const rolesQuery =
         useRoles()
 
+    const branchesQuery =
+        useBranches()
+
+    const branchAccessQuery =
+        useEmployeeBranchAccess(employeeId)
+
     const updateEmployee =
         useUpdateEmployee()
 
     const updateRoles =
         useUpdateEmployeeRoles()
+
+    const updateBranchAccess =
+        useUpdateEmployeeBranchAccess()
 
     const canUpdate =
         hasPermission('employee.update')
@@ -98,6 +110,13 @@ export function EditEmployeePage() {
     const [
         selectedRoles,
         setSelectedRoles,
+    ] = useState<Set<string>>(
+        new Set(),
+    )
+
+    const [
+        selectedBranches,
+        setSelectedBranches,
     ] = useState<Set<string>>(
         new Set(),
     )
@@ -177,6 +196,19 @@ export function EditEmployeePage() {
         )
     }, [employeeRolesQuery.data])
 
+    useEffect(() => {
+        const branchIds =
+            branchAccessQuery.data?.branchIds
+
+        if (!branchIds) {
+            return
+        }
+
+        setSelectedBranches(
+            new Set(branchIds),
+        )
+    }, [branchAccessQuery.data])
+
     if (
         !canUpdate &&
         !canManageRoles
@@ -192,7 +224,9 @@ export function EditEmployeePage() {
     if (
         employeeQuery.isLoading ||
         employeeRolesQuery.isLoading ||
-        rolesQuery.isLoading
+        rolesQuery.isLoading ||
+        branchesQuery.isLoading ||
+        branchAccessQuery.isLoading
     ) {
         return (
             <div className="py-16 text-center text-sm text-gray-500">
@@ -272,6 +306,22 @@ export function EditEmployeePage() {
             (roleId) =>
                 !originalRoleIds.has(
                     roleId,
+                ),
+        )
+
+    const originalBranchIds =
+        new Set(
+            branchAccessQuery.data
+                ?.branchIds ?? [],
+        )
+
+    const branchesChanged =
+        selectedBranches.size !==
+            originalBranchIds.size ||
+        [...selectedBranches].some(
+            (branchId) =>
+                !originalBranchIds.has(
+                    branchId,
                 ),
         )
 
@@ -413,6 +463,21 @@ export function EditEmployeePage() {
         })
     }
 
+    async function handleSaveBranchAccess() {
+        if (!canUpdate) {
+            return
+        }
+
+        await updateBranchAccess.mutateAsync({
+            employeeId,
+            request: {
+                branchIds: [
+                    ...selectedBranches,
+                ],
+            },
+        })
+    }
+
     function toggleRole(
         roleId: string,
     ) {
@@ -429,6 +494,29 @@ export function EditEmployeePage() {
                     next.delete(roleId)
                 } else {
                     next.add(roleId)
+                }
+
+                return next
+            },
+        )
+    }
+
+    function toggleBranch(
+        branchId: string,
+    ) {
+        if (!canUpdate) {
+            return
+        }
+
+        setSelectedBranches(
+            (current) => {
+                const next =
+                    new Set(current)
+
+                if (next.has(branchId)) {
+                    next.delete(branchId)
+                } else {
+                    next.add(branchId)
                 }
 
                 return next
@@ -491,6 +579,17 @@ export function EditEmployeePage() {
         updateRoles.reset()
     }
 
+    function resetBranches() {
+        setSelectedBranches(
+            new Set(
+                branchAccessQuery.data
+                    ?.branchIds ?? [],
+            ),
+        )
+
+        updateBranchAccess.reset()
+    }
+
     const employeeError =
         updateEmployee.error instanceof ApiError
             ? updateEmployee.error
@@ -499,6 +598,12 @@ export function EditEmployeePage() {
     const rolesError =
         updateRoles.error instanceof ApiError
             ? updateRoles.error
+            : null
+
+    const branchAccessError =
+        updateBranchAccess.error instanceof
+        ApiError
+            ? updateBranchAccess.error
             : null
 
     return (
@@ -1220,6 +1325,160 @@ export function EditEmployeePage() {
                                 {updateRoles.isPending
                                     ? 'Saving...'
                                     : 'Save roles'}
+                            </button>
+                        </div>
+                    )}
+            </div>
+
+
+            {/* Branch access */}
+            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5">
+                    <div>
+                        <h2 className="text-base font-semibold text-gray-900">
+                            Branch access
+                        </h2>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                            Select the branches this
+                            employee can access.
+                        </p>
+                    </div>
+
+                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
+                        {selectedBranches.size}{' '}
+                        selected
+                    </span>
+                </div>
+
+                {branchAccessQuery.isError && (
+                    <div className="px-6 pt-5">
+                        <ErrorAlert
+                            message="Unable to load employee branch access."
+                        />
+                    </div>
+                )}
+
+                {updateBranchAccess.isError && (
+                    <div className="px-6 pt-5">
+                        <ErrorAlert
+                            message={
+                                branchAccessError
+                                    ?.message ??
+                                'Unable to update employee branch access.'
+                            }
+                        />
+                    </div>
+                )}
+
+                {updateBranchAccess.isSuccess && (
+                    <div className="px-6 pt-5">
+                        <SuccessAlert
+                            message="Employee branch access updated successfully."
+                        />
+                    </div>
+                )}
+
+                {(branchesQuery.data ?? [])
+                    .length === 0 ? (
+                    <div className="px-6 py-10">
+                        <p className="text-sm font-medium text-gray-900">
+                            No branches available
+                        </p>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                            Create a branch before
+                            assigning branch access to
+                            employees.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="grid gap-3 p-6 md:grid-cols-2">
+                        {(branchesQuery.data ?? []).map(
+                            (branch) => {
+                                const selected =
+                                    selectedBranches.has(
+                                        branch.id,
+                                    )
+
+                                return (
+                                    <button
+                                        key={branch.id}
+                                        type="button"
+                                        disabled={!canUpdate}
+                                        onClick={() =>
+                                            toggleBranch(
+                                                branch.id,
+                                            )
+                                        }
+                                        className={[
+                                            'flex items-start gap-3 rounded-lg border p-4 text-left transition',
+                                            selected
+                                                ? 'border-gray-400 bg-gray-50'
+                                                : 'border-gray-200 bg-white',
+                                            canUpdate
+                                                ? 'hover:bg-gray-50'
+                                                : 'cursor-default',
+                                        ].join(' ')}
+                                    >
+                                        <div
+                                            className={[
+                                                'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border',
+                                                selected
+                                                    ? 'border-gray-900 bg-gray-900 text-white'
+                                                    : 'border-gray-300 bg-white',
+                                            ].join(' ')}
+                                        >
+                                            {selected && (
+                                                <Check className="size-3.5" />
+                                            )}
+                                        </div>
+
+                                        <div>
+                                            <p className="text-sm font-semibold text-gray-900">
+                                                {branch.code}
+                                            </p>
+
+                                            <p className="mt-1 text-sm text-gray-500">
+                                                {branch.name}
+                                            </p>
+                                        </div>
+                                    </button>
+                                )
+                            },
+                        )}
+                    </div>
+                )}
+
+                {canUpdate &&
+                    (branchesQuery.data ?? [])
+                        .length > 0 && (
+                        <div className="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+                            <button
+                                type="button"
+                                onClick={resetBranches}
+                                disabled={
+                                    !branchesChanged
+                                }
+                                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    void handleSaveBranchAccess()
+                                }
+                                disabled={
+                                    updateBranchAccess.isPending ||
+                                    !branchesChanged
+                                }
+                                className="h-10 rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {updateBranchAccess.isPending
+                                    ? 'Saving...'
+                                    : 'Save branch access'}
                             </button>
                         </div>
                     )}

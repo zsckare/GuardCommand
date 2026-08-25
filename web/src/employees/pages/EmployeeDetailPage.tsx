@@ -10,7 +10,9 @@ import {
 
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
+import { useBranches } from '../../branches/hooks/useBranches'
 import { useEmployee } from '../hooks/useEmployee'
+import { useEmployeeBranchAccess } from '../hooks/useEmployeeBranchAccess'
 import { useEmployeeRoles } from '../hooks/useEmployeeRoles'
 
 export function EmployeeDetailPage() {
@@ -22,6 +24,12 @@ export function EmployeeDetailPage() {
 
     const employeeRolesQuery =
         useEmployeeRoles(employeeId)
+
+    const branchesQuery =
+        useBranches()
+
+    const branchAccessQuery =
+        useEmployeeBranchAccess(employeeId)
 
     const canUpdate =
         hasPermission('employee.update')
@@ -36,7 +44,9 @@ export function EmployeeDetailPage() {
 
     if (
         employeeQuery.isLoading ||
-        employeeRolesQuery.isLoading
+        employeeRolesQuery.isLoading ||
+        branchesQuery.isLoading ||
+        branchAccessQuery.isLoading
     ) {
         return (
             <div className="py-16 text-center text-sm text-gray-500">
@@ -82,6 +92,17 @@ export function EmployeeDetailPage() {
 
     const roles =
         employeeRolesQuery.data?.roles ?? []
+
+    const branchIds =
+        new Set(
+            branchAccessQuery.data?.branchIds ?? [],
+        )
+
+    const branches =
+        (branchesQuery.data ?? [])
+            .filter((branch) =>
+                branchIds.has(branch.id),
+            )
 
     return (
         <section className="mx-auto max-w-4xl">
@@ -344,6 +365,69 @@ export function EmployeeDetailPage() {
                                     <StatusBadge
                                         status={role.status}
                                     />
+                                </div>
+                            ))}
+                        </div>
+                    )}
+            </div>
+
+            {/* Branch access */}
+            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                <div className="border-b border-gray-200 px-6 py-5">
+                    <div className="flex items-center gap-2">
+                        <h2 className="text-base font-semibold text-gray-900">
+                            Branch access
+                        </h2>
+
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                            {branches.length}
+                        </span>
+                    </div>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        Branches this employee can access.
+                    </p>
+                </div>
+
+                {(branchAccessQuery.isError ||
+                    branchesQuery.isError) && (
+                    <div className="px-6 py-10">
+                        <p className="text-sm font-medium text-red-700">
+                            Unable to load employee branch access.
+                        </p>
+                    </div>
+                )}
+
+                {!branchAccessQuery.isError &&
+                    !branchesQuery.isError &&
+                    branches.length === 0 && (
+                        <div className="px-6 py-10">
+                            <p className="text-sm font-medium text-gray-900">
+                                No branch access assigned
+                            </p>
+
+                            <p className="mt-1 text-sm text-gray-500">
+                                This employee currently has no assigned branch access.
+                            </p>
+                        </div>
+                    )}
+
+                {!branchAccessQuery.isError &&
+                    !branchesQuery.isError &&
+                    branches.length > 0 && (
+                        <div className="divide-y divide-gray-200">
+                            {branches.map((branch) => (
+                                <div
+                                    key={branch.id}
+                                    className="px-6 py-4"
+                                >
+                                    <p className="text-sm font-semibold text-gray-900">
+                                        {branch.code}
+                                    </p>
+
+                                    <p className="mt-1 text-sm text-gray-500">
+                                        {branch.name}
+                                    </p>
                                 </div>
                             ))}
                         </div>

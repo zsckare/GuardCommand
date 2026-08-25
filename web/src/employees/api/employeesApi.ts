@@ -1,5 +1,14 @@
 import { apiClient } from '../../api/apiClient'
-import type { Employee, CreateEmployeeRequest, EmployeeRolesResponse, UpdateEmployeeRolesRequest, UpdateEmployeeRequest } from '../types'
+
+import type {
+    CreateEmployeeRequest,
+    Employee,
+    EmployeeBranchAccess,
+    EmployeeRolesResponse,
+    UpdateEmployeeBranchAccessRequest,
+    UpdateEmployeeRequest,
+    UpdateEmployeeRolesRequest,
+} from '../types'
 
 export const employeesApi = {
     list(): Promise<Employee[]> {
@@ -15,6 +24,7 @@ export const employeesApi = {
             `/api/v1/employees/${employeeId}`,
         )
     },
+
     create(
         request: CreateEmployeeRequest,
     ): Promise<Employee> {
@@ -23,6 +33,17 @@ export const employeesApi = {
             request,
         )
     },
+
+    update(
+        employeeId: string,
+        request: UpdateEmployeeRequest,
+    ): Promise<Employee> {
+        return apiClient.patch<Employee>(
+            `/api/v1/employees/${employeeId}`,
+            request,
+        )
+    },
+
     getRoles(
         employeeId: string,
     ): Promise<EmployeeRolesResponse> {
@@ -41,12 +62,20 @@ export const employeesApi = {
         )
     },
 
-    update(
+    getBranchAccess(
         employeeId: string,
-        request: UpdateEmployeeRequest,
-    ): Promise<Employee> {
-        return apiClient.patch<Employee>(
-            `/api/v1/employees/${employeeId}`,
+    ): Promise<EmployeeBranchAccess> {
+        return apiClient.get<EmployeeBranchAccess>(
+            `/api/v1/employees/${employeeId}/branches`,
+        )
+    },
+
+    updateBranchAccess(
+        employeeId: string,
+        request: UpdateEmployeeBranchAccessRequest,
+    ): Promise<EmployeeBranchAccess> {
+        return apiClient.put<EmployeeBranchAccess>(
+            `/api/v1/employees/${employeeId}/branches`,
             request,
         )
     },

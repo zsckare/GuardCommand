@@ -35,6 +35,8 @@ import com.modules.contract.ContractService
 import com.modules.contract.contractRoutes
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
+import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
+import com.modules.employee.branchaccess.EmployeeBranchAccessService
 import com.modules.employee.employeeRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
@@ -258,7 +260,20 @@ fun Application.configureRouting() {
                 holidayRepository,
         )
     val branchService = BranchService(branchRepository)
+    val employeeBranchAccessRepository =
+        EmployeeBranchAccessRepository()
 
+    val employeeBranchAccessService =
+        EmployeeBranchAccessService(
+            repository =
+                employeeBranchAccessRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            branchRepository =
+                branchRepository,
+        )
 
 
 
@@ -274,7 +289,16 @@ fun Application.configureRouting() {
 
         companyRoutes(companyService,authorizationService)
 
-        employeeRoutes(employeeService,authorizationService)
+        employeeRoutes(
+            service =
+                employeeService,
+
+            branchAccessService =
+                employeeBranchAccessService,
+
+            authorizationService =
+                authorizationService,
+        )
 
         credentialsRoutes(credentialsService)
         authRoutes(authService,  emailVerificationService =
