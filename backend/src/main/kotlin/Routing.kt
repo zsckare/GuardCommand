@@ -93,18 +93,6 @@ fun Application.configureRouting() {
     val passwordHasher =
         Argon2PasswordHasher()
 
-    val credentialsService =
-        CredentialsService(
-            credentialsRepository =
-                credentialsRepository,
-
-            employeeRepository =
-                employeeRepository,
-
-            passwordHasher =
-                passwordHasher,
-        )
-
     /*
      * Auth repositories / services.
      */
