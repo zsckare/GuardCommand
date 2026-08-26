@@ -139,28 +139,41 @@ class EmailVerificationRepository {
 
     suspend fun markUsed(
         id: UUID,
-    ): Boolean =
-        dbQuery {
+    ): Boolean = dbQuery {
+        markUsedInTransaction(
+            id = id,
+        )
+    }
 
-            val now =
-                OffsetDateTime.now(
-                    ZoneOffset.UTC
-                )
+    fun markUsedInTransaction(
+        id: UUID,
+    ): Boolean {
 
-            EmailVerificationTokensTable
-                .update(
-                    where = {
-                        EmailVerificationTokensTable.id eq
-                                id
-                    }
-                ) {
-                    it[
-                        EmailVerificationTokensTable
-                            .usedAt
-                    ] =
-                        now
-                } > 0
-        }
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        return EmailVerificationTokensTable
+            .update(
+                where = {
+                    (
+                            EmailVerificationTokensTable.id eq
+                                    id
+                            ) and
+                            (
+                                    EmailVerificationTokensTable.usedAt eq
+                                            null
+                                    )
+                }
+            ) {
+                it[
+                    EmailVerificationTokensTable
+                        .usedAt
+                ] =
+                    now
+            } > 0
+    }
 
     private fun ResultRow
             .toEmailVerificationToken() =

@@ -559,6 +559,17 @@ class EmployeeRepository {
         accessStatus:
         EmployeeAccessStatus,
     ): Employee? = dbQuery {
+        updateAccessStatusInTransaction(
+            id = id,
+            accessStatus = accessStatus,
+        )
+    }
+
+    fun updateAccessStatusInTransaction(
+        id: UUID,
+        accessStatus:
+        EmployeeAccessStatus,
+    ): Employee? {
 
         val now =
             OffsetDateTime.now(
@@ -591,17 +602,17 @@ class EmployeeRepository {
             }
 
         if (updatedRows == 0) {
-            null
-        } else {
-            EmployeesTable
-                .selectAll()
-                .where {
-                    EmployeesTable.id eq
-                            id
-                }
-                .singleOrNull()
-                ?.toEmployee()
+            return null
         }
+
+        return EmployeesTable
+            .selectAll()
+            .where {
+                EmployeesTable.id eq
+                        id
+            }
+            .singleOrNull()
+            ?.toEmployee()
     }
 
     suspend fun findAllByCompanyAndIds(

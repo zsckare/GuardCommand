@@ -3,6 +3,7 @@ package com.modules.auth
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.database.dbTransaction
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
 import com.security.PasswordHasher
@@ -35,7 +36,9 @@ class EmailVerificationService(
 
         val employee =
             employeeRepository
-                .findById(employeeId)
+                .findById(
+                    employeeId
+                )
                 ?: throw NotFoundException(
                     code =
                         "EMPLOYEE_NOT_FOUND",
@@ -44,7 +47,10 @@ class EmailVerificationService(
                         "The requested employee does not exist.",
                 )
 
-        if (employee.email.isNullOrBlank()) {
+        if (
+            employee.email
+                .isNullOrBlank()
+        ) {
             throw ValidationException(
                 message =
                     "The employee does not have an email address.",
@@ -53,7 +59,7 @@ class EmailVerificationService(
 
         /*
          * An invitation is only necessary
-         * while the employee has no
+         * while the Employee has no
          * credentials.
          */
         if (
@@ -71,29 +77,43 @@ class EmailVerificationService(
             )
         }
 
+        /*
+         * Only the newest invitation should
+         * remain valid.
+         */
+        verificationRepository
+            .invalidateActiveByEmployee(
+                employeeId
+            )
+
         val rawToken =
-            secureTokenGenerator.generate()
+            secureTokenGenerator
+                .generate()
 
         val tokenHash =
-            secureTokenGenerator.hash(
-                rawToken
-            )
+            secureTokenGenerator
+                .hash(
+                    rawToken
+                )
 
         val expiresAt =
             OffsetDateTime
-                .now(ZoneOffset.UTC)
+                .now(
+                    ZoneOffset.UTC
+                )
                 .plusHours(24)
 
-        verificationRepository.create(
-            employeeId =
-                employeeId,
+        verificationRepository
+            .create(
+                employeeId =
+                    employeeId,
 
-            tokenHash =
-                tokenHash,
+                tokenHash =
+                    tokenHash,
 
-            expiresAt =
-                expiresAt,
-        )
+                expiresAt =
+                    expiresAt,
+            )
 
         return rawToken
     }
@@ -104,9 +124,12 @@ class EmailVerificationService(
     ) {
 
         val rawToken =
-            request.token.trim()
+            request.token
+                .trim()
 
-        if (rawToken.isBlank()) {
+        if (
+            rawToken.isBlank()
+        ) {
             throw invalidToken()
         }
 
@@ -114,20 +137,29 @@ class EmailVerificationService(
             request.password
         )
 
-        val hash =
-            secureTokenGenerator.hash(
-                rawToken
-            )
+        val tokenHash =
+            secureTokenGenerator
+                .hash(
+                    rawToken
+                )
 
         val verificationToken =
             verificationRepository
-                .findByHash(hash)
+                .findByHash(
+                    tokenHash
+                )
                 ?: throw invalidToken()
 
+        /*
+         * Token must still be unused
+         * and unexpired.
+         */
         if (
             verificationToken.usedAt != null ||
             verificationToken.expiresAt
-                .isBefore(Instant.now())
+                .isBefore(
+                    Instant.now()
+                )
         ) {
             throw invalidToken()
         }
@@ -135,17 +167,21 @@ class EmailVerificationService(
         val employee =
             employeeRepository
                 .findById(
-                    verificationToken.employeeId
+                    verificationToken
+                        .employeeId
                 )
                 ?: throw invalidToken()
 
-        if (employee.email.isNullOrBlank()) {
+        if (
+            employee.email
+                .isNullOrBlank()
+        ) {
             throw invalidToken()
         }
 
         /*
-         * A consumed onboarding flow must
-         * never overwrite existing credentials.
+         * The invitation flow must never
+         * overwrite existing credentials.
          */
         if (
             credentialsRepository
@@ -157,48 +193,75 @@ class EmailVerificationService(
         }
 
         val passwordHash =
-            passwordHasher.hash(
-                request.password
-            )
+            passwordHasher
+                .hash(
+                    request.password
+                )
 
         /*
-         * Creating credentials with
-         * emailVerified=true makes the
-         * invitation itself proof of
-         * email ownership.
+         * Accepting an invitation is one
+         * atomic authentication operation.
+         *
+         * Either all three changes succeed:
+         *
+         * 1. Credentials are created.
+         * 2. Invitation token is consumed.
+         * 3. Employee access becomes ACTIVE.
+         *
+         * Or everything is rolled back.
          */
-        credentialsRepository
-            .createInTransaction(
-                employeeId =
-                    employee.id,
+        dbTransaction {
 
-                passwordHash =
-                    passwordHash,
+            credentialsRepository
+                .createInTransaction(
+                    employeeId =
+                        employee.id,
 
-                emailVerified =
-                    true,
-            )
+                    passwordHash =
+                        passwordHash,
 
-        verificationRepository
-            .markUsed(
-                verificationToken.id
-            )
+                    emailVerified =
+                        true,
+                )
 
-        employeeRepository
-            .updateAccessStatus(
-                id =
-                    employee.id,
+            val tokenMarkedUsed =
+                verificationRepository
+                    .markUsedInTransaction(
+                        id =
+                            verificationToken.id,
+                    )
 
-                accessStatus =
-                    EmployeeAccessStatus.ACTIVE,
-            )
+            if (
+                !tokenMarkedUsed
+            ) {
+                throw invalidToken()
+            }
+
+            val activatedEmployee =
+                employeeRepository
+                    .updateAccessStatusInTransaction(
+                        id =
+                            employee.id,
+
+                        accessStatus =
+                            EmployeeAccessStatus.ACTIVE,
+                    )
+
+            if (
+                activatedEmployee == null
+            ) {
+                throw invalidToken()
+            }
+        }
     }
 
     private fun validatePassword(
         password: String,
     ) {
 
-        if (password.length < 12) {
+        if (
+            password.length < 12
+        ) {
             throw ValidationException(
                 message =
                     "Password must contain at least 12 characters.",
@@ -211,7 +274,9 @@ class EmailVerificationService(
             )
         }
 
-        if (password.length > 128) {
+        if (
+            password.length > 128
+        ) {
             throw ValidationException(
                 message =
                     "Password must not exceed 128 characters.",

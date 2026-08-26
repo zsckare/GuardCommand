@@ -522,14 +522,7 @@ fun Application.configureRouting() {
             emailVerificationService =
                 emailVerificationService,
 
-            isDevelopment =
-                environment.config
-                    .propertyOrNull(
-                        "ktor.development"
-                    )
-                    ?.getString()
-                    ?.toBooleanStrictOrNull()
-                    ?: false,
+            isDevelopment = true
         )
 
         roleRoutes(
