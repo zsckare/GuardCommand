@@ -1,0 +1,678 @@
+package com.modules.schedule.shift
+
+import com.database.dbQuery
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.plus
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+
+class ShiftRepository {
+
+    suspend fun findById(
+        companyId: UUID,
+        id: UUID,
+    ): Shift? =
+        dbQuery {
+            findByIdInTransaction(
+                companyId = companyId,
+                id = id,
+            )
+        }
+
+    fun findByIdInTransaction(
+        companyId: UUID,
+        id: UUID,
+    ): Shift? =
+        ShiftsTable
+            .selectAll()
+            .where {
+                (
+                        ShiftsTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                ShiftsTable.id eq
+                                        id
+                                )
+            }
+            .singleOrNull()
+            ?.toShift()
+
+    suspend fun findByRange(
+        companyId: UUID,
+        branchIds: List<UUID>,
+        from: LocalDateTime,
+        to: LocalDateTime,
+    ): List<Shift> =
+        dbQuery {
+
+            if (branchIds.isEmpty()) {
+                return@dbQuery emptyList()
+            }
+
+            ShiftsTable
+                .selectAll()
+                .where {
+                    (
+                            ShiftsTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    ShiftsTable.branchId inList
+                                            branchIds
+                                    ) and
+                            (
+                                    ShiftsTable.startLocalDateTime less
+                                            to
+                                    ) and
+                            (
+                                    ShiftsTable.endLocalDateTime greater
+                                            from
+                                    )
+                }
+                .map {
+                    it.toShift()
+                }
+        }
+
+    fun createInTransaction(
+        companyId: UUID,
+        branchId: UUID,
+        clientId: UUID,
+        locationId: UUID,
+        siteId: UUID?,
+        employeeId: UUID?,
+
+        startLocalDateTime:
+        LocalDateTime,
+
+        endLocalDateTime:
+        LocalDateTime,
+
+        publicationStatus:
+        ShiftPublicationStatus,
+
+        lifecycleStatus:
+        ShiftLifecycleStatus =
+            ShiftLifecycleStatus.ACTIVE,
+
+        notes: String?,
+
+        createdByEmployeeId: UUID,
+    ): Shift {
+
+        val id =
+            UUID.randomUUID()
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        ShiftsTable
+            .insert {
+                it[ShiftsTable.id] =
+                    id
+
+                it[ShiftsTable.companyId] =
+                    companyId
+
+                it[ShiftsTable.branchId] =
+                    branchId
+
+                it[ShiftsTable.clientId] =
+                    clientId
+
+                it[ShiftsTable.locationId] =
+                    locationId
+
+                it[ShiftsTable.siteId] =
+                    siteId
+
+                it[ShiftsTable.employeeId] =
+                    employeeId
+
+                it[
+                    ShiftsTable
+                        .startLocalDateTime
+                ] =
+                    startLocalDateTime
+
+                it[
+                    ShiftsTable
+                        .endLocalDateTime
+                ] =
+                    endLocalDateTime
+
+                /*
+                 * Timekeeping / Payroll / Billing
+                 * clocks start empty.
+                 */
+                it[
+                    ShiftsTable
+                        .employeeClockInUtc
+                ] =
+                    null
+
+                it[
+                    ShiftsTable
+                        .employeeClockOutUtc
+                ] =
+                    null
+
+                it[
+                    ShiftsTable
+                        .payrollClockInUtc
+                ] =
+                    null
+
+                it[
+                    ShiftsTable
+                        .payrollClockOutUtc
+                ] =
+                    null
+
+                it[
+                    ShiftsTable
+                        .billingClockInUtc
+                ] =
+                    null
+
+                it[
+                    ShiftsTable
+                        .billingClockOutUtc
+                ] =
+                    null
+
+                it[
+                    ShiftsTable
+                        .publicationStatus
+                ] =
+                    publicationStatus.name
+
+                it[
+                    ShiftsTable
+                        .lifecycleStatus
+                ] =
+                    lifecycleStatus.name
+
+                it[ShiftsTable.notes] =
+                    notes
+
+                it[ShiftsTable.version] =
+                    0L
+
+                it[
+                    ShiftsTable
+                        .createdByEmployeeId
+                ] =
+                    createdByEmployeeId
+
+                it[
+                    ShiftsTable
+                        .updatedByEmployeeId
+                ] =
+                    createdByEmployeeId
+
+                /*
+                 * A Shift created inside an
+                 * already-published week starts
+                 * as PUBLISHED immediately.
+                 */
+                if (
+                    publicationStatus ==
+                    ShiftPublicationStatus.PUBLISHED
+                ) {
+                    it[
+                        ShiftsTable
+                            .publishedByEmployeeId
+                    ] =
+                        createdByEmployeeId
+
+                    it[
+                        ShiftsTable.publishedAt
+                    ] =
+                        now
+                } else {
+                    it[
+                        ShiftsTable
+                            .publishedByEmployeeId
+                    ] =
+                        null
+
+                    it[
+                        ShiftsTable.publishedAt
+                    ] =
+                        null
+                }
+
+                it[
+                    ShiftsTable.cancelledAt
+                ] =
+                    null
+
+                it[ShiftsTable.createdAt] =
+                    now
+
+                it[ShiftsTable.updatedAt] =
+                    now
+            }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = id,
+        )
+            ?: error(
+                "Failed to create Shift."
+            )
+    }
+
+    fun updateInTransaction(
+        companyId: UUID,
+        id: UUID,
+        expectedVersion: Long,
+
+        branchId: UUID,
+        clientId: UUID,
+        locationId: UUID,
+        siteId: UUID?,
+        employeeId: UUID?,
+
+        startLocalDateTime:
+        LocalDateTime,
+
+        endLocalDateTime:
+        LocalDateTime,
+
+        publicationStatus:
+        ShiftPublicationStatus,
+
+        /*
+         * true ONLY when this operation is
+         * actually transitioning:
+         *
+         * DRAFT -> PUBLISHED
+         *
+         * Editing an already-published Shift
+         * must pass false.
+         */
+        publishNow: Boolean,
+
+        notes: String?,
+
+        updatedByEmployeeId: UUID,
+    ): Shift? {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        val updatedRows =
+            ShiftsTable
+                .update(
+                    where = {
+                        (
+                                ShiftsTable.companyId eq
+                                        companyId
+                                ) and
+                                (
+                                        ShiftsTable.id eq
+                                                id
+                                        ) and
+                                (
+                                        ShiftsTable.version eq
+                                                expectedVersion
+                                        ) and
+                                (
+                                        ShiftsTable.lifecycleStatus eq
+                                                ShiftLifecycleStatus
+                                                    .ACTIVE
+                                                    .name
+                                        )
+                    }
+                ) {
+                    it[ShiftsTable.branchId] =
+                        branchId
+
+                    it[ShiftsTable.clientId] =
+                        clientId
+
+                    it[ShiftsTable.locationId] =
+                        locationId
+
+                    it[ShiftsTable.siteId] =
+                        siteId
+
+                    it[ShiftsTable.employeeId] =
+                        employeeId
+
+                    it[
+                        ShiftsTable
+                            .startLocalDateTime
+                    ] =
+                        startLocalDateTime
+
+                    it[
+                        ShiftsTable
+                            .endLocalDateTime
+                    ] =
+                        endLocalDateTime
+
+                    it[
+                        ShiftsTable
+                            .publicationStatus
+                    ] =
+                        publicationStatus.name
+
+                    /*
+                     * Publication metadata changes
+                     * ONLY during the actual
+                     * DRAFT -> PUBLISHED transition.
+                     *
+                     * This preserves the original
+                     * publishedAt value when an
+                     * already-published Shift is
+                     * later edited or moved.
+                     */
+                    if (publishNow) {
+                        it[
+                            ShiftsTable
+                                .publishedByEmployeeId
+                        ] =
+                            updatedByEmployeeId
+
+                        it[
+                            ShiftsTable
+                                .publishedAt
+                        ] =
+                            now
+                    }
+
+                    it[ShiftsTable.notes] =
+                        notes
+
+                    it[
+                        ShiftsTable
+                            .updatedByEmployeeId
+                    ] =
+                        updatedByEmployeeId
+
+                    /*
+                     * Optimistic concurrency.
+                     */
+                    it[ShiftsTable.version] =
+                        ShiftsTable.version +
+                                1L
+
+                    it[ShiftsTable.updatedAt] =
+                        now
+                }
+
+        /*
+         * Zero rows means one of:
+         *
+         * - Shift does not exist.
+         * - Company mismatch.
+         * - Shift was cancelled.
+         * - expectedVersion is stale.
+         *
+         * ShiftService will distinguish the
+         * appropriate application-level error.
+         */
+        if (updatedRows == 0) {
+            return null
+        }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = id,
+        )
+    }
+
+    fun cancelInTransaction(
+        companyId: UUID,
+        id: UUID,
+        expectedVersion: Long,
+        updatedByEmployeeId: UUID,
+    ): Shift? {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        val updatedRows =
+            ShiftsTable
+                .update(
+                    where = {
+                        (
+                                ShiftsTable.companyId eq
+                                        companyId
+                                ) and
+                                (
+                                        ShiftsTable.id eq
+                                                id
+                                        ) and
+                                (
+                                        ShiftsTable.version eq
+                                                expectedVersion
+                                        ) and
+                                (
+                                        ShiftsTable.lifecycleStatus eq
+                                                ShiftLifecycleStatus
+                                                    .ACTIVE
+                                                    .name
+                                        )
+                    }
+                ) {
+                    it[
+                        ShiftsTable
+                            .lifecycleStatus
+                    ] =
+                        ShiftLifecycleStatus
+                            .CANCELLED
+                            .name
+
+                    it[
+                        ShiftsTable.cancelledAt
+                    ] =
+                        now
+
+                    it[
+                        ShiftsTable
+                            .updatedByEmployeeId
+                    ] =
+                        updatedByEmployeeId
+
+                    it[ShiftsTable.version] =
+                        ShiftsTable.version +
+                                1L
+
+                    it[ShiftsTable.updatedAt] =
+                        now
+                }
+
+        if (updatedRows == 0) {
+            return null
+        }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = id,
+        )
+    }
+
+    private fun ResultRow.toShift():
+            Shift =
+        Shift(
+            id =
+                this[
+                    ShiftsTable.id
+                ],
+
+            companyId =
+                this[
+                    ShiftsTable.companyId
+                ],
+
+            branchId =
+                this[
+                    ShiftsTable.branchId
+                ],
+
+            clientId =
+                this[
+                    ShiftsTable.clientId
+                ],
+
+            locationId =
+                this[
+                    ShiftsTable.locationId
+                ],
+
+            siteId =
+                this[
+                    ShiftsTable.siteId
+                ],
+
+            employeeId =
+                this[
+                    ShiftsTable.employeeId
+                ],
+
+            startLocalDateTime =
+                this[
+                    ShiftsTable
+                        .startLocalDateTime
+                ],
+
+            endLocalDateTime =
+                this[
+                    ShiftsTable
+                        .endLocalDateTime
+                ],
+
+            employeeClockInUtc =
+                this[
+                    ShiftsTable
+                        .employeeClockInUtc
+                ]
+                    ?.toInstant(),
+
+            employeeClockOutUtc =
+                this[
+                    ShiftsTable
+                        .employeeClockOutUtc
+                ]
+                    ?.toInstant(),
+
+            payrollClockInUtc =
+                this[
+                    ShiftsTable
+                        .payrollClockInUtc
+                ]
+                    ?.toInstant(),
+
+            payrollClockOutUtc =
+                this[
+                    ShiftsTable
+                        .payrollClockOutUtc
+                ]
+                    ?.toInstant(),
+
+            billingClockInUtc =
+                this[
+                    ShiftsTable
+                        .billingClockInUtc
+                ]
+                    ?.toInstant(),
+
+            billingClockOutUtc =
+                this[
+                    ShiftsTable
+                        .billingClockOutUtc
+                ]
+                    ?.toInstant(),
+
+            publicationStatus =
+                ShiftPublicationStatus
+                    .valueOf(
+                        this[
+                            ShiftsTable
+                                .publicationStatus
+                        ]
+                    ),
+
+            lifecycleStatus =
+                ShiftLifecycleStatus
+                    .valueOf(
+                        this[
+                            ShiftsTable
+                                .lifecycleStatus
+                        ]
+                    ),
+
+            notes =
+                this[
+                    ShiftsTable.notes
+                ],
+
+            version =
+                this[
+                    ShiftsTable.version
+                ],
+
+            createdByEmployeeId =
+                this[
+                    ShiftsTable
+                        .createdByEmployeeId
+                ],
+
+            updatedByEmployeeId =
+                this[
+                    ShiftsTable
+                        .updatedByEmployeeId
+                ],
+
+            publishedByEmployeeId =
+                this[
+                    ShiftsTable
+                        .publishedByEmployeeId
+                ],
+
+            publishedAt =
+                this[
+                    ShiftsTable.publishedAt
+                ]
+                    ?.toInstant(),
+
+            cancelledAt =
+                this[
+                    ShiftsTable.cancelledAt
+                ]
+                    ?.toInstant(),
+
+            createdAt =
+                this[
+                    ShiftsTable.createdAt
+                ]
+                    .toInstant(),
+
+            updatedAt =
+                this[
+                    ShiftsTable.updatedAt
+                ]
+                    .toInstant(),
+        )
+}

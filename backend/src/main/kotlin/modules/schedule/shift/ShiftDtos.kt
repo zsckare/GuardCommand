@@ -1,0 +1,248 @@
+package com.modules.schedule.shift
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ShiftResponse(
+    val id: String,
+
+    val companyId: String,
+    val branchId: String,
+    val clientId: String,
+    val locationId: String,
+    val siteId: String?,
+    val employeeId: String?,
+
+    val startLocalDateTime: String,
+    val endLocalDateTime: String,
+
+    val employeeClockInUtc: String?,
+    val employeeClockOutUtc: String?,
+
+    val payrollClockInUtc: String?,
+    val payrollClockOutUtc: String?,
+
+    val billingClockInUtc: String?,
+    val billingClockOutUtc: String?,
+
+    val publicationStatus: String,
+    val lifecycleStatus: String,
+
+    val notes: String?,
+
+    val version: Long,
+
+    val breaks: List<ShiftBreakResponse>,
+
+    val createdByEmployeeId: String,
+    val updatedByEmployeeId: String,
+
+    val publishedByEmployeeId: String?,
+    val publishedAt: String?,
+
+    val cancelledAt: String?,
+
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+@Serializable
+data class ShiftBreakResponse(
+    val id: String,
+    val breakTypeId: String,
+
+    val startLocalDateTime: String?,
+    val endLocalDateTime: String?,
+
+    val durationMinutes: Int,
+)
+
+@Serializable
+data class CreateShiftRequest(
+    val branchId: String,
+    val clientId: String,
+    val locationId: String,
+
+    val siteId: String? = null,
+
+    /*
+     * null = Open Shift
+     */
+    val employeeId: String? = null,
+
+    val startLocalDateTime: String,
+    val endLocalDateTime: String,
+
+    val notes: String? = null,
+
+    val breaks:
+    List<CreateShiftBreakRequest> =
+        emptyList(),
+)
+
+@Serializable
+data class CreateShiftBreakRequest(
+    val breakTypeId: String,
+
+    val startLocalDateTime: String? = null,
+    val endLocalDateTime: String? = null,
+
+    val durationMinutes: Int,
+)
+
+@Serializable
+data class UpdateShiftRequest(
+    /*
+     * Required for optimistic concurrency.
+     */
+    val version: Long,
+
+    val branchId: String,
+    val clientId: String,
+    val locationId: String,
+
+    val siteId: String? = null,
+    val employeeId: String? = null,
+
+    val startLocalDateTime: String,
+    val endLocalDateTime: String,
+
+    val notes: String? = null,
+
+    val breaks:
+    List<CreateShiftBreakRequest> =
+        emptyList(),
+)
+
+@Serializable
+data class CancelShiftRequest(
+    val version: Long,
+)
+
+data class ShiftDetails(
+    val shift: Shift,
+    val breaks: List<ShiftBreak>,
+)
+
+fun ShiftDetails.toResponse():
+        ShiftResponse =
+    ShiftResponse(
+        id =
+            shift.id.toString(),
+
+        companyId =
+            shift.companyId.toString(),
+
+        branchId =
+            shift.branchId.toString(),
+
+        clientId =
+            shift.clientId.toString(),
+
+        locationId =
+            shift.locationId.toString(),
+
+        siteId =
+            shift.siteId?.toString(),
+
+        employeeId =
+            shift.employeeId?.toString(),
+
+        startLocalDateTime =
+            shift.startLocalDateTime
+                .toString(),
+
+        endLocalDateTime =
+            shift.endLocalDateTime
+                .toString(),
+
+        employeeClockInUtc =
+            shift.employeeClockInUtc
+                ?.toString(),
+
+        employeeClockOutUtc =
+            shift.employeeClockOutUtc
+                ?.toString(),
+
+        payrollClockInUtc =
+            shift.payrollClockInUtc
+                ?.toString(),
+
+        payrollClockOutUtc =
+            shift.payrollClockOutUtc
+                ?.toString(),
+
+        billingClockInUtc =
+            shift.billingClockInUtc
+                ?.toString(),
+
+        billingClockOutUtc =
+            shift.billingClockOutUtc
+                ?.toString(),
+
+        publicationStatus =
+            shift.publicationStatus.name,
+
+        lifecycleStatus =
+            shift.lifecycleStatus.name,
+
+        notes =
+            shift.notes,
+
+        version =
+            shift.version,
+
+        breaks =
+            breaks.map {
+                it.toResponse()
+            },
+
+        createdByEmployeeId =
+            shift.createdByEmployeeId
+                .toString(),
+
+        updatedByEmployeeId =
+            shift.updatedByEmployeeId
+                .toString(),
+
+        publishedByEmployeeId =
+            shift.publishedByEmployeeId
+                ?.toString(),
+
+        publishedAt =
+            shift.publishedAt
+                ?.toString(),
+
+        cancelledAt =
+            shift.cancelledAt
+                ?.toString(),
+
+        createdAt =
+            shift.createdAt
+                .toString(),
+
+        updatedAt =
+            shift.updatedAt
+                .toString(),
+    )
+
+private fun ShiftBreak.toResponse():
+        ShiftBreakResponse =
+    ShiftBreakResponse(
+        id =
+            id.toString(),
+
+        breakTypeId =
+            breakTypeId.toString(),
+
+        startLocalDateTime =
+            startLocalDateTime
+                ?.toString(),
+
+        endLocalDateTime =
+            endLocalDateTime
+                ?.toString(),
+
+        durationMinutes =
+            durationMinutes,
+    )

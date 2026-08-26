@@ -11,6 +11,8 @@ import com.modules.authorization.SystemRoles
 import com.modules.branch.BranchRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
+import com.modules.schedule.breaktype.BreakTreatment
+import com.modules.schedule.breaktype.BreakTypeRepository
 import com.modules.schedule.settings.CompanyScheduleSettingsRepository
 import com.security.PasswordHasher
 import java.util.UUID
@@ -42,7 +44,42 @@ class CompanyProvisioningService(
 
     private val companyScheduleSettingsRepository:
     CompanyScheduleSettingsRepository,
+
+    private val breakTypeRepository:
+    BreakTypeRepository,
 ) {
+
+    private val DEFAULT_BREAK_TYPES =
+        listOf(
+            DefaultBreakType(
+                code =
+                    "MEAL",
+
+                name =
+                    "MEAL",
+
+                payrollTreatment =
+                    BreakTreatment.BASE,
+
+                billingTreatment =
+                    BreakTreatment.BASE,
+            ),
+
+            DefaultBreakType(
+                code =
+                    "REST",
+
+                name =
+                    "REST",
+
+                payrollTreatment =
+                    BreakTreatment.NONE,
+
+                billingTreatment =
+                    BreakTreatment.NONE,
+            ),
+        )
+
 
     suspend fun provisionCompany(
         company: Company,
@@ -143,6 +180,11 @@ class CompanyProvisioningService(
                     company.id,
             )
 
+        createDefaultBreakTypes(
+            company =
+                company,
+        )
+
         return CompanyProvisioningResult(
             company =
                 company,
@@ -150,6 +192,36 @@ class CompanyProvisioningService(
             administratorId =
                 employee.id,
         )
+    }
+
+    private fun createDefaultBreakTypes(
+        company: Company,
+    ) {
+
+        DEFAULT_BREAK_TYPES
+            .forEach { breakType ->
+
+                breakTypeRepository
+                    .createInTransaction(
+                        companyId =
+                            company.id,
+
+                        code =
+                            breakType.code,
+
+                        name =
+                            breakType.name,
+
+                        payrollTreatment =
+                            breakType.payrollTreatment,
+
+                        billingTreatment =
+                            breakType.billingTreatment,
+
+                        defaultDurationMinutes =
+                            null,
+                    )
+            }
     }
 
     private suspend fun createAdministratorRole(
@@ -307,4 +379,16 @@ private data class DefaultBranch(
 data class CompanyProvisioningResult(
     val company: Company,
     val administratorId: UUID,
+)
+
+
+private data class DefaultBreakType(
+    val code: String,
+    val name: String,
+
+    val payrollTreatment:
+    BreakTreatment,
+
+    val billingTreatment:
+    BreakTreatment,
 )

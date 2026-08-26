@@ -1,0 +1,1314 @@
+package com.modules.schedule.shift
+
+import com.common.ValidationException
+import com.database.dbQuery
+import com.modules.branch.BranchRepository
+import com.modules.client.ClientRepository
+import com.modules.employee.EmployeeRepository
+import com.modules.location.LocationRepository
+import com.modules.schedule.breaktype.BreakTypeRepository
+import com.modules.schedule.breaktype.BreakTypeStatus
+import com.modules.schedule.week.ScheduleWeekStateService
+import com.modules.site.SiteRepository
+import java.time.LocalDateTime
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+class ShiftService(
+    private val shiftRepository:
+    ShiftRepository,
+
+    private val shiftBreakRepository:
+    ShiftBreakRepository,
+
+    private val breakTypeRepository:
+    BreakTypeRepository,
+
+    private val branchRepository:
+    BranchRepository,
+
+    private val clientRepository:
+    ClientRepository,
+
+    private val locationRepository:
+    LocationRepository,
+
+    private val siteRepository:
+    SiteRepository,
+
+    private val employeeRepository:
+    EmployeeRepository,
+
+    private val weekStateService:
+    ScheduleWeekStateService,
+) {
+
+    /*
+     * ------------------------------------------------
+     * Find
+     * ------------------------------------------------
+     */
+
+    suspend fun findById(
+        companyId: UUID,
+        id: UUID,
+    ): ShiftDetails {
+
+        val shift =
+            shiftRepository
+                .findById(
+                    companyId = companyId,
+                    id = id,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Shift not found.",
+
+                    details =
+                        mapOf(
+                            "shiftId" to
+                                    "not_found",
+                        ),
+                )
+
+        val breaks =
+            shiftBreakRepository
+                .findAllByShift(
+                    shiftId = shift.id,
+                )
+
+        return ShiftDetails(
+            shift = shift,
+            breaks = breaks,
+        )
+    }
+
+    /*
+     * ------------------------------------------------
+     * Range
+     * ------------------------------------------------
+     */
+
+    suspend fun findByRange(
+        companyId: UUID,
+        branchIds: List<UUID>,
+        from: LocalDateTime,
+        to: LocalDateTime,
+    ): List<ShiftDetails> {
+
+        if (!from.isBefore(to)) {
+            throw ValidationException(
+                message =
+                    "Invalid schedule range.",
+
+                details =
+                    mapOf(
+                        "range" to
+                                "from_must_be_before_to",
+                    ),
+            )
+        }
+
+        val shifts =
+            shiftRepository
+                .findByRange(
+                    companyId = companyId,
+                    branchIds = branchIds,
+                    from = from,
+                    to = to,
+                )
+
+        /*
+         * This is fine for the initial version.
+         *
+         * Later we'll optimize this into a
+         * single query for all ShiftBreaks in
+         * the returned Shift IDs.
+         */
+        return shifts.map { shift ->
+
+            val breaks =
+                shiftBreakRepository
+                    .findAllByShift(
+                        shiftId = shift.id,
+                    )
+
+            ShiftDetails(
+                shift = shift,
+                breaks = breaks,
+            )
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Create
+     * ------------------------------------------------
+     */
+
+    suspend fun create(
+        companyId: UUID,
+        createdByEmployeeId: UUID,
+        request: CreateShiftRequest,
+    ): ShiftDetails {
+
+        val input =
+            parseAndValidateInput(
+                companyId = companyId,
+                branchIdValue =
+                    request.branchId,
+                clientIdValue =
+                    request.clientId,
+                locationIdValue =
+                    request.locationId,
+                siteIdValue =
+                    request.siteId,
+                employeeIdValue =
+                    request.employeeId,
+                startValue =
+                    request.startLocalDateTime,
+                endValue =
+                    request.endLocalDateTime,
+                breaks =
+                    request.breaks,
+            )
+
+        /*
+         * Determine whether the operational
+         * week has already been published.
+         */
+        val weekPublished =
+            weekStateService
+                .isPublished(
+                    companyId = companyId,
+                    branchId = input.branchId,
+                    localDateTime =
+                        input.startLocalDateTime,
+                )
+
+        val publicationStatus =
+            if (weekPublished) {
+                ShiftPublicationStatus.PUBLISHED
+            } else {
+                ShiftPublicationStatus.DRAFT
+            }
+
+        return dbQuery {
+
+            val shift =
+                shiftRepository
+                    .createInTransaction(
+                        companyId = companyId,
+
+                        branchId =
+                            input.branchId,
+
+                        clientId =
+                            input.clientId,
+
+                        locationId =
+                            input.locationId,
+
+                        siteId =
+                            input.siteId,
+
+                        employeeId =
+                            input.employeeId,
+
+                        startLocalDateTime =
+                            input.startLocalDateTime,
+
+                        endLocalDateTime =
+                            input.endLocalDateTime,
+
+                        publicationStatus =
+                            publicationStatus,
+
+                        notes =
+                            normalizeNotes(
+                                request.notes
+                            ),
+
+                        createdByEmployeeId =
+                            createdByEmployeeId,
+                    )
+
+            val createdBreaks =
+                input.breaks.map { breakInput ->
+
+                    shiftBreakRepository
+                        .createInTransaction(
+                            shiftId =
+                                shift.id,
+
+                            breakTypeId =
+                                breakInput.breakTypeId,
+
+                            startLocalDateTime =
+                                breakInput
+                                    .startLocalDateTime,
+
+                            endLocalDateTime =
+                                breakInput
+                                    .endLocalDateTime,
+
+                            durationMinutes =
+                                breakInput
+                                    .durationMinutes,
+                        )
+                }
+
+            ShiftDetails(
+                shift = shift,
+                breaks = createdBreaks,
+            )
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Update
+     * ------------------------------------------------
+     *
+     * This endpoint also supports the operations
+     * required by drag & drop:
+     *
+     * - assign Employee
+     * - reassign Employee
+     * - unassign Employee
+     * - move date/time
+     * - move Client/Location/Site
+     */
+
+    suspend fun update(
+        companyId: UUID,
+        id: UUID,
+        updatedByEmployeeId: UUID,
+        request: UpdateShiftRequest,
+    ): ShiftDetails {
+
+        if (request.version < 0) {
+            throw ValidationException(
+                message =
+                    "Invalid Shift version.",
+
+                details =
+                    mapOf(
+                        "version" to
+                                "invalid",
+                    ),
+            )
+        }
+
+        /*
+         * Read current state before calculating
+         * publication behavior.
+         */
+        val current =
+            shiftRepository
+                .findById(
+                    companyId = companyId,
+                    id = id,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Shift not found.",
+
+                    details =
+                        mapOf(
+                            "shiftId" to
+                                    "not_found",
+                        ),
+                )
+
+        if (
+            current.lifecycleStatus ==
+            ShiftLifecycleStatus.CANCELLED
+        ) {
+            throw ValidationException(
+                message =
+                    "Cancelled shifts cannot be modified.",
+
+                details =
+                    mapOf(
+                        "shiftId" to
+                                "cancelled",
+                    ),
+            )
+        }
+
+        /*
+         * Early version check gives the API a
+         * clearer error.
+         *
+         * The repository checks it AGAIN during
+         * UPDATE, protecting us against another
+         * scheduler modifying the Shift between
+         * this read and the write.
+         */
+        if (current.version != request.version) {
+            throwConcurrencyException()
+        }
+
+        val input =
+            parseAndValidateInput(
+                companyId = companyId,
+
+                branchIdValue =
+                    request.branchId,
+
+                clientIdValue =
+                    request.clientId,
+
+                locationIdValue =
+                    request.locationId,
+
+                siteIdValue =
+                    request.siteId,
+
+                employeeIdValue =
+                    request.employeeId,
+
+                startValue =
+                    request.startLocalDateTime,
+
+                endValue =
+                    request.endLocalDateTime,
+
+                breaks =
+                    request.breaks,
+            )
+
+        /*
+         * Once PUBLISHED, always PUBLISHED.
+         *
+         * A published Shift never goes back to
+         * DRAFT, even when dragged into an
+         * unpublished week.
+         */
+        val publicationStatus:
+                ShiftPublicationStatus
+
+        val publishNow:
+                Boolean
+
+        if (
+            current.publicationStatus ==
+            ShiftPublicationStatus.PUBLISHED
+        ) {
+            publicationStatus =
+                ShiftPublicationStatus.PUBLISHED
+
+            publishNow =
+                false
+        } else {
+
+            /*
+             * Current Shift is still DRAFT.
+             *
+             * Check the destination operational
+             * week because the Shift may have
+             * been moved by drag & drop.
+             */
+            val destinationPublished =
+                weekStateService
+                    .isPublished(
+                        companyId = companyId,
+                        branchId =
+                            input.branchId,
+                        localDateTime =
+                            input.startLocalDateTime,
+                    )
+
+            if (destinationPublished) {
+                publicationStatus =
+                    ShiftPublicationStatus.PUBLISHED
+
+                publishNow =
+                    true
+            } else {
+                publicationStatus =
+                    ShiftPublicationStatus.DRAFT
+
+                publishNow =
+                    false
+            }
+        }
+
+        return dbQuery {
+
+            /*
+             * Optimistic concurrency happens here.
+             *
+             * WHERE:
+             *
+             * id = ?
+             * company_id = ?
+             * version = expectedVersion
+             */
+            val updated =
+                shiftRepository
+                    .updateInTransaction(
+                        companyId = companyId,
+                        id = id,
+
+                        expectedVersion =
+                            request.version,
+
+                        branchId =
+                            input.branchId,
+
+                        clientId =
+                            input.clientId,
+
+                        locationId =
+                            input.locationId,
+
+                        siteId =
+                            input.siteId,
+
+                        employeeId =
+                            input.employeeId,
+
+                        startLocalDateTime =
+                            input.startLocalDateTime,
+
+                        endLocalDateTime =
+                            input.endLocalDateTime,
+
+                        publicationStatus =
+                            publicationStatus,
+
+                        publishNow =
+                            publishNow,
+
+                        notes =
+                            normalizeNotes(
+                                request.notes
+                            ),
+
+                        updatedByEmployeeId =
+                            updatedByEmployeeId,
+                    )
+                    ?: throwConcurrencyException()
+
+            /*
+             * Replace breaks atomically.
+             *
+             * If any INSERT fails, the complete
+             * transaction rolls back, including
+             * the Shift update/version increment.
+             */
+            shiftBreakRepository
+                .deleteAllByShiftInTransaction(
+                    shiftId = id,
+                )
+
+            val updatedBreaks =
+                input.breaks.map { breakInput ->
+
+                    shiftBreakRepository
+                        .createInTransaction(
+                            shiftId = id,
+
+                            breakTypeId =
+                                breakInput.breakTypeId,
+
+                            startLocalDateTime =
+                                breakInput
+                                    .startLocalDateTime,
+
+                            endLocalDateTime =
+                                breakInput
+                                    .endLocalDateTime,
+
+                            durationMinutes =
+                                breakInput
+                                    .durationMinutes,
+                        )
+                }
+
+            ShiftDetails(
+                shift = updated,
+                breaks = updatedBreaks,
+            )
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Cancel
+     * ------------------------------------------------
+     */
+
+    suspend fun cancel(
+        companyId: UUID,
+        id: UUID,
+        updatedByEmployeeId: UUID,
+        request: CancelShiftRequest,
+    ): ShiftDetails {
+
+        if (request.version < 0) {
+            throw ValidationException(
+                message =
+                    "Invalid Shift version.",
+
+                details =
+                    mapOf(
+                        "version" to
+                                "invalid",
+                    ),
+            )
+        }
+
+        val current =
+            shiftRepository
+                .findById(
+                    companyId = companyId,
+                    id = id,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Shift not found.",
+
+                    details =
+                        mapOf(
+                            "shiftId" to
+                                    "not_found",
+                        ),
+                )
+
+        if (
+            current.lifecycleStatus ==
+            ShiftLifecycleStatus.CANCELLED
+        ) {
+            throw ValidationException(
+                message =
+                    "Shift is already cancelled.",
+
+                details =
+                    mapOf(
+                        "shiftId" to
+                                "already_cancelled",
+                    ),
+            )
+        }
+
+        if (current.version != request.version) {
+            throwConcurrencyException()
+        }
+
+        val cancelled =
+            dbQuery {
+                shiftRepository
+                    .cancelInTransaction(
+                        companyId = companyId,
+                        id = id,
+
+                        expectedVersion =
+                            request.version,
+
+                        updatedByEmployeeId =
+                            updatedByEmployeeId,
+                    )
+                    ?: throwConcurrencyException()
+            }
+
+        /*
+         * Keep breaks for historical purposes.
+         */
+        val breaks =
+            shiftBreakRepository
+                .findAllByShift(
+                    shiftId = id,
+                )
+
+        return ShiftDetails(
+            shift = cancelled,
+            breaks = breaks,
+        )
+    }
+
+    /*
+     * ------------------------------------------------
+     * Input validation
+     * ------------------------------------------------
+     */
+
+    private suspend fun parseAndValidateInput(
+        companyId: UUID,
+
+        branchIdValue: String,
+        clientIdValue: String,
+        locationIdValue: String,
+
+        siteIdValue: String?,
+        employeeIdValue: String?,
+
+        startValue: String,
+        endValue: String,
+
+        breaks:
+        List<CreateShiftBreakRequest>,
+    ): ValidatedShiftInput {
+
+        val branchId =
+            parseUuid(
+                value = branchIdValue,
+                field = "branchId",
+            )
+
+        val clientId =
+            parseUuid(
+                value = clientIdValue,
+                field = "clientId",
+            )
+
+        val locationId =
+            parseUuid(
+                value = locationIdValue,
+                field = "locationId",
+            )
+
+        val siteId =
+            parseOptionalUuid(
+                value = siteIdValue,
+                field = "siteId",
+            )
+
+        val employeeId =
+            parseOptionalUuid(
+                value = employeeIdValue,
+                field = "employeeId",
+            )
+
+        val start =
+            parseLocalDateTime(
+                value = startValue,
+                field =
+                    "startLocalDateTime",
+            )
+
+        val end =
+            parseLocalDateTime(
+                value = endValue,
+                field =
+                    "endLocalDateTime",
+            )
+
+        if (!start.isBefore(end)) {
+            throw ValidationException(
+                message =
+                    "Shift end time must be after start time.",
+
+                details =
+                    mapOf(
+                        "endLocalDateTime" to
+                                "must_be_after_start",
+                    ),
+            )
+        }
+
+        validateHierarchy(
+            companyId = companyId,
+            branchId = branchId,
+            clientId = clientId,
+            locationId = locationId,
+            siteId = siteId,
+            employeeId = employeeId,
+        )
+
+        val validatedBreaks =
+            validateBreaks(
+                companyId = companyId,
+                shiftStart = start,
+                shiftEnd = end,
+                requests = breaks,
+            )
+
+        return ValidatedShiftInput(
+            branchId = branchId,
+            clientId = clientId,
+            locationId = locationId,
+            siteId = siteId,
+            employeeId = employeeId,
+
+            startLocalDateTime = start,
+            endLocalDateTime = end,
+
+            breaks = validatedBreaks,
+        )
+    }
+
+    /*
+     * ------------------------------------------------
+     * Hierarchy validation
+     * ------------------------------------------------
+     */
+
+    private suspend fun validateHierarchy(
+        companyId: UUID,
+        branchId: UUID,
+        clientId: UUID,
+        locationId: UUID,
+        siteId: UUID?,
+        employeeId: UUID?,
+    ) {
+
+        /*
+         * Branch
+         */
+        branchRepository
+            .findByIdAndCompany(
+                id = branchId,
+                companyId = companyId,
+            )
+            ?: throw ValidationException(
+                message =
+                    "Invalid branch.",
+
+                details =
+                    mapOf(
+                        "branchId" to
+                                "not_found",
+                    ),
+            )
+
+        /*
+         * Client
+         */
+        val client =
+            clientRepository
+                .findByIdAndCompany(
+                    id = clientId,
+                    companyId = companyId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Invalid client.",
+
+                    details =
+                        mapOf(
+                            "clientId" to
+                                    "not_found",
+                        ),
+                )
+
+        if (client.branchId != branchId) {
+            throw ValidationException(
+                message =
+                    "Client does not belong to the selected branch.",
+
+                details =
+                    mapOf(
+                        "clientId" to
+                                "branch_mismatch",
+                    ),
+            )
+        }
+
+        /*
+         * Location
+         */
+        val location =
+            locationRepository
+                .findByIdAndCompany(
+                    id = locationId,
+                    companyId = companyId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Invalid location.",
+
+                    details =
+                        mapOf(
+                            "locationId" to
+                                    "not_found",
+                        ),
+                )
+
+        if (location.clientId != clientId) {
+            throw ValidationException(
+                message =
+                    "Location does not belong to the selected client.",
+
+                details =
+                    mapOf(
+                        "locationId" to
+                                "client_mismatch",
+                    ),
+            )
+        }
+
+        if (location.branchId != branchId) {
+            throw ValidationException(
+                message =
+                    "Location does not belong to the selected branch.",
+
+                details =
+                    mapOf(
+                        "locationId" to
+                                "branch_mismatch",
+                    ),
+            )
+        }
+
+        /*
+         * Site is optional.
+         */
+        if (siteId != null) {
+
+            val site =
+                siteRepository
+                    .findByIdAndCompany(
+                        id = siteId,
+                        companyId = companyId,
+                    )
+                    ?: throw ValidationException(
+                        message =
+                            "Invalid site.",
+
+                        details =
+                            mapOf(
+                                "siteId" to
+                                        "not_found",
+                            ),
+                    )
+
+            if (
+                site.locationId !=
+                locationId
+            ) {
+                throw ValidationException(
+                    message =
+                        "Site does not belong to the selected location.",
+
+                    details =
+                        mapOf(
+                            "siteId" to
+                                    "location_mismatch",
+                        ),
+                )
+            }
+        }
+
+        /*
+         * Employee is optional.
+         *
+         * null = Open Shift.
+         */
+        if (employeeId != null) {
+
+            employeeRepository
+                .findByIdAndCompany(
+                    id = employeeId,
+                    companyId = companyId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Invalid employee.",
+
+                    details =
+                        mapOf(
+                            "employeeId" to
+                                    "not_found",
+                        ),
+                )
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Break validation
+     * ------------------------------------------------
+     */
+
+    private suspend fun validateBreaks(
+        companyId: UUID,
+
+        shiftStart: LocalDateTime,
+        shiftEnd: LocalDateTime,
+
+        requests:
+        List<CreateShiftBreakRequest>,
+    ): List<ValidatedShiftBreak> {
+
+        val result =
+            mutableListOf<
+                    ValidatedShiftBreak
+                    >()
+
+        requests.forEachIndexed {
+                index,
+                request ->
+
+            val prefix =
+                "breaks[$index]"
+
+            val breakTypeId =
+                parseUuid(
+                    value =
+                        request.breakTypeId,
+
+                    field =
+                        "$prefix.breakTypeId",
+                )
+
+            val breakType =
+                breakTypeRepository
+                    .findById(
+                        companyId =
+                            companyId,
+
+                        id =
+                            breakTypeId,
+                    )
+                    ?: throw ValidationException(
+                        message =
+                            "Invalid break type.",
+
+                        details =
+                            mapOf(
+                                "$prefix.breakTypeId" to
+                                        "not_found",
+                            ),
+                    )
+
+            /*
+             * Inactive Break Types cannot be
+             * added to new/edited Shifts.
+             *
+             * Existing historical ShiftBreaks
+             * remain valid.
+             */
+            if (
+                breakType.status !=
+                BreakTypeStatus.ACTIVE
+            ) {
+                throw ValidationException(
+                    message =
+                        "Inactive break types cannot be assigned.",
+
+                    details =
+                        mapOf(
+                            "$prefix.breakTypeId" to
+                                    "inactive",
+                        ),
+                )
+            }
+
+            if (
+                request.durationMinutes <= 0
+            ) {
+                throw ValidationException(
+                    message =
+                        "Break duration must be greater than zero.",
+
+                    details =
+                        mapOf(
+                            "$prefix.durationMinutes" to
+                                    "must_be_positive",
+                        ),
+                )
+            }
+
+            val hasStart =
+                !request
+                    .startLocalDateTime
+                    .isNullOrBlank()
+
+            val hasEnd =
+                !request
+                    .endLocalDateTime
+                    .isNullOrBlank()
+
+            /*
+             * Either both are provided or neither.
+             */
+            if (hasStart != hasEnd) {
+                throw ValidationException(
+                    message =
+                        "Break start and end must both be provided.",
+
+                    details =
+                        mapOf(
+                            prefix to
+                                    "incomplete_datetime_range",
+                        ),
+                )
+            }
+
+            val breakStart =
+                if (hasStart) {
+                    parseLocalDateTime(
+                        value =
+                            request
+                                .startLocalDateTime!!,
+
+                        field =
+                            "$prefix.startLocalDateTime",
+                    )
+                } else {
+                    null
+                }
+
+            val breakEnd =
+                if (hasEnd) {
+                    parseLocalDateTime(
+                        value =
+                            request
+                                .endLocalDateTime!!,
+
+                        field =
+                            "$prefix.endLocalDateTime",
+                    )
+                } else {
+                    null
+                }
+
+            if (
+                breakStart != null &&
+                breakEnd != null
+            ) {
+
+                if (
+                    !breakStart.isBefore(
+                        breakEnd
+                    )
+                ) {
+                    throw ValidationException(
+                        message =
+                            "Break end time must be after start time.",
+
+                        details =
+                            mapOf(
+                                "$prefix.endLocalDateTime" to
+                                        "must_be_after_start",
+                            ),
+                    )
+                }
+
+                /*
+                 * Scheduled break must be fully
+                 * contained by the Shift.
+                 */
+                if (
+                    breakStart.isBefore(
+                        shiftStart
+                    ) ||
+                    breakEnd.isAfter(
+                        shiftEnd
+                    )
+                ) {
+                    throw ValidationException(
+                        message =
+                            "Break must be inside the Shift.",
+
+                        details =
+                            mapOf(
+                                prefix to
+                                        "outside_shift",
+                            ),
+                    )
+                }
+            }
+
+            result +=
+                ValidatedShiftBreak(
+                    breakTypeId =
+                        breakTypeId,
+
+                    startLocalDateTime =
+                        breakStart,
+
+                    endLocalDateTime =
+                        breakEnd,
+
+                    durationMinutes =
+                        request
+                            .durationMinutes,
+                )
+        }
+
+        /*
+         * Prevent scheduled Breaks from
+         * overlapping each other.
+         *
+         * Duration-only breaks are ignored
+         * because they have no position in time.
+         */
+        val scheduled =
+            result
+                .filter {
+                    it.startLocalDateTime != null &&
+                            it.endLocalDateTime != null
+                }
+                .sortedBy {
+                    it.startLocalDateTime
+                }
+
+        for (
+        index in
+        1 until scheduled.size
+        ) {
+            val previous =
+                scheduled[index - 1]
+
+            val current =
+                scheduled[index]
+
+            if (
+                current
+                    .startLocalDateTime!!
+                    .isBefore(
+                        previous
+                            .endLocalDateTime!!
+                    )
+            ) {
+                throw ValidationException(
+                    message =
+                        "Scheduled breaks cannot overlap.",
+
+                    details =
+                        mapOf(
+                            "breaks" to
+                                    "overlapping",
+                        ),
+                )
+            }
+        }
+
+        return result
+    }
+
+    /*
+     * ------------------------------------------------
+     * Parsing
+     * ------------------------------------------------
+     */
+
+    private fun parseUuid(
+        value: String,
+        field: String,
+    ): UUID =
+        try {
+            UUID.fromString(
+                value.trim()
+            )
+        } catch (
+            _: IllegalArgumentException
+        ) {
+            throw ValidationException(
+                message =
+                    "Invalid $field.",
+
+                details =
+                    mapOf(
+                        field to
+                                "invalid_format",
+                    ),
+            )
+        }
+
+    private fun parseOptionalUuid(
+        value: String?,
+        field: String,
+    ): UUID? {
+
+        if (value.isNullOrBlank()) {
+            return null
+        }
+
+        return parseUuid(
+            value = value,
+            field = field,
+        )
+    }
+
+    private fun parseLocalDateTime(
+        value: String,
+        field: String,
+    ): LocalDateTime =
+        try {
+            LocalDateTime.parse(
+                value.trim()
+            )
+        } catch (
+            _: DateTimeParseException
+        ) {
+            throw ValidationException(
+                message =
+                    "Invalid $field.",
+
+                details =
+                    mapOf(
+                        field to
+                                "invalid_datetime_format",
+                    ),
+            )
+        }
+
+    private fun normalizeNotes(
+        value: String?,
+    ): String? =
+        value
+            ?.trim()
+            ?.takeIf {
+                it.isNotEmpty()
+            }
+
+    /*
+     * ------------------------------------------------
+     * Concurrency
+     * ------------------------------------------------
+     */
+
+    private fun throwConcurrencyException():
+            Nothing =
+        throw ValidationException(
+            message =
+                "The Shift was modified by another user. Refresh the Schedule and try again.",
+
+            details =
+                mapOf(
+                    "version" to
+                            "conflict",
+                ),
+        )
+}
+
+/*
+ * ------------------------------------------------
+ * Internal validated input
+ * ------------------------------------------------
+ */
+
+private data class ValidatedShiftInput(
+    val branchId: UUID,
+    val clientId: UUID,
+    val locationId: UUID,
+
+    val siteId: UUID?,
+    val employeeId: UUID?,
+
+    val startLocalDateTime:
+    LocalDateTime,
+
+    val endLocalDateTime:
+    LocalDateTime,
+
+    val breaks:
+    List<ValidatedShiftBreak>,
+)
+
+private data class ValidatedShiftBreak(
+    val breakTypeId: UUID,
+
+    val startLocalDateTime:
+    LocalDateTime?,
+
+    val endLocalDateTime:
+    LocalDateTime?,
+
+    val durationMinutes: Int,
+)

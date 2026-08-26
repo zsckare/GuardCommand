@@ -669,4 +669,28 @@ class EmployeeRepository {
                 it.toEmployee()
             }
     }
+    suspend fun findByIdAndCompany(
+        id: UUID,
+        companyId: UUID,
+    ): Employee? =
+        dbQuery {
+            EmployeesTable
+                .selectAll()
+                .where {
+                    (
+                            EmployeesTable.id eq
+                                    id
+                            ) and
+                            (
+                                    EmployeesTable.companyId eq
+                                            companyId
+                                    ) and
+                            (
+                                    EmployeesTable.isDeleted eq
+                                            false
+                                    )
+                }
+                .singleOrNull()
+                ?.toEmployee()
+        }
 }

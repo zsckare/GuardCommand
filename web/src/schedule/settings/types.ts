@@ -28,3 +28,52 @@ export type UpdateScheduleGeneralSettingsRequest = {
     billingSplitDay: boolean
     useMilitaryTime: boolean
 }
+
+export type BreakTreatment =
+    | 'NONE'
+    | 'BASE'
+    | 'WORK'
+
+export type BreakTypeStatus =
+    | 'ACTIVE'
+    | 'INACTIVE'
+
+export type BreakType = {
+    id: string
+    companyId: string
+
+    code: string
+    name: string
+
+    payrollTreatment: BreakTreatment
+    billingTreatment: BreakTreatment
+
+    defaultDurationMinutes:
+    number | null
+
+    status: BreakTypeStatus
+}
+
+export type CreateBreakTypeRequest = {
+    code: string
+    name: string
+
+    payrollTreatment: BreakTreatment
+    billingTreatment: BreakTreatment
+
+    defaultDurationMinutes:
+    number | null
+}
+
+export type UpdateBreakTypeRequest = {
+    code: string
+    name: string
+
+    payrollTreatment: BreakTreatment
+    billingTreatment: BreakTreatment
+
+    defaultDurationMinutes:
+    number | null
+
+    status: BreakTypeStatus
+}

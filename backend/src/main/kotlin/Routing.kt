@@ -48,9 +48,19 @@ import com.modules.payroll.overtime.OvertimeSettingsRepository
 import com.modules.payroll.overtime.OvertimeSettingsService
 import com.modules.payroll.overtime.UsStateRepository
 import com.modules.payroll.overtime.overtimeSettingsRoutes
+import com.modules.schedule.breaktype.BreakTypeRepository
+import com.modules.schedule.breaktype.BreakTypeService
+import com.modules.schedule.breaktype.breakTypeRoutes
 import com.modules.schedule.settings.CompanyScheduleSettingsRepository
 import com.modules.schedule.settings.CompanyScheduleSettingsService
 import com.modules.schedule.settings.companyScheduleSettingsRoutes
+import com.modules.schedule.shift.ShiftBreakRepository
+import com.modules.schedule.shift.ShiftRepository
+import com.modules.schedule.shift.ShiftService
+import com.modules.schedule.shift.shiftRoutes
+import com.modules.schedule.week.OperationalWeekResolver
+import com.modules.schedule.week.ScheduleWeekStateRepository
+import com.modules.schedule.week.ScheduleWeekStateService
 import com.modules.site.SiteRepository
 import com.modules.site.SiteService
 import com.modules.site.siteRoutes
@@ -276,6 +286,9 @@ fun Application.configureRouting() {
     /*
      * Company provisioning.
      */
+    val breakTypeRepository =
+        BreakTypeRepository()
+
     val companyProvisioningService =
         CompanyProvisioningService(
             roleRepository =
@@ -302,6 +315,8 @@ fun Application.configureRouting() {
                 branchRepository,
             companyScheduleSettingsRepository =
                 companyScheduleSettingsRepository,
+            breakTypeRepository =
+                breakTypeRepository,
         )
 
     val companyService =
@@ -513,6 +528,72 @@ fun Application.configureRouting() {
         )
 
 
+    val breakTypeService =
+        BreakTypeService(
+            repository =
+                breakTypeRepository,
+        )
+
+    /*
+     * Schedule Week.
+     */
+    val scheduleWeekStateRepository =
+        ScheduleWeekStateRepository()
+
+    val operationalWeekResolver =
+        OperationalWeekResolver()
+
+    val scheduleWeekStateService =
+        ScheduleWeekStateService(
+            repository =
+                scheduleWeekStateRepository,
+
+            scheduleSettingsRepository =
+                companyScheduleSettingsRepository,
+
+            weekResolver =
+                operationalWeekResolver,
+        )
+
+    /*
+     * Schedule Shifts.
+     */
+    val shiftRepository =
+        ShiftRepository()
+
+    val shiftBreakRepository =
+        ShiftBreakRepository()
+
+    val shiftService =
+        ShiftService(
+            shiftRepository =
+                shiftRepository,
+
+            shiftBreakRepository =
+                shiftBreakRepository,
+
+            breakTypeRepository =
+                breakTypeRepository,
+
+            branchRepository =
+                branchRepository,
+
+            clientRepository =
+                clientRepository,
+
+            locationRepository =
+                locationRepository,
+
+            siteRepository =
+                siteRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            weekStateService =
+                scheduleWeekStateService,
+        )
+
     /*
      * Routes.
      */
@@ -642,6 +723,20 @@ fun Application.configureRouting() {
         companyScheduleSettingsRoutes(
             service =
                 companyScheduleSettingsService,
+
+            authorizationService =
+                authorizationService,
+        )
+        breakTypeRoutes(
+            service =
+                breakTypeService,
+
+            authorizationService =
+                authorizationService,
+        )
+        shiftRoutes(
+            service =
+                shiftService,
 
             authorizationService =
                 authorizationService,
