@@ -8,6 +8,7 @@ import com.modules.authorization.Role
 import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleScope
 import com.modules.authorization.SystemRoles
+import com.modules.branch.BranchRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
 import com.security.PasswordHasher
@@ -34,6 +35,9 @@ class CompanyProvisioningService(
 
     private val passwordHasher:
     PasswordHasher,
+
+    private val branchRepository:
+    BranchRepository,
 ) {
 
     suspend fun provisionCompany(
@@ -64,6 +68,12 @@ class CompanyProvisioningService(
                     administrator,
             )
 
+        /*
+         * The initial administrator is created
+         * with credentials immediately because
+         * this is the bootstrap account for the
+         * new Company.
+         */
         val passwordHash =
             passwordHasher.hash(
                 administrator.password
@@ -95,6 +105,18 @@ class CompanyProvisioningService(
                         administratorRole.id,
                     ),
             )
+
+        /*
+         * Every Company starts with a basic
+         * Branch catalog.
+         *
+         * These records are created inside
+         * the same provisioning transaction.
+         */
+        createDefaultBranches(
+            company =
+                company,
+        )
 
         return CompanyProvisioningResult(
             company =
@@ -192,7 +214,74 @@ class CompanyProvisioningService(
                 accessStatus =
                     EmployeeAccessStatus.ACTIVE,
             )
+
+    /*
+     * Creates the initial Branch catalog
+     * for every newly provisioned Company.
+     */
+    private fun createDefaultBranches(
+        company: Company,
+    ) {
+
+        DEFAULT_BRANCHES
+            .forEach { branch ->
+
+                branchRepository
+                    .createInTransaction(
+                        companyId =
+                            company.id,
+
+                        code =
+                            branch.code,
+
+                        name =
+                            branch.name,
+                    )
+            }
+    }
+
+    companion object {
+
+        /*
+         * Default Branch catalog.
+         *
+         * These can be expanded later without
+         * changing the Company provisioning
+         * workflow itself.
+         */
+        private val DEFAULT_BRANCHES =
+            listOf(
+                DefaultBranch(
+                    code =
+                        "MAIN",
+
+                    name =
+                        "Main Branch",
+                ),
+
+                DefaultBranch(
+                    code =
+                        "OPERATIONS",
+
+                    name =
+                        "Operations",
+                ),
+
+                DefaultBranch(
+                    code =
+                        "ADMIN",
+
+                    name =
+                        "Administration",
+                ),
+            )
+    }
 }
+
+private data class DefaultBranch(
+    val code: String,
+    val name: String,
+)
 
 data class CompanyProvisioningResult(
     val company: Company,

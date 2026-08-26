@@ -19,6 +19,19 @@ class BranchRepository {
         code: String,
         name: String,
     ): Branch = dbQuery {
+        createInTransaction(
+            companyId = companyId,
+            code = code,
+            name = name,
+        )
+    }
+
+    fun createInTransaction(
+        companyId: UUID,
+        code: String,
+        name: String,
+    ): Branch {
+
         val id =
             UUID.randomUUID()
 
@@ -47,7 +60,7 @@ class BranchRepository {
                 now
         }
 
-        Branch(
+        return Branch(
             id = id,
             companyId = companyId,
             code = code,
@@ -120,6 +133,7 @@ class BranchRepository {
         code: String?,
         name: String?,
     ): Branch? = dbQuery {
+
         val now =
             OffsetDateTime.now(
                 ZoneOffset.UTC,

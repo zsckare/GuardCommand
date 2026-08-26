@@ -289,6 +289,8 @@ fun Application.configureRouting() {
 
             passwordHasher =
                 passwordHasher,
+            branchRepository =
+                branchRepository,
         )
 
     val companyService =
