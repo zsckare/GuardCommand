@@ -39,7 +39,7 @@ class CompanyProvisioningService(
     suspend fun provisionCompany(
         company: Company,
         administrator:
-        CreateCompanyAdministratorRequest,
+        InitialCompanyAdministratorRequest,
     ): CompanyProvisioningResult {
 
         /*
@@ -158,7 +158,7 @@ class CompanyProvisioningService(
     private suspend fun createAdministratorEmployee(
         company: Company,
         administrator:
-        CreateCompanyAdministratorRequest,
+        InitialCompanyAdministratorRequest,
     ) =
         employeeRepository
             .createInTransaction(

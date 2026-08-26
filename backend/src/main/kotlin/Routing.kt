@@ -349,12 +349,6 @@ fun Application.configureRouting() {
 
             employeeRoleRepository =
                 employeeRoleRepository,
-
-            credentialsRepository =
-                credentialsRepository,
-
-            passwordHasher =
-                passwordHasher,
         )
 
     /*
