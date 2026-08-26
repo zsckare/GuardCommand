@@ -121,9 +121,11 @@ export function Sidebar() {
               to="/payroll/holidays"
               label="Holidays"
             />
+            
 
-            <SidebarSubItem
-              label="PTO"
+             <SidebarSubLink
+              to="/payroll/overtime-settings"
+              label="Overtime Settings"
             />
 
             <SidebarSubItem

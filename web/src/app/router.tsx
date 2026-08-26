@@ -45,6 +45,14 @@ import { EditBranchPage } from '../branches/pages/EditBranchPage'
 import { ContractVersionPage } from '@/contracts/pages/ContractVersionPage'
 import { EditContractVersionPage } from '@/contracts/pages/EditContractVersionPage'
 
+import {
+  OvertimeSettingsPage,
+} from '@/payroll/overtime/pages/OvertimeSettingsPage'
+
+import {
+  EditOvertimeSettingsPage,
+} from '@/payroll/overtime/pages/EditOvertimeSettingsPage'
+
 export const router =
   createBrowserRouter([
     {
@@ -626,6 +634,41 @@ export const router =
               ],
             },
 
+            {
+              element: (
+                <PermissionRoute
+                  permission="payroll.overtime.view"
+                />
+              ),
+
+              children: [
+                {
+                  path:
+                    '/payroll/overtime-settings',
+
+                  element:
+                    <OvertimeSettingsPage />,
+                },
+              ],
+            },
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="payroll.overtime.update"
+                />
+              ),
+
+              children: [
+                {
+                  path:
+                    '/payroll/overtime-settings/:stateCode',
+
+                  element:
+                    <EditOvertimeSettingsPage />,
+                },
+              ],
+            },
 
 
 
