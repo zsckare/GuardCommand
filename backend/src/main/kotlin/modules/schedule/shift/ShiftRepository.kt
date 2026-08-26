@@ -5,6 +5,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.plus
@@ -511,6 +512,93 @@ class ShiftRepository {
             companyId = companyId,
             id = id,
         )
+    }
+
+    fun publishDraftsInWeekInTransaction(
+        companyId: UUID,
+        branchId: UUID,
+        weekStart: LocalDateTime,
+        weekEnd: LocalDateTime,
+        publishedByEmployeeId: UUID,
+    ): Int {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        return ShiftsTable
+            .update(
+                where = {
+                    (
+                            ShiftsTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    ShiftsTable.branchId eq
+                                            branchId
+                                    ) and
+                            (
+                                    ShiftsTable.startLocalDateTime greaterEq
+                                            weekStart
+                                    ) and
+                            (
+                                    ShiftsTable.startLocalDateTime less
+                                            weekEnd
+                                    ) and
+                            (
+                                    ShiftsTable.publicationStatus eq
+                                            ShiftPublicationStatus
+                                                .DRAFT
+                                                .name
+                                    ) and
+                            (
+                                    ShiftsTable.lifecycleStatus eq
+                                            ShiftLifecycleStatus
+                                                .ACTIVE
+                                                .name
+                                    )
+                }
+            ) {
+                it[
+                    ShiftsTable.publicationStatus
+                ] =
+                    ShiftPublicationStatus
+                        .PUBLISHED
+                        .name
+
+                it[
+                    ShiftsTable
+                        .publishedByEmployeeId
+                ] =
+                    publishedByEmployeeId
+
+                it[
+                    ShiftsTable.publishedAt
+                ] =
+                    now
+
+                /*
+                 * Publishing changes the Shift,
+                 * therefore optimistic concurrency
+                 * must also see a new version.
+                 */
+                it[
+                    ShiftsTable.version
+                ] =
+                    ShiftsTable.version + 1L
+
+                it[
+                    ShiftsTable
+                        .updatedByEmployeeId
+                ] =
+                    publishedByEmployeeId
+
+                it[
+                    ShiftsTable.updatedAt
+                ] =
+                    now
+            }
     }
 
     private fun ResultRow.toShift():

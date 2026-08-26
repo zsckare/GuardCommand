@@ -3,6 +3,7 @@ package com.modules.schedule.shift
 import com.database.dbQuery
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -117,6 +118,34 @@ class ShiftBreakRepository {
                 ShiftBreaksTable.shiftId eq
                         shiftId
             }
+
+    suspend fun findAllByShiftIds(
+        shiftIds: List<UUID>,
+    ): List<ShiftBreak> =
+        dbQuery {
+            findAllByShiftIdsInTransaction(
+                shiftIds = shiftIds,
+            )
+        }
+
+    fun findAllByShiftIdsInTransaction(
+        shiftIds: List<UUID>,
+    ): List<ShiftBreak> {
+
+        if (shiftIds.isEmpty()) {
+            return emptyList()
+        }
+
+        return ShiftBreaksTable
+            .selectAll()
+            .where {
+                ShiftBreaksTable.shiftId inList
+                        shiftIds
+            }
+            .map {
+                it.toShiftBreak()
+            }
+    }
 
     private fun ResultRow.toShiftBreak() =
         ShiftBreak(

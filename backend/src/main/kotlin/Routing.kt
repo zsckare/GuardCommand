@@ -61,6 +61,7 @@ import com.modules.schedule.shift.shiftRoutes
 import com.modules.schedule.week.OperationalWeekResolver
 import com.modules.schedule.week.ScheduleWeekStateRepository
 import com.modules.schedule.week.ScheduleWeekStateService
+import com.modules.schedule.week.scheduleWeekRoutes
 import com.modules.site.SiteRepository
 import com.modules.site.SiteService
 import com.modules.site.siteRoutes
@@ -542,6 +543,12 @@ fun Application.configureRouting() {
 
     val operationalWeekResolver =
         OperationalWeekResolver()
+    /*
+       * Schedule Shifts.
+       */
+    val shiftRepository =
+        ShiftRepository()
+
 
     val scheduleWeekStateService =
         ScheduleWeekStateService(
@@ -553,13 +560,12 @@ fun Application.configureRouting() {
 
             weekResolver =
                 operationalWeekResolver,
+
+            shiftRepository =
+                shiftRepository,
         )
 
-    /*
-     * Schedule Shifts.
-     */
-    val shiftRepository =
-        ShiftRepository()
+
 
     val shiftBreakRepository =
         ShiftBreakRepository()
@@ -737,6 +743,14 @@ fun Application.configureRouting() {
         shiftRoutes(
             service =
                 shiftService,
+
+            authorizationService =
+                authorizationService,
+        )
+
+        scheduleWeekRoutes(
+            service =
+                scheduleWeekStateService,
 
             authorizationService =
                 authorizationService,

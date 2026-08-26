@@ -118,24 +118,34 @@ class ShiftService(
                     to = to,
                 )
 
-        /*
-         * This is fine for the initial version.
-         *
-         * Later we'll optimize this into a
-         * single query for all ShiftBreaks in
-         * the returned Shift IDs.
-         */
-        return shifts.map { shift ->
+        if (shifts.isEmpty()) {
+            return emptyList()
+        }
 
-            val breaks =
-                shiftBreakRepository
-                    .findAllByShift(
-                        shiftId = shift.id,
-                    )
+        val breaks =
+            shiftBreakRepository
+                .findAllByShiftIds(
+                    shiftIds =
+                        shifts.map {
+                            it.id
+                        },
+                )
+
+        val breaksByShift =
+            breaks.groupBy {
+                it.shiftId
+            }
+
+        return shifts.map { shift ->
 
             ShiftDetails(
                 shift = shift,
-                breaks = breaks,
+
+                breaks =
+                    breaksByShift[
+                        shift.id
+                    ]
+                        ?: emptyList(),
             )
         }
     }
@@ -1180,6 +1190,8 @@ class ShiftService(
 
         return result
     }
+
+
 
     /*
      * ------------------------------------------------

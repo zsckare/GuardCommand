@@ -100,7 +100,10 @@ class ScheduleWeekStateRepository {
                 it[ScheduleWeekStatesTable.publishedAt] =
                     null
 
-                it[ScheduleWeekStatesTable.publishedByEmployeeId] =
+                it[
+                    ScheduleWeekStatesTable
+                        .publishedByEmployeeId
+                ] =
                     null
 
                 it[ScheduleWeekStatesTable.createdAt] =
@@ -142,6 +145,13 @@ class ScheduleWeekStateRepository {
                     weekStart = weekStart,
                 )
 
+        /*
+         * Publishing is idempotent.
+         *
+         * If the week was already published,
+         * preserve the original publication
+         * metadata.
+         */
         if (existing.published) {
             return existing
         }
@@ -151,11 +161,25 @@ class ScheduleWeekStateRepository {
                 ZoneOffset.UTC,
             )
 
+        /*
+         * published = false is intentionally
+         * included in the WHERE clause.
+         *
+         * This protects the publication metadata
+         * if another operation published the week
+         * before this UPDATE executes.
+         */
         ScheduleWeekStatesTable
             .update(
                 where = {
-                    ScheduleWeekStatesTable.id eq
-                            existing.id
+                    (
+                            ScheduleWeekStatesTable.id eq
+                                    existing.id
+                            ) and
+                            (
+                                    ScheduleWeekStatesTable.published eq
+                                            false
+                                    )
                 }
             ) {
                 it[ScheduleWeekStatesTable.published] =
