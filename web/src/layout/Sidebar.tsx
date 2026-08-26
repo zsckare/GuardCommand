@@ -165,6 +165,14 @@ export function Sidebar() {
                   label="Branches"
                 />
               )}
+                {hasPermission(
+              'schedule.settings.view',
+            ) && (
+                <SidebarSubLink
+                  to="/schedule/settings"
+                  label="Schedule Settings"
+                />
+              )}
             {hasPermission(
               'role.view',
             ) && (

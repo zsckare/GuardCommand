@@ -11,6 +11,7 @@ import com.modules.authorization.SystemRoles
 import com.modules.branch.BranchRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
+import com.modules.schedule.settings.CompanyScheduleSettingsRepository
 import com.security.PasswordHasher
 import java.util.UUID
 
@@ -38,6 +39,9 @@ class CompanyProvisioningService(
 
     private val branchRepository:
     BranchRepository,
+
+    private val companyScheduleSettingsRepository:
+    CompanyScheduleSettingsRepository,
 ) {
 
     suspend fun provisionCompany(
@@ -109,14 +113,35 @@ class CompanyProvisioningService(
         /*
          * Every Company starts with a basic
          * Branch catalog.
-         *
-         * These records are created inside
-         * the same provisioning transaction.
          */
         createDefaultBranches(
             company =
                 company,
         )
+
+        /*
+         * Every Company receives its default
+         * Schedule General Settings.
+         *
+         * Defaults:
+         *
+         * Week Start Day:
+         * MONDAY
+         *
+         * Week Start Time:
+         * 00:00
+         *
+         * Payroll Split Day:
+         * false
+         *
+         * Billing Split Day:
+         * false
+         */
+        companyScheduleSettingsRepository
+            .createInTransaction(
+                companyId =
+                    company.id,
+            )
 
         return CompanyProvisioningResult(
             company =
@@ -244,10 +269,6 @@ class CompanyProvisioningService(
 
         /*
          * Default Branch catalog.
-         *
-         * These can be expanded later without
-         * changing the Company provisioning
-         * workflow itself.
          */
         private val DEFAULT_BRANCHES =
             listOf(

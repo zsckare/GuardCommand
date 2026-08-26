@@ -48,6 +48,9 @@ import com.modules.payroll.overtime.OvertimeSettingsRepository
 import com.modules.payroll.overtime.OvertimeSettingsService
 import com.modules.payroll.overtime.UsStateRepository
 import com.modules.payroll.overtime.overtimeSettingsRoutes
+import com.modules.schedule.settings.CompanyScheduleSettingsRepository
+import com.modules.schedule.settings.CompanyScheduleSettingsService
+import com.modules.schedule.settings.companyScheduleSettingsRoutes
 import com.modules.site.SiteRepository
 import com.modules.site.SiteService
 import com.modules.site.siteRoutes
@@ -268,6 +271,8 @@ fun Application.configureRouting() {
             employeeRoleRepository =
                 employeeRoleRepository,
         )
+    val companyScheduleSettingsRepository =
+        CompanyScheduleSettingsRepository()
     /*
      * Company provisioning.
      */
@@ -295,6 +300,8 @@ fun Application.configureRouting() {
                 passwordHasher,
             branchRepository =
                 branchRepository,
+            companyScheduleSettingsRepository =
+                companyScheduleSettingsRepository,
         )
 
     val companyService =
@@ -496,6 +503,15 @@ fun Application.configureRouting() {
             settingsRepository =
                 overtimeSettingsRepository,
         )
+    val companyScheduleSettingsService =
+        CompanyScheduleSettingsService(
+            repository =
+                companyScheduleSettingsRepository,
+
+            companyRepository =
+                companyRepository,
+        )
+
 
     /*
      * Routes.
@@ -619,6 +635,13 @@ fun Application.configureRouting() {
         overtimeSettingsRoutes(
             service =
                 overtimeSettingsService,
+
+            authorizationService =
+                authorizationService,
+        )
+        companyScheduleSettingsRoutes(
+            service =
+                companyScheduleSettingsService,
 
             authorizationService =
                 authorizationService,
