@@ -250,9 +250,7 @@ export function ClientsPage() {
                                                             </p>
 
                                                             <p className="mt-0.5 truncate text-xs text-gray-500">
-                                                                {
-                                                                    client.id
-                                                                }
+
                                                             </p>
                                                         </div>
                                                     </Link>

@@ -163,7 +163,7 @@ export function CompaniesPage() {
           companies &&
           companies.length > 0 &&
           filteredCompanies.length ===
-            0 && (
+          0 && (
             <div className="px-6 py-16 text-center">
               <p className="text-sm font-medium text-gray-900">
                 No companies found
@@ -178,7 +178,7 @@ export function CompaniesPage() {
         {!isLoading &&
           !isError &&
           filteredCompanies.length >
-            0 && (
+          0 && (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -235,9 +235,7 @@ export function CompaniesPage() {
                               </div>
 
                               <div className="mt-0.5 text-xs text-gray-500">
-                                {
-                                  company.id
-                                }
+
                               </div>
                             </div>
                           </Link>

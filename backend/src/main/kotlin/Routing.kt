@@ -44,6 +44,10 @@ import com.modules.location.locationRoutes
 import com.modules.payroll.holiday.HolidayRepository
 import com.modules.payroll.holiday.HolidayService
 import com.modules.payroll.holiday.holidayRoutes
+import com.modules.payroll.overtime.OvertimeSettingsRepository
+import com.modules.payroll.overtime.OvertimeSettingsService
+import com.modules.payroll.overtime.UsStateRepository
+import com.modules.payroll.overtime.overtimeSettingsRoutes
 import com.modules.site.SiteRepository
 import com.modules.site.SiteService
 import com.modules.site.siteRoutes
@@ -478,6 +482,21 @@ fun Application.configureRouting() {
                 branchScopeService,
         )
 
+    val usStateRepository =
+        UsStateRepository()
+
+    val overtimeSettingsRepository =
+        OvertimeSettingsRepository()
+
+    val overtimeSettingsService =
+        OvertimeSettingsService(
+            stateRepository =
+                usStateRepository,
+
+            settingsRepository =
+                overtimeSettingsRepository,
+        )
+
     /*
      * Routes.
      */
@@ -592,6 +611,14 @@ fun Application.configureRouting() {
         branchRoutes(
             service =
                 branchService,
+
+            authorizationService =
+                authorizationService,
+        )
+
+        overtimeSettingsRoutes(
+            service =
+                overtimeSettingsService,
 
             authorizationService =
                 authorizationService,

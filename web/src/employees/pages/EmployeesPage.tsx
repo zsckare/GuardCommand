@@ -249,7 +249,7 @@ export function EmployeesPage() {
                                                             </p>
 
                                                             <p className="mt-0.5 truncate text-xs text-gray-500">
-                                                                {employee.id}
+
                                                             </p>
                                                         </div>
                                                     </Link>
