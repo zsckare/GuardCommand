@@ -1,5 +1,9 @@
 // src/schedule/components/ScheduleGrid.tsx
 
+import {
+    useState,
+} from 'react'
+
 import type {
     Employee,
 } from '../../employees/types'
@@ -21,6 +25,12 @@ import type {
     ScheduleViewMode,
     Shift,
 } from '../types'
+
+export type ScheduleMoveShiftContext = {
+    shift: Shift
+    employeeId: string | null
+    date: Date
+}
 
 export type ScheduleCreateShiftContext = {
     employeeId:
@@ -69,6 +79,11 @@ type ScheduleGridProps = {
 
     onEditShift: (
         shift: Shift,
+    ) => void
+
+    onMoveShift: (
+        context:
+            ScheduleMoveShiftContext,
     ) => void
 
     viewMode:
@@ -122,8 +137,16 @@ export function ScheduleGrid({
     employeeFilterId,
     onCreateShift,
     onEditShift,
+    onMoveShift,
     viewMode,
 }: ScheduleGridProps) {
+
+    const [
+        draggedShift,
+        setDraggedShift,
+    ] = useState<Shift | null>(
+        null,
+    )
 
     const days =
         buildVisibleDays(
@@ -236,6 +259,23 @@ export function ScheduleGrid({
 
                             onEditShift={
                                 onEditShift
+                            }
+
+                            dragAndDropEnabled={
+                                groupBy ===
+                                'employee'
+                            }
+
+                            onMoveShift={
+                                onMoveShift
+                            }
+
+                            draggedShift={
+                                draggedShift
+                            }
+
+                            onDragShiftChange={
+                                setDraggedShift
                             }
                         />
 
@@ -373,6 +413,10 @@ function ScheduleGroupSection({
     sites,
     onCreateShift,
     onEditShift,
+    dragAndDropEnabled,
+    onMoveShift,
+    draggedShift,
+    onDragShiftChange,
 }: {
     group:
         ScheduleGroup
@@ -408,6 +452,21 @@ function ScheduleGroupSection({
 
     onEditShift: (
         shift: Shift,
+    ) => void
+
+    dragAndDropEnabled:
+        boolean
+
+    onMoveShift: (
+        context:
+            ScheduleMoveShiftContext,
+    ) => void
+
+    draggedShift:
+        Shift | null
+
+    onDragShiftChange: (
+        shift: Shift | null,
     ) => void
 }) {
 
@@ -485,6 +544,22 @@ function ScheduleGroupSection({
                         onEditShift={
                             onEditShift
                         }
+
+                        dragAndDropEnabled={
+                            dragAndDropEnabled
+                        }
+
+                        onMoveShift={
+                            onMoveShift
+                        }
+
+                        draggedShift={
+                            draggedShift
+                        }
+
+                        onDragShiftChange={
+                            onDragShiftChange
+                        }
                     />
 
                 ),
@@ -521,6 +596,10 @@ function ScheduleEmployeeRowView({
     sites,
     onCreateShift,
     onEditShift,
+    dragAndDropEnabled,
+    onMoveShift,
+    draggedShift,
+    onDragShiftChange,
 }: {
     row:
         ScheduleEmployeeRow
@@ -553,6 +632,21 @@ function ScheduleEmployeeRowView({
 
     onEditShift: (
         shift: Shift,
+    ) => void
+
+    dragAndDropEnabled:
+        boolean
+
+    onMoveShift: (
+        context:
+            ScheduleMoveShiftContext,
+    ) => void
+
+    draggedShift:
+        Shift | null
+
+    onDragShiftChange: (
+        shift: Shift | null,
     ) => void
 }) {
 
@@ -605,6 +699,45 @@ function ScheduleEmployeeRowView({
                             key={
                                 dayKey
                             }
+
+                            onDragOver={(event) => {
+                                if (
+                                    !dragAndDropEnabled
+                                ) {
+                                    return
+                                }
+
+                                event.preventDefault()
+                                event.dataTransfer.dropEffect =
+                                    'move'
+                            }}
+
+                            onDrop={(event) => {
+                                if (
+                                    !dragAndDropEnabled
+                                ) {
+                                    return
+                                }
+
+                                event.preventDefault()
+
+                                if (!draggedShift) {
+                                    return
+                                }
+
+                                onMoveShift({
+                                    shift:
+                                        draggedShift,
+                                    employeeId:
+                                        row.employeeId,
+                                    date:
+                                        new Date(day),
+                                })
+
+                                onDragShiftChange(
+                                    null,
+                                )
+                            }}
 
                             onDoubleClick={() =>
                                 onCreateShift({
@@ -675,6 +808,20 @@ function ScheduleEmployeeRowView({
                                             onEditShift={
                                                 onEditShift
                                             }
+
+                                            draggable={
+                                                dragAndDropEnabled
+                                            }
+
+                                            onDragStart={
+                                                onDragShiftChange
+                                            }
+
+                                            onDragEnd={() =>
+                                                onDragShiftChange(
+                                                    null,
+                                                )
+                                            }
                                         />
 
                                     ),
@@ -718,6 +865,9 @@ function ShiftCard({
     locations,
     sites,
     onEditShift,
+    draggable,
+    onDragStart,
+    onDragEnd,
 }: {
     shift:
         Shift
@@ -740,6 +890,16 @@ function ShiftCard({
     onEditShift: (
         shift: Shift,
     ) => void
+
+    draggable:
+        boolean
+
+    onDragStart: (
+        shift: Shift,
+    ) => void
+
+    onDragEnd:
+        () => void
 }) {
 
     const client =
@@ -794,6 +954,18 @@ function ShiftCard({
                 onEditShift={
                     onEditShift
                 }
+
+                draggable={
+                    draggable
+                }
+
+                onDragStart={
+                    onDragStart
+                }
+
+                onDragEnd={
+                    onDragEnd
+                }
             />
         )
     }
@@ -826,6 +998,18 @@ function ShiftCard({
             onEditShift={
                 onEditShift
             }
+
+            draggable={
+                draggable
+            }
+
+            onDragStart={
+                onDragStart
+            }
+
+            onDragEnd={
+                onDragEnd
+            }
         />
     )
 }
@@ -843,6 +1027,9 @@ function WeekShiftCard({
     locationName,
     siteName,
     onEditShift,
+    draggable,
+    onDragStart,
+    onDragEnd,
 }: {
     shift:
         Shift
@@ -862,10 +1049,49 @@ function WeekShiftCard({
     onEditShift: (
         shift: Shift,
     ) => void
+
+    draggable:
+        boolean
+
+    onDragStart: (
+        shift: Shift,
+    ) => void
+
+    onDragEnd:
+        () => void
 }) {
 
     return (
         <button
+            draggable={
+                draggable
+            }
+
+            onDragStart={(event) => {
+                if (!draggable) {
+                    return
+                }
+
+                event.dataTransfer.effectAllowed =
+                    'move'
+
+                /*
+                 * Firefox requires at least one
+                 * dataTransfer value for dragging.
+                 */
+                event.dataTransfer.setData(
+                    'text/plain',
+                    shift.id,
+                )
+
+                onDragStart(
+                    shift,
+                )
+            }}
+
+            onDragEnd={
+                onDragEnd
+            }
             type="button"
 
             onClick={(
@@ -986,6 +1212,9 @@ function DayShiftCard({
     locationName,
     siteName,
     onEditShift,
+    draggable,
+    onDragStart,
+    onDragEnd,
 }: {
     shift:
         Shift
@@ -1002,6 +1231,16 @@ function DayShiftCard({
     onEditShift: (
         shift: Shift,
     ) => void
+
+    draggable:
+        boolean
+
+    onDragStart: (
+        shift: Shift,
+    ) => void
+
+    onDragEnd:
+        () => void
 }) {
 
     const durationMinutes =
@@ -1012,6 +1251,36 @@ function DayShiftCard({
     return (
         <button
             type="button"
+
+            draggable={
+                draggable
+            }
+
+            onDragStart={(event) => {
+                if (!draggable) {
+                    return
+                }
+
+                event.dataTransfer.effectAllowed =
+                    'move'
+
+                /*
+                 * Firefox requires at least one
+                 * dataTransfer value for dragging.
+                 */
+                event.dataTransfer.setData(
+                    'text/plain',
+                    shift.id,
+                )
+
+                onDragStart(
+                    shift,
+                )
+            }}
+
+            onDragEnd={
+                onDragEnd
+            }
 
             onClick={(
                 event,
@@ -2148,3 +2417,4 @@ function parseLocalDateTime(
         0,
     )
 }
+

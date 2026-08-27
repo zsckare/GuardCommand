@@ -12,6 +12,7 @@ import {
 import {
     ScheduleGrid,
     type ScheduleCreateShiftContext,
+    type ScheduleMoveShiftContext,
 } from '../components/ScheduleGrid'
 
 import {
@@ -93,6 +94,14 @@ import {
     useCancelShift,
 } from '../hooks/useCancelShift'
 import { getApiErrorMessage } from '../api/getApiErrorMessage'
+
+import {
+    checkShiftConflict,
+} from '../api/shifts'
+
+import {
+    employeesApi,
+} from '../../employees/api/employeesApi'
 
 export function SchedulePage() {
 
@@ -481,6 +490,222 @@ export function SchedulePage() {
              * Mutation error is displayed
              * by EditShiftModal.
              */
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Drag & Drop Shift
+     * ------------------------------------------------
+     *
+     * V1:
+     * - Employee grouping only.
+     * - Keeps the original start/end time.
+     * - Moves the shift to the dropped calendar day.
+     * - Reassigns the employee to the target row.
+     * - Availability/conflicts warn before moving.
+     */
+
+    async function handleMoveShift({
+        shift,
+        employeeId,
+        date,
+    }: ScheduleMoveShiftContext) {
+
+        const originalStart =
+            new Date(
+                shift.startLocalDateTime,
+            )
+
+        const originalEnd =
+            new Date(
+                shift.endLocalDateTime,
+            )
+
+        const targetStart =
+            new Date(
+                date,
+            )
+
+        targetStart.setHours(
+            originalStart.getHours(),
+            originalStart.getMinutes(),
+            originalStart.getSeconds(),
+            0,
+        )
+
+        const durationMs =
+            originalEnd.getTime() -
+            originalStart.getTime()
+
+        const targetEnd =
+            new Date(
+                targetStart.getTime() +
+                durationMs,
+            )
+
+        const startLocalDateTime =
+            toLocalDateTimeString(
+                targetStart,
+            )
+
+        const endLocalDateTime =
+            toLocalDateTimeString(
+                targetEnd,
+            )
+
+        /*
+         * Dropping back onto the same employee/day
+         * does not change the shift.
+         */
+
+        if (
+            employeeId ===
+                shift.employeeId &&
+            originalStart.getFullYear() ===
+                targetStart.getFullYear() &&
+            originalStart.getMonth() ===
+                targetStart.getMonth() &&
+            originalStart.getDate() ===
+                targetStart.getDate()
+        ) {
+            return
+        }
+
+        try {
+
+            const warnings:
+                string[] = []
+
+            if (employeeId) {
+
+                const [
+                    availability,
+                    conflict,
+                ] =
+                    await Promise.all([
+                        employeesApi
+                            .checkAvailability(
+                                employeeId,
+                                startLocalDateTime,
+                                endLocalDateTime,
+                            ),
+
+                        checkShiftConflict({
+                            employeeId,
+                            startLocalDateTime,
+                            endLocalDateTime,
+                            excludeShiftId:
+                                shift.id,
+                        }),
+                    ])
+
+                if (!availability.available) {
+                    warnings.push(
+                        'The employee is unavailable during part or all of this shift.',
+                    )
+                }
+
+                if (conflict.conflict) {
+                    warnings.push(
+                        'The employee already has another shift during part or all of this time.',
+                    )
+                }
+            }
+
+            if (
+                warnings.length >
+                0
+            ) {
+
+                const confirmed =
+                    window.confirm(
+                        [
+                            'Move this shift anyway?',
+                            '',
+                            ...warnings.map(
+                                (warning) =>
+                                    `• ${warning}`,
+                            ),
+                        ].join(
+                            '\n',
+                        ),
+                    )
+
+                if (!confirmed) {
+                    return
+                }
+            }
+
+            const dayDifference =
+                calendarDayDifference(
+                    originalStart,
+                    targetStart,
+                )
+
+            await updateShift
+                .mutateAsync({
+                    shiftId:
+                        shift.id,
+
+                    request: {
+                        version:
+                            shift.version,
+
+                        branchId:
+                            shift.branchId,
+
+                        clientId:
+                            shift.clientId,
+
+                        locationId:
+                            shift.locationId,
+
+                        siteId:
+                            shift.siteId,
+
+                        employeeId,
+
+                        startLocalDateTime,
+
+                        endLocalDateTime,
+
+                        notes:
+                            shift.notes,
+
+                        breaks:
+                            shift.breaks.map(
+                                (breakItem) => ({
+                                    breakTypeId:
+                                        breakItem.breakTypeId,
+
+                                    startLocalDateTime:
+                                        moveLocalDateTimeByDays(
+                                            breakItem.startLocalDateTime,
+                                            dayDifference,
+                                        ),
+
+                                    endLocalDateTime:
+                                        moveLocalDateTimeByDays(
+                                            breakItem.endLocalDateTime,
+                                            dayDifference,
+                                        ),
+
+                                    durationMinutes:
+                                        breakItem.durationMinutes,
+                                }),
+                            ),
+                    },
+                })
+
+        } catch (error) {
+
+            window.alert(
+                getApiErrorMessage(
+                    error,
+                    'Unable to move shift.',
+                ),
+            )
         }
     }
 
@@ -1073,6 +1298,10 @@ export function SchedulePage() {
                                         shift,
                                     )
                                 }}
+
+                                onMoveShift={
+                                    handleMoveShift
+                                }
                             />
                         )}
 
@@ -1272,6 +1501,57 @@ function buildShiftBreakRequest(
         durationMinutes:
             breakItem.durationMinutes,
     }
+}
+
+
+function calendarDayDifference(
+    from: Date,
+    to: Date,
+): number {
+    const fromDay =
+        new Date(
+            from.getFullYear(),
+            from.getMonth(),
+            from.getDate(),
+        )
+
+    const toDay =
+        new Date(
+            to.getFullYear(),
+            to.getMonth(),
+            to.getDate(),
+        )
+
+    return Math.round(
+        (
+            toDay.getTime() -
+            fromDay.getTime()
+        ) /
+        86_400_000,
+    )
+}
+
+function moveLocalDateTimeByDays(
+    value: string | null,
+    days: number,
+): string | null {
+    if (!value) {
+        return null
+    }
+
+    const date =
+        new Date(
+            value,
+        )
+
+    date.setDate(
+        date.getDate() +
+        days,
+    )
+
+    return toLocalDateTimeString(
+        date,
+    )
 }
 
 /*
