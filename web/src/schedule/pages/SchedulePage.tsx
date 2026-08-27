@@ -1020,6 +1020,10 @@ export function SchedulePage() {
                                 employees={
                                     employees
                                 }
+                                
+                                viewMode={
+                                    schedule.viewMode
+                                }
 
                                 clients={
                                     clients

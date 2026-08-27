@@ -18,6 +18,7 @@ import type {
 
 import type {
     ScheduleGroupBy,
+    ScheduleViewMode,
     Shift,
 } from '../types'
 
@@ -69,6 +70,9 @@ type ScheduleGridProps = {
     onEditShift: (
         shift: Shift,
     ) => void
+
+    viewMode:
+        ScheduleViewMode
 }
 
 type ScheduleGroup = {
@@ -118,12 +122,20 @@ export function ScheduleGrid({
     employeeFilterId,
     onCreateShift,
     onEditShift,
+    viewMode,
 }: ScheduleGridProps) {
 
     const days =
-        buildWeekDays(
+        buildVisibleDays(
             rangeStart,
+            viewMode,
         )
+
+    const gridColumnsClass =
+        viewMode ===
+        'day'
+            ? 'grid-cols-[220px_minmax(400px,1fr)]'
+            : 'grid-cols-[220px_repeat(7,minmax(125px,1fr))]'
 
     const activeShifts =
         shifts.filter(
@@ -153,11 +165,22 @@ export function ScheduleGrid({
     return (
         <div className="overflow-x-auto">
 
-            <div className="min-w-[1100px]">
+            <div
+                className={
+                    viewMode ===
+                    'day'
+                        ? 'min-w-[650px]'
+                        : 'min-w-[1100px]'
+                }
+            >
 
                 <ScheduleHeader
                     days={
                         days
+                    }
+
+                    gridColumnsClass={
+                        gridColumnsClass
                     }
                 />
 
@@ -175,6 +198,14 @@ export function ScheduleGrid({
 
                             days={
                                 days
+                            }
+
+                            viewMode={
+                                viewMode
+                            }
+
+                            gridColumnsClass={
+                                gridColumnsClass
                             }
 
                             showGroupHeader={
@@ -236,15 +267,32 @@ export function ScheduleGrid({
     )
 }
 
+/*
+ * ------------------------------------------------
+ * Schedule Header
+ * ------------------------------------------------
+ */
+
 function ScheduleHeader({
     days,
+    gridColumnsClass,
 }: {
     days:
         Date[]
+
+    gridColumnsClass:
+        string
 }) {
 
     return (
-        <div className="grid grid-cols-[220px_repeat(7,minmax(125px,1fr))] border-b border-gray-200 bg-gray-50">
+        <div
+            className={[
+                'grid border-b border-gray-200 bg-gray-50',
+                gridColumnsClass,
+            ].join(
+                ' ',
+            )}
+        >
 
             <div className="border-r border-gray-200 px-4 py-3">
 
@@ -307,9 +355,17 @@ function ScheduleHeader({
     )
 }
 
+/*
+ * ------------------------------------------------
+ * Schedule Group
+ * ------------------------------------------------
+ */
+
 function ScheduleGroupSection({
     group,
     days,
+    viewMode,
+    gridColumnsClass,
     showGroupHeader,
     showAssignmentContext,
     clients,
@@ -323,6 +379,12 @@ function ScheduleGroupSection({
 
     days:
         Date[]
+
+    viewMode:
+        ScheduleViewMode
+
+    gridColumnsClass:
+        string
 
     showGroupHeader:
         boolean
@@ -392,6 +454,14 @@ function ScheduleGroupSection({
                             days
                         }
 
+                        viewMode={
+                            viewMode
+                        }
+
+                        gridColumnsClass={
+                            gridColumnsClass
+                        }
+
                         showAssignmentContext={
                             showAssignmentContext
                         }
@@ -434,9 +504,17 @@ function ScheduleGroupSection({
     )
 }
 
+/*
+ * ------------------------------------------------
+ * Employee Row
+ * ------------------------------------------------
+ */
+
 function ScheduleEmployeeRowView({
     row,
     days,
+    viewMode,
+    gridColumnsClass,
     showAssignmentContext,
     clients,
     locations,
@@ -449,6 +527,12 @@ function ScheduleEmployeeRowView({
 
     days:
         Date[]
+
+    viewMode:
+        ScheduleViewMode
+
+    gridColumnsClass:
+        string
 
     showAssignmentContext:
         boolean
@@ -473,7 +557,14 @@ function ScheduleEmployeeRowView({
 }) {
 
     return (
-        <div className="grid min-h-28 grid-cols-[220px_repeat(7,minmax(125px,1fr))] border-b border-gray-200">
+        <div
+            className={[
+                'grid min-h-28 border-b border-gray-200',
+                gridColumnsClass,
+            ].join(
+                ' ',
+            )}
+        >
 
             <div className="border-r border-gray-200 px-4 py-4">
 
@@ -561,6 +652,10 @@ function ScheduleEmployeeRowView({
                                                 shift
                                             }
 
+                                            viewMode={
+                                                viewMode
+                                            }
+
                                             showAssignmentContext={
                                                 showAssignmentContext
                                             }
@@ -609,8 +704,15 @@ function ScheduleEmployeeRowView({
     )
 }
 
+/*
+ * ------------------------------------------------
+ * Shift Card Router
+ * ------------------------------------------------
+ */
+
 function ShiftCard({
     shift,
+    viewMode,
     showAssignmentContext,
     clients,
     locations,
@@ -619,6 +721,9 @@ function ShiftCard({
 }: {
     shift:
         Shift
+
+    viewMode:
+        ScheduleViewMode
 
     showAssignmentContext:
         boolean
@@ -659,6 +764,105 @@ function ShiftCard({
                     shift.siteId,
             )
             : undefined
+
+    if (
+        viewMode ===
+        'day'
+    ) {
+
+        return (
+            <DayShiftCard
+                shift={
+                    shift
+                }
+
+                clientName={
+                    client?.name ??
+                    null
+                }
+
+                locationName={
+                    location?.name ??
+                    null
+                }
+
+                siteName={
+                    site?.name ??
+                    null
+                }
+
+                onEditShift={
+                    onEditShift
+                }
+            />
+        )
+    }
+
+    return (
+        <WeekShiftCard
+            shift={
+                shift
+            }
+
+            showAssignmentContext={
+                showAssignmentContext
+            }
+
+            clientName={
+                client?.name ??
+                null
+            }
+
+            locationName={
+                location?.name ??
+                null
+            }
+
+            siteName={
+                site?.name ??
+                null
+            }
+
+            onEditShift={
+                onEditShift
+            }
+        />
+    )
+}
+
+/*
+ * ------------------------------------------------
+ * Week Shift Card
+ * ------------------------------------------------
+ */
+
+function WeekShiftCard({
+    shift,
+    showAssignmentContext,
+    clientName,
+    locationName,
+    siteName,
+    onEditShift,
+}: {
+    shift:
+        Shift
+
+    showAssignmentContext:
+        boolean
+
+    clientName:
+        string | null
+
+    locationName:
+        string | null
+
+    siteName:
+        string | null
+
+    onEditShift: (
+        shift: Shift,
+    ) => void
+}) {
 
     return (
         <button
@@ -713,26 +917,26 @@ function ShiftCard({
 
                 <div className="mt-1.5 space-y-0.5">
 
-                    {client && (
+                    {clientName && (
 
                         <div className="truncate text-[11px] font-semibold text-gray-700">
-                            {client.name}
+                            {clientName}
                         </div>
 
                     )}
 
-                    {location && (
+                    {locationName && (
 
                         <div className="truncate text-[11px] text-gray-500">
-                            {location.name}
+                            {locationName}
                         </div>
 
                     )}
 
-                    {site && (
+                    {siteName && (
 
                         <div className="truncate text-[10px] text-gray-400">
-                            {site.name}
+                            {siteName}
                         </div>
 
                     )}
@@ -769,6 +973,188 @@ function ShiftCard({
         </button>
     )
 }
+
+/*
+ * ------------------------------------------------
+ * Day Shift Card
+ * ------------------------------------------------
+ */
+
+function DayShiftCard({
+    shift,
+    clientName,
+    locationName,
+    siteName,
+    onEditShift,
+}: {
+    shift:
+        Shift
+
+    clientName:
+        string | null
+
+    locationName:
+        string | null
+
+    siteName:
+        string | null
+
+    onEditShift: (
+        shift: Shift,
+    ) => void
+}) {
+
+    const durationMinutes =
+        getShiftDurationMinutes(
+            shift,
+        )
+
+    return (
+        <button
+            type="button"
+
+            onClick={(
+                event,
+            ) => {
+
+                event.stopPropagation()
+
+                onEditShift(
+                    shift,
+                )
+            }}
+
+            onDoubleClick={(
+                event,
+            ) => {
+
+                event.stopPropagation()
+            }}
+
+            className={[
+                'w-full rounded-lg border px-4 py-3 text-left shadow-xs transition',
+                'hover:border-gray-400 hover:bg-gray-50',
+                'focus:outline-none focus:ring-2 focus:ring-gray-200',
+                shift.publicationStatus ===
+                'PUBLISHED'
+                    ? 'border-gray-300 bg-white'
+                    : 'border-dashed border-gray-300 bg-gray-50',
+            ].join(
+                ' ',
+            )}
+        >
+
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+
+                <div className="min-w-0">
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+
+                        <span className="text-sm font-semibold text-gray-900">
+
+                            {formatTime(
+                                shift.startLocalDateTime,
+                            )}
+
+                            {' – '}
+
+                            {formatTime(
+                                shift.endLocalDateTime,
+                            )}
+
+                        </span>
+
+                        <span className="text-xs text-gray-500">
+                            {formatDuration(
+                                durationMinutes,
+                            )}
+                        </span>
+
+                    </div>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+
+                        {clientName && (
+
+                            <span className="font-semibold text-gray-700">
+                                {clientName}
+                            </span>
+
+                        )}
+
+                        {locationName && (
+                            <>
+                                {clientName && (
+                                    <span>
+                                        ·
+                                    </span>
+                                )}
+
+                                <span>
+                                    {locationName}
+                                </span>
+                            </>
+                        )}
+
+                        {siteName && (
+                            <>
+                                {(clientName ||
+                                    locationName) && (
+                                    <span>
+                                        ·
+                                    </span>
+                                )}
+
+                                <span>
+                                    {siteName}
+                                </span>
+                            </>
+                        )}
+
+                    </div>
+
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+
+                    {shift.breaks.length >
+                        0 && (
+
+                        <span className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-600">
+
+                            {shift.breaks.length}{' '}
+
+                            {shift.breaks.length ===
+                                1
+                                ? 'break'
+                                : 'breaks'}
+
+                        </span>
+
+                    )}
+
+                    <span className="rounded-md bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-600">
+
+                        {shift.publicationStatus ===
+                        'PUBLISHED'
+                            ? 'Published'
+                            : 'Draft'}
+
+                    </span>
+
+                </div>
+
+            </div>
+
+        </button>
+    )
+}
+
+/*
+ * ------------------------------------------------
+ * Build Groups
+ * ------------------------------------------------
+ */
 
 function buildGroups({
     groupBy,
@@ -830,6 +1216,12 @@ function buildGroups({
             )
     }
 }
+
+/*
+ * ------------------------------------------------
+ * Employee Groups
+ * ------------------------------------------------
+ */
 
 function buildEmployeeGroups(
     employees: Employee[],
@@ -913,6 +1305,12 @@ function buildEmployeeGroups(
     ]
 }
 
+/*
+ * ------------------------------------------------
+ * Client Groups
+ * ------------------------------------------------
+ */
+
 function buildClientGroups(
     clients: Client[],
     employees: Employee[],
@@ -975,6 +1373,12 @@ function buildClientGroups(
             },
         )
 }
+
+/*
+ * ------------------------------------------------
+ * Location Groups
+ * ------------------------------------------------
+ */
 
 function buildLocationGroups(
     locations: Location[],
@@ -1046,6 +1450,12 @@ function buildLocationGroups(
             },
         )
 }
+
+/*
+ * ------------------------------------------------
+ * Site Groups
+ * ------------------------------------------------
+ */
 
 function buildSiteGroups(
     sites: Site[],
@@ -1138,6 +1548,12 @@ function buildSiteGroups(
             },
         )
 }
+
+/*
+ * ------------------------------------------------
+ * Group Employee Rows
+ * ------------------------------------------------
+ */
 
 function buildEmployeeRowsForGroup({
     groupId,
@@ -1240,6 +1656,12 @@ function buildEmployeeRowsForGroup({
     return rows
 }
 
+/*
+ * ------------------------------------------------
+ * Employee Row Factory
+ * ------------------------------------------------
+ */
+
 function createEmployeeRow({
     id,
     employee,
@@ -1292,6 +1714,12 @@ function createEmployeeRow({
     }
 }
 
+/*
+ * ------------------------------------------------
+ * Open Shift Row Factory
+ * ------------------------------------------------
+ */
+
 function createOpenShiftRow({
     id,
     shifts,
@@ -1337,6 +1765,12 @@ function createOpenShiftRow({
     }
 }
 
+/*
+ * ------------------------------------------------
+ * Visible Employees
+ * ------------------------------------------------
+ */
+
 function buildVisibleEmployees(
     employees: Employee[],
     employeeFilterId:
@@ -1353,7 +1787,7 @@ function buildVisibleEmployees(
             (employee) =>
                 !employeeFilterId ||
                 employee.id ===
-                    employeeFilterId,
+                employeeFilterId,
         )
         .sort(
             (a, b) =>
@@ -1366,6 +1800,42 @@ function buildVisibleEmployees(
                 ),
         )
 }
+
+/*
+ * ------------------------------------------------
+ * Visible Days
+ * ------------------------------------------------
+ */
+
+function buildVisibleDays(
+    start: Date,
+
+    viewMode:
+        ScheduleViewMode,
+): Date[] {
+
+    if (
+        viewMode ===
+        'day'
+    ) {
+
+        return [
+            new Date(
+                start,
+            ),
+        ]
+    }
+
+    return buildWeekDays(
+        start,
+    )
+}
+
+/*
+ * ------------------------------------------------
+ * Week Days
+ * ------------------------------------------------
+ */
 
 function buildWeekDays(
     start: Date,
@@ -1395,6 +1865,12 @@ function buildWeekDays(
     )
 }
 
+/*
+ * ------------------------------------------------
+ * Employee Name
+ * ------------------------------------------------
+ */
+
 function employeeName(
     employee: Employee,
 ): string {
@@ -1411,6 +1887,12 @@ function employeeName(
         )
         .trim()
 }
+
+/*
+ * ------------------------------------------------
+ * Date Key
+ * ------------------------------------------------
+ */
 
 function toDateKey(
     date: Date,
@@ -1439,6 +1921,12 @@ function toDateKey(
     return `${year}-${month}-${day}`
 }
 
+/*
+ * ------------------------------------------------
+ * Shift Date Key
+ * ------------------------------------------------
+ */
+
 function shiftDateKey(
     value: string,
 ): string {
@@ -1448,6 +1936,12 @@ function shiftDateKey(
         10,
     )
 }
+
+/*
+ * ------------------------------------------------
+ * Time
+ * ------------------------------------------------
+ */
 
 function formatTime(
     value: string,
@@ -1465,5 +1959,192 @@ function formatTime(
     return time.substring(
         0,
         5,
+    )
+}
+
+/*
+ * ------------------------------------------------
+ * Shift Duration
+ * ------------------------------------------------
+ */
+
+function getShiftDurationMinutes(
+    shift: Shift,
+): number {
+
+    const start =
+        parseLocalDateTime(
+            shift.startLocalDateTime,
+        )
+
+    const end =
+        parseLocalDateTime(
+            shift.endLocalDateTime,
+        )
+
+    if (
+        !start ||
+        !end
+    ) {
+        return 0
+    }
+
+    return Math.max(
+        0,
+        Math.round(
+            (
+                end.getTime() -
+                start.getTime()
+            ) /
+                60000,
+        ),
+    )
+}
+
+/*
+ * ------------------------------------------------
+ * Duration Label
+ * ------------------------------------------------
+ */
+
+function formatDuration(
+    minutes: number,
+): string {
+
+    const hours =
+        Math.floor(
+            minutes /
+                60,
+        )
+
+    const remainingMinutes =
+        minutes %
+        60
+
+    if (
+        hours ===
+        0
+    ) {
+        return `${remainingMinutes}m`
+    }
+
+    if (
+        remainingMinutes ===
+        0
+    ) {
+        return `${hours}h`
+    }
+
+    return `${hours}h ${remainingMinutes}m`
+}
+
+/*
+ * ------------------------------------------------
+ * Local DateTime Parser
+ * ------------------------------------------------
+ *
+ * Shift LocalDateTimes represent local Schedule
+ * time. We parse the individual date/time
+ * components instead of treating the value as UTC.
+ */
+
+function parseLocalDateTime(
+    value: string,
+): Date | null {
+
+    const [
+        datePart,
+        timePart,
+    ] =
+        value.split(
+            'T',
+        )
+
+    if (
+        !datePart ||
+        !timePart
+    ) {
+        return null
+    }
+
+    const [
+        yearValue,
+        monthValue,
+        dayValue,
+    ] =
+        datePart.split(
+            '-',
+        )
+
+    const [
+        hourValue,
+        minuteValue,
+        secondValue = '0',
+    ] =
+        timePart.split(
+            ':',
+        )
+
+    const year =
+        Number(
+            yearValue,
+        )
+
+    const month =
+        Number(
+            monthValue,
+        )
+
+    const day =
+        Number(
+            dayValue,
+        )
+
+    const hour =
+        Number(
+            hourValue,
+        )
+
+    const minute =
+        Number(
+            minuteValue,
+        )
+
+    const second =
+        Number(
+            secondValue,
+        )
+
+    if (
+        !Number.isFinite(
+            year,
+        ) ||
+        !Number.isFinite(
+            month,
+        ) ||
+        !Number.isFinite(
+            day,
+        ) ||
+        !Number.isFinite(
+            hour,
+        ) ||
+        !Number.isFinite(
+            minute,
+        ) ||
+        !Number.isFinite(
+            second,
+        )
+    ) {
+        return null
+    }
+
+    return new Date(
+        year,
+        month - 1,
+        day,
+        hour,
+        minute,
+        second,
+        0,
     )
 }
