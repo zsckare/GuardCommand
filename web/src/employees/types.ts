@@ -143,3 +143,10 @@ export type UpdateEmployeeAvailabilityExceptionRequest = {
         endTime: string
     }>
 }
+
+export type EmployeeAvailabilityCheck = {
+    employeeId: string
+    startLocalDateTime: string
+    endLocalDateTime: string
+    available: boolean
+}

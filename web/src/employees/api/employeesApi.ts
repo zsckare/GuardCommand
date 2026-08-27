@@ -6,6 +6,7 @@ import type {
     CreateEmployeeRequest,
     Employee,
     EmployeeAvailability,
+    EmployeeAvailabilityCheck,
     EmployeeAvailabilityException,
     EmployeeBranchAccess,
     EmployeeRolesResponse,
@@ -130,6 +131,22 @@ export const employeesApi = {
         return apiClient.put<EmployeeAvailability>(
             `/api/v1/employees/${employeeId}/availability`,
             request,
+        )
+    },
+
+    checkAvailability(
+        employeeId: string,
+        startLocalDateTime: string,
+        endLocalDateTime: string,
+    ): Promise<EmployeeAvailabilityCheck> {
+
+        const params = new URLSearchParams({
+            startLocalDateTime,
+            endLocalDateTime,
+        })
+
+        return apiClient.get<EmployeeAvailabilityCheck>(
+            `/api/v1/employees/${employeeId}/availability/check?${params.toString()}`,
         )
     },
 

@@ -771,6 +771,8 @@ fun Application.configureRouting() {
         employeeAvailabilityRoutes(
             service =
                 employeeAvailabilityManagementService,
+            availabilityService =
+                employeeAvailabilityService,
 
             authorizationService =
                 authorizationService,

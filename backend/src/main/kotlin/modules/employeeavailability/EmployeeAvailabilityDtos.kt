@@ -75,3 +75,10 @@ data class EmployeeAvailabilityExceptionResponse(
     val windows:
     List<EmployeeAvailabilityExceptionWindowResponse>,
 )
+@Serializable
+data class EmployeeAvailabilityCheckResponse(
+    val employeeId: String,
+    val startLocalDateTime: String,
+    val endLocalDateTime: String,
+    val available: Boolean,
+)

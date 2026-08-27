@@ -12,6 +12,10 @@ import type {
 } from '../../employees/types'
 
 import {
+    useEmployeeAvailabilityCheck,
+} from '../../employees/hooks/useEmployeeAvailabilityCheck'
+
+import {
     useClients,
 } from '../../clients/hooks/useClients'
 
@@ -233,6 +237,35 @@ export function ShiftFormModal({
     >(
         initialValues.breaks,
     )
+
+    /*
+     * ------------------------------------------------
+     * Employee Availability
+     * ------------------------------------------------
+     */
+
+    const availabilityRange =
+        buildAvailabilityRange(
+            date,
+            startTime,
+            endTime,
+        )
+
+    const employeeAvailabilityQuery =
+        useEmployeeAvailabilityCheck({
+            employeeId,
+            startLocalDateTime:
+                availabilityRange
+                    ?.startLocalDateTime ??
+                '',
+            endLocalDateTime:
+                availabilityRange
+                    ?.endLocalDateTime ??
+                '',
+            enabled:
+                Boolean(employeeId) &&
+                availabilityRange != null,
+        })
 
     /*
      * ------------------------------------------------
@@ -916,6 +949,36 @@ export function ShiftFormModal({
                                 when no employee is
                                 assigned yet.
                             </p>
+
+                            {employeeId &&
+                                availabilityRange &&
+                                employeeAvailabilityQuery.isLoading && (
+                                    <p className="mt-2 text-xs text-gray-500">
+                                        Checking employee availability...
+                                    </p>
+                                )}
+
+                            {employeeId &&
+                                availabilityRange &&
+                                employeeAvailabilityQuery.data &&
+                                !employeeAvailabilityQuery.data.available && (
+                                    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                                        <p className="text-sm font-semibold text-amber-800">
+                                            Employee unavailable
+                                        </p>
+                                        <p className="mt-1 text-xs text-amber-700">
+                                            This employee is unavailable during part or all of this shift. You can still save the assignment.
+                                        </p>
+                                    </div>
+                                )}
+
+                            {employeeId &&
+                                availabilityRange &&
+                                employeeAvailabilityQuery.isError && (
+                                    <p className="mt-2 text-xs text-amber-700">
+                                        Unable to verify employee availability. You can still save the shift.
+                                    </p>
+                                )}
 
                         </Field>
 
@@ -1677,3 +1740,68 @@ function employeeName(
 
 const inputClass =
     'block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs outline-none transition focus:border-gray-400 focus:ring-2 focus:ring-gray-100 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
+
+function buildAvailabilityRange(
+    date: string,
+    startTime: string,
+    endTime: string,
+): {
+    startLocalDateTime: string
+    endLocalDateTime: string
+} | null {
+    if (
+        !date ||
+        !startTime ||
+        !endTime
+    ) {
+        return null
+    }
+
+    const start = new Date(
+        `${date}T${startTime}:00`,
+    )
+
+    const end = new Date(
+        `${date}T${endTime}:00`,
+    )
+
+    if (
+        Number.isNaN(start.getTime()) ||
+        Number.isNaN(end.getTime())
+    ) {
+        return null
+    }
+
+    if (end <= start) {
+        end.setDate(
+            end.getDate() + 1,
+        )
+    }
+
+    return {
+        startLocalDateTime:
+            `${date}T${startTime}:00`,
+        endLocalDateTime:
+            toLocalDateTimeString(end),
+    }
+}
+
+function toLocalDateTimeString(
+    date: Date,
+): string {
+    const year = date.getFullYear()
+    const month = String(
+        date.getMonth() + 1,
+    ).padStart(2, '0')
+    const day = String(
+        date.getDate(),
+    ).padStart(2, '0')
+    const hours = String(
+        date.getHours(),
+    ).padStart(2, '0')
+    const minutes = String(
+        date.getMinutes(),
+    ).padStart(2, '0')
+
+    return `${year}-${month}-${day}T${hours}:${minutes}:00`
+}
