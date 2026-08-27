@@ -601,6 +601,100 @@ class ShiftRepository {
             }
     }
 
+    fun unpublishPublishedInWeekInTransaction(
+        companyId: UUID,
+        branchId: UUID,
+        weekStart: LocalDateTime,
+        weekEnd: LocalDateTime,
+        updatedByEmployeeId: UUID,
+    ): Int {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        return ShiftsTable
+            .update(
+                where = {
+                    (
+                            ShiftsTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    ShiftsTable.branchId eq
+                                            branchId
+                                    ) and
+                            (
+                                    ShiftsTable.startLocalDateTime greaterEq
+                                            weekStart
+                                    ) and
+                            (
+                                    ShiftsTable.startLocalDateTime less
+                                            weekEnd
+                                    ) and
+                            (
+                                    ShiftsTable.publicationStatus eq
+                                            ShiftPublicationStatus
+                                                .PUBLISHED
+                                                .name
+                                    ) and
+                            (
+                                    ShiftsTable.lifecycleStatus eq
+                                            ShiftLifecycleStatus
+                                                .ACTIVE
+                                                .name
+                                    )
+                }
+            ) {
+                it[
+                    ShiftsTable.publicationStatus
+                ] =
+                    ShiftPublicationStatus
+                        .DRAFT
+                        .name
+
+                /*
+                 * Once the Shift returns to DRAFT,
+                 * publication metadata is cleared.
+                 */
+
+                it[
+                    ShiftsTable
+                        .publishedByEmployeeId
+                ] =
+                    null
+
+                it[
+                    ShiftsTable.publishedAt
+                ] =
+                    null
+
+                /*
+                 * Unpublishing changes the Shift,
+                 * therefore optimistic concurrency
+                 * must see a new version.
+                 */
+
+                it[
+                    ShiftsTable.version
+                ] =
+                    ShiftsTable.version +
+                            1L
+
+                it[
+                    ShiftsTable
+                        .updatedByEmployeeId
+                ] =
+                    updatedByEmployeeId
+
+                it[
+                    ShiftsTable.updatedAt
+                ] =
+                    now
+            }
+    }
+
     private fun ResultRow.toShift():
             Shift =
         Shift(

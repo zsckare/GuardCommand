@@ -12,6 +12,10 @@ import {
     shiftKeys,
 } from './useShifts'
 
+import {
+    scheduleWeekKeys,
+} from './useScheduleWeekState'
+
 export function usePublishScheduleWeek() {
 
     const queryClient =
@@ -26,19 +30,55 @@ export function usePublishScheduleWeek() {
                 request,
             ),
 
-        onSuccess: async () => {
+        onSuccess: async (
+            result,
+            request,
+        ) => {
 
             /*
-             * Publishing changes the
-             * publicationStatus and version
-             * of the affected Shifts.
+             * Immediately update the Week State
+             * cache so the toolbar changes from
+             * "Publish Week" to "Unpublish Week".
              */
 
-            await queryClient
-                .invalidateQueries({
+            queryClient.setQueryData(
+                scheduleWeekKeys.state({
+                    branchId:
+                        request.branchId,
+
+                    localDateTime:
+                        request.localDateTime,
+                }),
+                {
+                    branchId:
+                        result.branchId,
+
+                    weekStart:
+                        result.weekStart,
+
+                    published:
+                        result.published,
+
+                    publishedAt:
+                        result.publishedAt,
+
+                    publishedByEmployeeId:
+                        result
+                            .publishedByEmployeeId,
+                },
+            )
+
+            await Promise.all([
+                queryClient.invalidateQueries({
                     queryKey:
                         shiftKeys.all,
-                })
+                }),
+
+                queryClient.invalidateQueries({
+                    queryKey:
+                        scheduleWeekKeys.all,
+                }),
+            ])
         },
     })
 }

@@ -27,82 +27,109 @@ import {
 } from '../../sites/hooks/useSites'
 
 type ScheduleToolbarProps = {
+
     selectedBranchId:
-    string | null
+        string | null
 
     selectedDate:
-    Date
+        Date
 
     viewMode:
-    ScheduleViewMode
+        ScheduleViewMode
 
     groupBy:
-    ScheduleGroupBy
+        ScheduleGroupBy
 
     filters:
-    ScheduleFilters
+        ScheduleFilters
 
-    onBranchChange:
-    (branchId: string | null) => void
+    /*
+     * ------------------------------------------------
+     * Week Publication
+     * ------------------------------------------------
+     */
 
-    onViewModeChange:
-    (mode: ScheduleViewMode) => void
+    isWeekPublished:
+        boolean
 
-    onGroupByChange:
-    (groupBy: ScheduleGroupBy) => void
+    isWeekPublicationLoading:
+        boolean
 
-    onEmployeeFilterChange:
-    (employeeId: string | null) => void
-
-    onClientFilterChange:
-    (clientId: string | null) => void
-
-    onLocationFilterChange:
-    (locationId: string | null) => void
-
-    onSiteFilterChange:
-    (siteId: string | null) => void
-
-    onPrevious:
-    () => void
-
-    onToday:
-    () => void
-
-    onNext:
-    () => void
-
-    onClearFilters:
-    () => void
+    isWeekPublicationPending:
+        boolean
 
     onPublishWeek:
-    () => void
+        () => void
+
+    onUnpublishWeek:
+        () => void
+
+    /*
+     * ------------------------------------------------
+     * Actions
+     * ------------------------------------------------
+     */
+
+    onBranchChange:
+        (branchId: string | null) => void
+
+    onViewModeChange:
+        (mode: ScheduleViewMode) => void
+
+    onGroupByChange:
+        (groupBy: ScheduleGroupBy) => void
+
+    onEmployeeFilterChange:
+        (employeeId: string | null) => void
+
+    onClientFilterChange:
+        (clientId: string | null) => void
+
+    onLocationFilterChange:
+        (locationId: string | null) => void
+
+    onSiteFilterChange:
+        (siteId: string | null) => void
+
+    onPrevious:
+        () => void
+
+    onToday:
+        () => void
+
+    onNext:
+        () => void
+
+    onClearFilters:
+        () => void
 }
 
 export function ScheduleToolbar({
+
     selectedBranchId,
     selectedDate,
-
     viewMode,
     groupBy,
-
     filters,
+
+    isWeekPublished,
+    isWeekPublicationLoading,
+    isWeekPublicationPending,
 
     onBranchChange,
     onViewModeChange,
     onGroupByChange,
-
     onEmployeeFilterChange,
     onClientFilterChange,
     onLocationFilterChange,
     onSiteFilterChange,
-
     onPrevious,
     onToday,
     onNext,
-
     onClearFilters,
     onPublishWeek,
+    onUnpublishWeek,
+
 }: ScheduleToolbarProps) {
 
     const branchesQuery =
@@ -136,6 +163,7 @@ export function ScheduleToolbar({
      * Only Clients that belong to the
      * active Branch should appear.
      */
+
     const clients =
         (
             clientsQuery.data ??
@@ -144,7 +172,7 @@ export function ScheduleToolbar({
             (client) =>
                 !selectedBranchId ||
                 client.branchId ===
-                selectedBranchId,
+                    selectedBranchId,
         )
 
     const locations =
@@ -155,7 +183,7 @@ export function ScheduleToolbar({
             (location) =>
                 !selectedBranchId ||
                 location.branchId ===
-                selectedBranchId,
+                    selectedBranchId,
         )
 
     const sites =
@@ -168,6 +196,19 @@ export function ScheduleToolbar({
         filters.locationId != null ||
         filters.siteId != null
 
+    /*
+     * Disable publication actions while:
+     *
+     * - there is no selected Branch
+     * - Week State is loading
+     * - Publish/Unpublish mutation is running
+     */
+
+    const publicationDisabled =
+        !selectedBranchId ||
+        isWeekPublicationLoading ||
+        isWeekPublicationPending
+
     return (
         <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs">
 
@@ -179,10 +220,12 @@ export function ScheduleToolbar({
 
                     <SelectField
                         label="Branch"
+
                         value={
                             selectedBranchId ??
                             ''
                         }
+
                         onChange={(
                             value,
                         ) =>
@@ -191,6 +234,7 @@ export function ScheduleToolbar({
                                 null,
                             )
                         }
+
                         className="min-w-56"
                     >
                         <option value="">
@@ -199,10 +243,12 @@ export function ScheduleToolbar({
 
                         {branches.map(
                             (branch) => (
+
                                 <option
                                     key={
                                         branch.id
                                     }
+
                                     value={
                                         branch.id
                                     }
@@ -221,6 +267,7 @@ export function ScheduleToolbar({
                             onClick={
                                 onPrevious
                             }
+
                             ariaLabel="Previous"
                         >
                             ←
@@ -238,6 +285,7 @@ export function ScheduleToolbar({
                             onClick={
                                 onNext
                             }
+
                             ariaLabel="Next"
                         >
                             →
@@ -246,10 +294,12 @@ export function ScheduleToolbar({
                     </div>
 
                     <div className="ml-1 self-end pb-2 text-sm font-semibold text-gray-900">
+
                         {formatSelectedDate(
                             selectedDate,
                             viewMode,
                         )}
+
                     </div>
 
                 </div>
@@ -258,15 +308,17 @@ export function ScheduleToolbar({
 
                     <SelectField
                         label="View"
+
                         value={
                             viewMode
                         }
+
                         onChange={(
                             value,
                         ) =>
                             onViewModeChange(
                                 value as
-                                ScheduleViewMode,
+                                    ScheduleViewMode,
                             )
                         }
                     >
@@ -281,17 +333,20 @@ export function ScheduleToolbar({
 
                     <SelectField
                         label="Group By"
+
                         value={
                             groupBy
                         }
+
                         onChange={(
                             value,
                         ) =>
                             onGroupByChange(
                                 value as
-                                ScheduleGroupBy,
+                                    ScheduleGroupBy,
                             )
                         }
+
                         className="min-w-40"
                     >
                         <option value="employee">
@@ -311,17 +366,40 @@ export function ScheduleToolbar({
                         </option>
                     </SelectField>
 
+                    {/*
+                     * ----------------------------------------
+                     * Publish / Unpublish Week
+                     * ----------------------------------------
+                     */}
+
                     <button
                         type="button"
+
                         onClick={
-                            onPublishWeek
+                            isWeekPublished
+                                ? onUnpublishWeek
+                                : onPublishWeek
                         }
+
                         disabled={
-                            !selectedBranchId
+                            publicationDisabled
                         }
-                        className="inline-flex h-10 items-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+
+                        className={
+                            isWeekPublished
+                                ? 'inline-flex h-10 items-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50'
+                                : 'inline-flex h-10 items-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50'
+                        }
                     >
-                        Publish Week
+                        {isWeekPublicationPending
+                            ? isWeekPublished
+                                ? 'Unpublishing...'
+                                : 'Publishing...'
+                            : isWeekPublicationLoading
+                                ? 'Loading...'
+                                : isWeekPublished
+                                    ? 'Unpublish Week'
+                                    : 'Publish Week'}
                     </button>
 
                 </div>
@@ -338,10 +416,12 @@ export function ScheduleToolbar({
 
                         <SelectField
                             label="Employee"
+
                             value={
                                 filters.employeeId ??
                                 ''
                             }
+
                             onChange={(
                                 value,
                             ) =>
@@ -357,10 +437,12 @@ export function ScheduleToolbar({
 
                             {employees.map(
                                 (employee) => (
+
                                     <option
                                         key={
                                             employee.id
                                         }
+
                                         value={
                                             employee.id
                                         }
@@ -375,10 +457,12 @@ export function ScheduleToolbar({
 
                         <SelectField
                             label="Client"
+
                             value={
                                 filters.clientId ??
                                 ''
                             }
+
                             onChange={(
                                 value,
                             ) =>
@@ -387,6 +471,7 @@ export function ScheduleToolbar({
                                     null,
                                 )
                             }
+
                             disabled={
                                 !selectedBranchId
                             }
@@ -397,10 +482,12 @@ export function ScheduleToolbar({
 
                             {clients.map(
                                 (client) => (
+
                                     <option
                                         key={
                                             client.id
                                         }
+
                                         value={
                                             client.id
                                         }
@@ -415,10 +502,12 @@ export function ScheduleToolbar({
 
                         <SelectField
                             label="Location"
+
                             value={
                                 filters.locationId ??
                                 ''
                             }
+
                             onChange={(
                                 value,
                             ) =>
@@ -427,6 +516,7 @@ export function ScheduleToolbar({
                                     null,
                                 )
                             }
+
                             disabled={
                                 !filters.clientId
                             }
@@ -437,10 +527,12 @@ export function ScheduleToolbar({
 
                             {locations.map(
                                 (location) => (
+
                                     <option
                                         key={
                                             location.id
                                         }
+
                                         value={
                                             location.id
                                         }
@@ -455,10 +547,12 @@ export function ScheduleToolbar({
 
                         <SelectField
                             label="Site"
+
                             value={
                                 filters.siteId ??
                                 ''
                             }
+
                             onChange={(
                                 value,
                             ) =>
@@ -467,6 +561,7 @@ export function ScheduleToolbar({
                                     null,
                                 )
                             }
+
                             disabled={
                                 !filters.locationId
                             }
@@ -477,10 +572,12 @@ export function ScheduleToolbar({
 
                             {sites.map(
                                 (site) => (
+
                                     <option
                                         key={
                                             site.id
                                         }
+
                                         value={
                                             site.id
                                         }
@@ -496,11 +593,14 @@ export function ScheduleToolbar({
                     </div>
 
                     {hasFilters && (
+
                         <button
                             type="button"
+
                             onClick={
                                 onClearFilters
                             }
+
                             className="h-10 shrink-0 px-2 text-sm font-semibold text-gray-500 hover:text-gray-900"
                         >
                             Clear Filters
@@ -516,26 +616,32 @@ export function ScheduleToolbar({
 }
 
 function SelectField({
+
     label,
     value,
     onChange,
     disabled = false,
     className = '',
     children,
+
 }: {
+
     label: string
+
     value: string
 
     onChange:
-    (value: string) => void
+        (value: string) => void
 
     disabled?: boolean
 
     className?: string
 
     children:
-    React.ReactNode
+        React.ReactNode
+
 }) {
+
     return (
         <label
             className={[
@@ -548,10 +654,14 @@ function SelectField({
             </span>
 
             <select
-                value={value}
+                value={
+                    value
+                }
+
                 disabled={
                     disabled
                 }
+
                 onChange={(
                     event,
                 ) =>
@@ -559,6 +669,7 @@ function SelectField({
                         event.target.value,
                     )
                 }
+
                 className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-xs outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400"
             >
                 {children}
@@ -568,27 +679,35 @@ function SelectField({
 }
 
 function ToolbarButton({
+
     children,
     onClick,
     ariaLabel,
+
 }: {
+
     children:
-    React.ReactNode
+        React.ReactNode
 
     onClick:
-    () => void
+        () => void
 
     ariaLabel?: string
+
 }) {
+
     return (
         <button
             type="button"
+
             onClick={
                 onClick
             }
+
             aria-label={
                 ariaLabel
             }
+
             className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50"
         >
             {children}
@@ -606,6 +725,7 @@ function formatSelectedDate(
         viewMode ===
         'day'
     ) {
+
         return new Intl.DateTimeFormat(
             'en-US',
             {
@@ -633,6 +753,7 @@ function formatSelectedDate(
      * connected, this will display the actual
      * configured week range.
      */
+
     return new Intl.DateTimeFormat(
         'en-US',
         {

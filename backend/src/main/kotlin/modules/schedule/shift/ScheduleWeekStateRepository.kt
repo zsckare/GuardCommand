@@ -208,6 +208,92 @@ class ScheduleWeekStateRepository {
             )
     }
 
+    fun unpublishInTransaction(
+        companyId: UUID,
+        branchId: UUID,
+        weekStart: LocalDate,
+    ): ScheduleWeekState {
+
+        val existing =
+            findByBranchAndWeekInTransaction(
+                companyId = companyId,
+                branchId = branchId,
+                weekStart = weekStart,
+            )
+                ?: return createInTransaction(
+                    companyId = companyId,
+                    branchId = branchId,
+                    weekStart = weekStart,
+                )
+
+        /*
+         * Unpublishing is idempotent.
+         *
+         * If the week is already unpublished,
+         * preserve the current state.
+         */
+        if (!existing.published) {
+            return existing
+        }
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC,
+            )
+
+        /*
+         * published = true is intentionally
+         * included in the WHERE clause.
+         *
+         * This protects the state if another
+         * operation unpublished the week before
+         * this UPDATE executes.
+         */
+        ScheduleWeekStatesTable
+            .update(
+                where = {
+                    (
+                            ScheduleWeekStatesTable.id eq
+                                    existing.id
+                            ) and
+                            (
+                                    ScheduleWeekStatesTable.published eq
+                                            true
+                                    )
+                }
+            ) {
+                it[
+                    ScheduleWeekStatesTable.published
+                ] =
+                    false
+
+                it[
+                    ScheduleWeekStatesTable.publishedAt
+                ] =
+                    null
+
+                it[
+                    ScheduleWeekStatesTable
+                        .publishedByEmployeeId
+                ] =
+                    null
+
+                it[
+                    ScheduleWeekStatesTable.updatedAt
+                ] =
+                    now
+            }
+
+        return findByBranchAndWeekInTransaction(
+            companyId = companyId,
+            branchId = branchId,
+            weekStart = weekStart,
+        )
+            ?: error(
+                "Failed to unpublish schedule week state."
+            )
+    }
+
     private fun ResultRow.toScheduleWeekState():
             ScheduleWeekState =
         ScheduleWeekState(

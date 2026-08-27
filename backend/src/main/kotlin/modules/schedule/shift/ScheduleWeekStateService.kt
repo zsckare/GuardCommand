@@ -269,7 +269,237 @@ class ScheduleWeekStateService(
             )
         }
     }
+    suspend fun unpublishWeek(
+        companyId: UUID,
+        branchId: UUID,
+
+        /*
+         * Any LocalDateTime belonging to the
+         * operational week we want to unpublish.
+         *
+         * The backend resolves the canonical
+         * weekStart from company settings.
+         */
+        localDateTime: LocalDateTime,
+
+        updatedByEmployeeId: UUID,
+    ): UnpublishScheduleWeekResult {
+
+        /*
+         * Schedule settings determine both:
+         *
+         * - which LocalDate represents weekStart
+         * - at what local time the operational
+         *   week actually begins
+         */
+        val settings =
+            scheduleSettingsRepository
+                .findByCompany(
+                    companyId
+                )
+                ?: error(
+                    "Schedule settings are missing for company $companyId"
+                )
+
+        val weekStart =
+            weekResolver
+                .resolveWeekStart(
+                    localDateTime =
+                        localDateTime,
+
+                    weekStartDay =
+                        settings.weekStartDay,
+
+                    weekStartTime =
+                        settings.weekStartTime,
+                )
+
+        val rangeStart =
+            LocalDateTime.of(
+                weekStart,
+                settings.weekStartTime,
+            )
+
+        val rangeEnd =
+            rangeStart
+                .plusWeeks(1)
+
+        return dbQuery {
+
+            /*
+             * Check the current week state first.
+             *
+             * If there is no state row, or the
+             * week is already unpublished, the
+             * operation is idempotent.
+             */
+
+            val existing =
+                repository
+                    .findByBranchAndWeekInTransaction(
+                        companyId =
+                            companyId,
+
+                        branchId =
+                            branchId,
+
+                        weekStart =
+                            weekStart,
+                    )
+
+            if (
+                existing == null ||
+                !existing.published
+            ) {
+
+                val weekState =
+                    existing
+                        ?: repository
+                            .createInTransaction(
+                                companyId =
+                                    companyId,
+
+                                branchId =
+                                    branchId,
+
+                                weekStart =
+                                    weekStart,
+                            )
+
+                return@dbQuery UnpublishScheduleWeekResult(
+                    weekState =
+                        weekState,
+
+                    rangeStart =
+                        rangeStart,
+
+                    rangeEnd =
+                        rangeEnd,
+
+                    unpublishedShifts =
+                        0,
+
+                    alreadyUnpublished =
+                        true,
+                )
+            }
+
+            /*
+             * Mark the operational week as
+             * unpublished.
+             */
+
+            val weekState =
+                repository
+                    .unpublishInTransaction(
+                        companyId =
+                            companyId,
+
+                        branchId =
+                            branchId,
+
+                        weekStart =
+                            weekStart,
+                    )
+
+            /*
+             * Return every ACTIVE PUBLISHED Shift
+             * whose start belongs to this
+             * operational week back to DRAFT.
+             *
+             * This also increments Shift.version.
+             */
+
+            val unpublishedShifts =
+                shiftRepository
+                    .unpublishPublishedInWeekInTransaction(
+                        companyId =
+                            companyId,
+
+                        branchId =
+                            branchId,
+
+                        weekStart =
+                            rangeStart,
+
+                        weekEnd =
+                            rangeEnd,
+
+                        updatedByEmployeeId =
+                            updatedByEmployeeId,
+                    )
+
+            UnpublishScheduleWeekResult(
+                weekState =
+                    weekState,
+
+                rangeStart =
+                    rangeStart,
+
+                rangeEnd =
+                    rangeEnd,
+
+                unpublishedShifts =
+                    unpublishedShifts,
+
+                alreadyUnpublished =
+                    false,
+            )
+        }
+    }
+
+    /*
+ * ------------------------------------------------
+ * Find operational week state
+ * ------------------------------------------------
+ */
+
+    suspend fun findWeekState(
+        companyId: UUID,
+        branchId: UUID,
+        localDateTime: LocalDateTime,
+    ): ScheduleWeekState? {
+
+        /*
+         * Resolve the canonical operational
+         * week first.
+         */
+
+        val weekStart =
+            resolveWeekStart(
+                companyId =
+                    companyId,
+
+                localDateTime =
+                    localDateTime,
+            )
+
+        /*
+         * Reading the state must not create
+         * a ScheduleWeekState row.
+         *
+         * null means the week has never been
+         * published and should therefore be
+         * considered unpublished.
+         */
+
+        return repository
+            .findByBranchAndWeek(
+                companyId =
+                    companyId,
+
+                branchId =
+                    branchId,
+
+                weekStart =
+                    weekStart,
+            )
+    }
+
+
 }
+
+
 
 /*
  * ------------------------------------------------
@@ -298,4 +528,27 @@ data class PublishScheduleWeekResult(
      * already been published previously.
      */
     val alreadyPublished: Boolean,
+)
+
+data class UnpublishScheduleWeekResult(
+    val weekState:
+    ScheduleWeekState,
+
+    val rangeStart:
+    LocalDateTime,
+
+    val rangeEnd:
+    LocalDateTime,
+
+    /*
+     * Number of PUBLISHED Shifts transitioned
+     * back to DRAFT by this operation.
+     */
+    val unpublishedShifts: Int,
+
+    /*
+     * true when this operational week was
+     * already unpublished.
+     */
+    val alreadyUnpublished: Boolean,
 )

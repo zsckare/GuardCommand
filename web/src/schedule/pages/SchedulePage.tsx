@@ -56,15 +56,30 @@ import {
 import {
     useEmployees,
 } from '../../employees/hooks/useEmployees'
+
 import {
     usePublishScheduleWeek,
 } from '../hooks/usePublishScheduleWeek'
 
 import {
+    useUnpublishScheduleWeek,
+} from '../hooks/useUnpublishScheduleWeek'
+
+import {
+    useScheduleWeekState,
+} from '../hooks/useScheduleWeekState'
+
+import {
     useCreateShift,
 } from '../hooks/useCreateShift'
-import type { Shift } from '../types'
-import { useCancelShift } from '../hooks/useCancelShift'
+
+import type {
+    Shift,
+} from '../types'
+
+import {
+    useCancelShift,
+} from '../hooks/useCancelShift'
 
 export function SchedulePage() {
 
@@ -76,10 +91,16 @@ export function SchedulePage() {
 
     const updateShift =
         useUpdateShift()
+
     const cancelShift =
         useCancelShift()
+
     const publishScheduleWeek =
         usePublishScheduleWeek()
+
+    const unpublishScheduleWeek =
+        useUnpublishScheduleWeek()
+
     /*
      * ------------------------------------------------
      * Branches
@@ -179,6 +200,19 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
+     * Edit Shift
+     * ------------------------------------------------
+     */
+
+    const [
+        editShift,
+        setEditShift,
+    ] = useState<Shift | null>(
+        null,
+    )
+
+    /*
+     * ------------------------------------------------
      * Visible Schedule Range
      * ------------------------------------------------
      *
@@ -220,6 +254,59 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
+     * Schedule Week State
+     * ------------------------------------------------
+     *
+     * range.start belongs to the currently visible
+     * operational week.
+     *
+     * The backend remains responsible for resolving
+     * the canonical operational week using the
+     * Company's Schedule Settings.
+     */
+
+    /*
+    * Use noon on the first visible day as the
+    * reference point for the operational week.
+    *
+    * Using 00:00 could resolve to the previous
+    * operational week when weekStartTime is
+    * later than midnight.
+    */
+
+    const weekReferenceDate =
+        new Date(
+            range.start,
+        )
+
+    weekReferenceDate.setHours(
+        12,
+        0,
+        0,
+        0,
+    )
+
+    const weekStateLocalDateTime =
+        toLocalDateTimeString(
+            weekReferenceDate,
+        )
+
+    const weekStateQuery =
+        useScheduleWeekState({
+            branchId:
+                schedule.selectedBranchId,
+
+            localDateTime:
+                weekStateLocalDateTime,
+        })
+
+    const isWeekPublished =
+        weekStateQuery.data
+            ?.published ??
+        false
+
+    /*
+     * ------------------------------------------------
      * Shifts
      * ------------------------------------------------
      */
@@ -230,7 +317,6 @@ export function SchedulePage() {
                 schedule.selectedBranchId,
 
             from,
-
             to,
         })
 
@@ -240,12 +326,10 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
-     * Publish Week
+     * Edit Shift
      * ------------------------------------------------
-     *
-     * API integration will replace this temporary
-     * console.log.
      */
+
     async function handleEditShiftSubmit(
         value:
             EditShiftFormValue,
@@ -347,6 +431,12 @@ export function SchedulePage() {
         }
     }
 
+    /*
+     * ------------------------------------------------
+     * Cancel Shift
+     * ------------------------------------------------
+     */
+
     async function handleCancelShift() {
 
         if (!editShift) {
@@ -388,6 +478,12 @@ export function SchedulePage() {
         }
     }
 
+    /*
+     * ------------------------------------------------
+     * Publish Week
+     * ------------------------------------------------
+     */
+
     async function handlePublishWeek() {
 
         if (
@@ -395,20 +491,6 @@ export function SchedulePage() {
         ) {
             return
         }
-
-        /*
-         * The backend resolves the operational
-         * week using weekStartDay and
-         * weekStartTime.
-         *
-         * We only provide a LocalDateTime that
-         * belongs to the currently visible week.
-         */
-
-        const localDateTime =
-            toLocalDateTimeString(
-                range.start,
-            )
 
         const confirmed =
             window.confirm(
@@ -428,7 +510,8 @@ export function SchedulePage() {
                             schedule
                                 .selectedBranchId,
 
-                        localDateTime,
+                        localDateTime:
+                            weekStateLocalDateTime,
                     })
 
             if (
@@ -451,13 +534,74 @@ export function SchedulePage() {
 
         } catch {
 
-            /*
-             * The mutation remains in error state.
-             * We show a simple message for now.
-             */
-
             window.alert(
                 'Unable to publish week.',
+            )
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Unpublish Week
+     * ------------------------------------------------
+     */
+
+    async function handleUnpublishWeek() {
+
+        if (
+            !schedule.selectedBranchId
+        ) {
+            return
+        }
+
+        const localDateTime =
+            toLocalDateTimeString(
+                range.start,
+            )
+
+        const confirmed =
+            window.confirm(
+                'Are you sure you want to unpublish this week? Published shifts will return to draft.',
+            )
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+
+            const result =
+                await unpublishScheduleWeek
+                    .mutateAsync({
+                        branchId:
+                            schedule
+                                .selectedBranchId,
+
+                        localDateTime,
+                    })
+
+            if (
+                result.alreadyUnpublished
+            ) {
+
+                window.alert(
+                    'This week is already unpublished.',
+                )
+
+                return
+            }
+
+            window.alert(
+                `Week unpublished successfully. ${result.unpublishedShifts} ${result.unpublishedShifts === 1
+                    ? 'shift'
+                    : 'shifts'
+                } returned to draft.`,
+            )
+
+        } catch {
+
+            window.alert(
+                'Unable to unpublish week.',
             )
         }
     }
@@ -583,13 +727,6 @@ export function SchedulePage() {
         }
     }
 
-    const [
-        editShift,
-        setEditShift,
-    ] = useState<Shift | null>(
-        null,
-    )
-
     /*
      * ------------------------------------------------
      * Render
@@ -602,7 +739,6 @@ export function SchedulePage() {
             {/* Page Header */}
 
             <div>
-
                 <h1 className="text-2xl font-semibold text-gray-900">
                     Schedule
                 </h1>
@@ -612,7 +748,6 @@ export function SchedulePage() {
                     schedules across clients,
                     locations and sites.
                 </p>
-
             </div>
 
             {/* Toolbar */}
@@ -686,8 +821,25 @@ export function SchedulePage() {
                     schedule.clearFilters
                 }
 
+                isWeekPublished={
+                    isWeekPublished
+                }
+
+                isWeekPublicationLoading={
+                    weekStateQuery.isLoading
+                }
+
+                isWeekPublicationPending={
+                    publishScheduleWeek.isPending ||
+                    unpublishScheduleWeek.isPending
+                }
+
                 onPublishWeek={
                     handlePublishWeek
+                }
+
+                onUnpublishWeek={
+                    handleUnpublishWeek
                 }
             />
 
@@ -704,17 +856,14 @@ export function SchedulePage() {
                         <div>
 
                             <div className="text-sm font-semibold text-gray-900">
-
                                 {formatRangeLabel(
                                     range.start,
                                     range.end,
                                     schedule.viewMode,
                                 )}
-
                             </div>
 
                             <div className="mt-1 text-xs text-gray-500">
-
                                 {schedule.viewMode ===
                                     'week'
                                     ? 'Week View'
@@ -727,7 +876,6 @@ export function SchedulePage() {
                                 {formatGroupBy(
                                     schedule.groupBy,
                                 )}
-
                             </div>
 
                         </div>
@@ -745,7 +893,6 @@ export function SchedulePage() {
                                         : 'shifts'}
 
                                 </div>
-
                             )}
 
                     </div>
@@ -764,7 +911,6 @@ export function SchedulePage() {
                                 </p>
 
                             </div>
-
                         )}
 
                     {/* Error */}
@@ -785,7 +931,6 @@ export function SchedulePage() {
                                 </p>
 
                             </div>
-
                         )}
 
                     {/* Loaded */}
@@ -817,11 +962,11 @@ export function SchedulePage() {
                                 onCreateShift={
                                     setCreateShiftContext
                                 }
+
                                 onEditShift={
                                     setEditShift
                                 }
                             />
-
                         )}
 
                 </div>
@@ -843,7 +988,6 @@ export function SchedulePage() {
                     ) : (
 
                         <>
-
                             <p className="text-sm font-semibold text-gray-900">
                                 No Branch Available
                             </p>
@@ -853,13 +997,10 @@ export function SchedulePage() {
                                 working with the
                                 Schedule.
                             </p>
-
                         </>
-
                     )}
 
                 </div>
-
             )}
 
             {/* Create Shift Modal */}
@@ -900,10 +1041,9 @@ export function SchedulePage() {
                                 : null
                         }
                     />
-
                 )}
 
-
+            {/* Edit Shift Modal */}
 
             {editShift && (
 
@@ -929,9 +1069,11 @@ export function SchedulePage() {
                     onCancelShift={
                         handleCancelShift
                     }
+
                     isSubmitting={
                         updateShift.isPending
                     }
+
                     isCancelling={
                         cancelShift.isPending
                     }
@@ -944,9 +1086,7 @@ export function SchedulePage() {
                                 : null
                     }
                 />
-
             )}
-
 
         </section>
     )
@@ -969,8 +1109,6 @@ export function SchedulePage() {
  *
  * which is what the backend expects.
  */
-
-
 
 function buildShiftBreakRequest(
     date: string,
@@ -1096,9 +1234,6 @@ function formatRangeLabel(
     )
 }
 
-
-
-
 /*
  * ------------------------------------------------
  * Group By
@@ -1128,6 +1263,3 @@ function formatGroupBy(
             return 'Site'
     }
 }
-
-
-
