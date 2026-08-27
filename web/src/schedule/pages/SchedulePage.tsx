@@ -83,6 +83,10 @@ import {
 } from '../hooks/useScheduleWeekState'
 
 import {
+    useScheduleRealtime,
+} from '../hooks/useScheduleRealtime'
+
+import {
     useCreateShift,
 } from '../hooks/useCreateShift'
 
@@ -107,6 +111,11 @@ export function SchedulePage() {
 
     const schedule =
         useScheduleView()
+
+    const realtime =
+        useScheduleRealtime(
+            schedule.selectedBranchId,
+        )
 
     const createShift =
         useCreateShift()
@@ -1074,6 +1083,10 @@ export function SchedulePage() {
 
                 filters={
                     schedule.filters
+                }
+
+                realtimeStatus={
+                    realtime.status
                 }
 
                 onBranchChange={

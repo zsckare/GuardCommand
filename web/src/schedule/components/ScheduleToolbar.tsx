@@ -6,6 +6,10 @@ import type {
     ScheduleViewMode,
 } from '../types'
 
+import type {
+    ScheduleRealtimeStatus,
+} from '../hooks/useScheduleRealtime'
+
 import {
     useBranches,
 } from '../../branches/hooks/useBranches'
@@ -42,6 +46,9 @@ type ScheduleToolbarProps = {
 
     filters:
         ScheduleFilters
+
+    realtimeStatus:
+        ScheduleRealtimeStatus
 
     /*
      * ------------------------------------------------
@@ -111,6 +118,7 @@ export function ScheduleToolbar({
     viewMode,
     groupBy,
     filters,
+    realtimeStatus,
 
     isWeekPublished,
     isWeekPublicationLoading,
@@ -305,6 +313,12 @@ export function ScheduleToolbar({
                 </div>
 
                 <div className="flex flex-wrap items-end gap-3">
+
+                    <RealtimeStatusBadge
+                        status={
+                            realtimeStatus
+                        }
+                    />
 
                     <SelectField
                         label="View"
@@ -611,6 +625,57 @@ export function ScheduleToolbar({
 
             </div>
 
+        </div>
+    )
+}
+
+function RealtimeStatusBadge({
+    status,
+}: {
+    status:
+        ScheduleRealtimeStatus
+}) {
+
+    const label =
+        status ===
+            'LIVE'
+            ? 'Live'
+            : status ===
+                'RECONNECTING'
+                ? 'Reconnecting...'
+                : status ===
+                    'CONNECTING'
+                    ? 'Connecting...'
+                    : status ===
+                        'OFFLINE'
+                        ? 'Offline'
+                        : 'Not connected'
+
+    const dotClass =
+        status ===
+            'LIVE'
+            ? 'bg-green-500'
+            : status ===
+                'CONNECTING' ||
+                status ===
+                    'RECONNECTING'
+                ? 'bg-amber-500'
+                : 'bg-red-500'
+
+    return (
+        <div className="flex h-10 items-center gap-2 self-end rounded-lg border border-gray-200 bg-gray-50 px-3">
+            <span
+                className={[
+                    'size-2 rounded-full',
+                    dotClass,
+                ].join(
+                    ' ',
+                )}
+            />
+
+            <span className="text-xs font-semibold text-gray-600">
+                {label}
+            </span>
         </div>
     )
 }

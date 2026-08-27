@@ -56,6 +56,9 @@ import com.modules.payroll.overtime.overtimeSettingsRoutes
 import com.modules.schedule.breaktype.BreakTypeRepository
 import com.modules.schedule.breaktype.BreakTypeService
 import com.modules.schedule.breaktype.breakTypeRoutes
+import com.modules.schedule.realtime.ScheduleRealtimeAuthenticator
+import com.modules.schedule.realtime.ScheduleRealtimeHub
+import com.modules.schedule.realtime.scheduleRealtimeRoutes
 import com.modules.schedule.settings.CompanyScheduleSettingsRepository
 import com.modules.schedule.settings.CompanyScheduleSettingsService
 import com.modules.schedule.settings.companyScheduleSettingsRoutes
@@ -628,6 +631,39 @@ fun Application.configureRouting() {
                 scheduleWeekStateService,
         )
 
+    val scheduleRealtimeHub =
+        ScheduleRealtimeHub()
+
+    val scheduleRealtimeAuthenticator =
+        ScheduleRealtimeAuthenticator(
+            secret =
+                jwtConfig
+                    .property(
+                        "secret",
+                    )
+                    .getString(),
+
+            issuer =
+                jwtConfig
+                    .property(
+                        "issuer",
+                    )
+                    .getString(),
+
+            audience =
+                jwtConfig
+                    .property(
+                        "audience",
+                    )
+                    .getString(),
+
+            sessionRepository =
+                sessionRepository,
+
+            employeeRepository =
+                employeeRepository,
+        )
+
     /*
      * Routes.
      */
@@ -777,12 +813,16 @@ fun Application.configureRouting() {
             authorizationService =
                 authorizationService,
         )
+
         shiftRoutes(
             service =
                 shiftService,
 
             authorizationService =
                 authorizationService,
+
+            realtimeHub =
+                scheduleRealtimeHub,
         )
 
         scheduleWeekRoutes(
@@ -791,6 +831,23 @@ fun Application.configureRouting() {
 
             authorizationService =
                 authorizationService,
+
+            realtimeHub =
+                scheduleRealtimeHub,
+        )
+
+        scheduleRealtimeRoutes(
+            hub =
+                scheduleRealtimeHub,
+
+            authenticator =
+                scheduleRealtimeAuthenticator,
+
+            authorizationService =
+                authorizationService,
+
+            branchScopeService =
+                branchScopeService,
         )
     }
 }

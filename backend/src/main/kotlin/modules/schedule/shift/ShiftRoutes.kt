@@ -2,6 +2,8 @@ package com.modules.schedule.shift
 
 import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
+import com.modules.schedule.realtime.ScheduleRealtimeEvent
+import com.modules.schedule.realtime.ScheduleRealtimeHub
 import com.security.authenticatedUser
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
@@ -19,6 +21,7 @@ import java.util.UUID
 fun Route.shiftRoutes(
     service: ShiftService,
     authorizationService: AuthorizationService,
+    realtimeHub: ScheduleRealtimeHub,
 ) {
     authenticate("auth-jwt") {
 
@@ -259,6 +262,32 @@ fun Route.shiftRoutes(
                             request,
                     )
 
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+
+                    branchId =
+                        shift.shift.branchId,
+
+                    event =
+                        ScheduleRealtimeEvent
+                            .shiftCreated(
+                                branchId =
+                                    shift.shift.branchId,
+
+                                shiftId =
+                                    shift.shift.id,
+
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
+
+                call.respond(
+                    HttpStatusCode.Created,
+                    shift.toResponse(),
+                )
+
                 call.respond(
                     HttpStatusCode.Created,
                     shift.toResponse(),
@@ -367,6 +396,27 @@ fun Route.shiftRoutes(
                             request,
                     )
 
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+
+                    branchId =
+                        shift.shift.branchId,
+
+                    event =
+                        ScheduleRealtimeEvent
+                            .shiftUpdated(
+                                branchId =
+                                    shift.shift.branchId,
+
+                                shiftId =
+                                    shift.shift.id,
+
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
+
                 call.respond(
                     HttpStatusCode.OK,
                     shift.toResponse(),
@@ -425,6 +475,27 @@ fun Route.shiftRoutes(
                         request =
                             request,
                     )
+
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+
+                    branchId =
+                        shift.shift.branchId,
+
+                    event =
+                        ScheduleRealtimeEvent
+                            .shiftCancelled(
+                                branchId =
+                                    shift.shift.branchId,
+
+                                shiftId =
+                                    shift.shift.id,
+
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
 
                 call.respond(
                     HttpStatusCode.OK,

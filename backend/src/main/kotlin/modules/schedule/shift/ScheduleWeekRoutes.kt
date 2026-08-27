@@ -2,6 +2,8 @@ package com.modules.schedule.week
 
 import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
+import com.modules.schedule.realtime.ScheduleRealtimeEvent
+import com.modules.schedule.realtime.ScheduleRealtimeHub
 import com.security.authenticatedUser
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
@@ -18,6 +20,7 @@ import java.util.UUID
 fun Route.scheduleWeekRoutes(
     service: ScheduleWeekStateService,
     authorizationService: AuthorizationService,
+    realtimeHub: ScheduleRealtimeHub,
 ) {
     authenticate("auth-jwt") {
 
@@ -221,6 +224,21 @@ fun Route.scheduleWeekRoutes(
                             user.employeeId,
                     )
 
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+                    branchId =
+                        branchId,
+                    event =
+                        ScheduleRealtimeEvent
+                            .weekPublished(
+                                branchId =
+                                    branchId,
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
+
                 call.respond(
                     HttpStatusCode.OK,
                     result.toResponse(),
@@ -298,6 +316,21 @@ fun Route.scheduleWeekRoutes(
                         updatedByEmployeeId =
                             user.employeeId,
                     )
+
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+                    branchId =
+                        branchId,
+                    event =
+                        ScheduleRealtimeEvent
+                            .weekUnpublished(
+                                branchId =
+                                    branchId,
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
 
                 call.respond(
                     HttpStatusCode.OK,

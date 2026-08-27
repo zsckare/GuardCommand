@@ -10,6 +10,7 @@ ktor:
       - com.database.DatabaseFactoryKt.configureDatabase
       - com.HealthKt.configureHealth
       - com.security.AuthenticationKt.configureAuthentication
+      - com.WebSocketsKt.configureWebSockets
       - com.RoutingKt.configureRouting
 database:
   url: ${DATABASE_URL}

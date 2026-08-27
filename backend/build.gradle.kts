@@ -48,6 +48,8 @@ dependencies {
 
     implementation("io.ktor:ktor-server-cors")
 
+    implementation("io.ktor:ktor-server-websockets")
+
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
 }
