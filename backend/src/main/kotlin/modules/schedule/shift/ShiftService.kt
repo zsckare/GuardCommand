@@ -151,6 +151,89 @@ class ShiftService(
     }
 
     /*
+ * ------------------------------------------------
+ * Employee Schedule Conflict
+ * ------------------------------------------------
+ */
+
+    private fun validateEmployeeScheduleConflictInTransaction(
+        companyId: UUID,
+
+        employeeId:
+        UUID?,
+
+        startLocalDateTime:
+        LocalDateTime,
+
+        endLocalDateTime:
+        LocalDateTime,
+
+        excludeShiftId:
+        UUID? = null,
+    ) {
+
+        /*
+         * Open Shifts have no Employee assignment,
+         * therefore they cannot create an Employee
+         * schedule conflict.
+         */
+        if (
+            employeeId == null
+        ) {
+            return
+        }
+
+        val conflictingShift =
+            shiftRepository
+                .findEmployeeOverlapInTransaction(
+                    companyId =
+                        companyId,
+
+                    employeeId =
+                        employeeId,
+
+                    startLocalDateTime =
+                        startLocalDateTime,
+
+                    endLocalDateTime =
+                        endLocalDateTime,
+
+                    excludeShiftId =
+                        excludeShiftId,
+                )
+
+        if (
+            conflictingShift != null
+        ) {
+            throw ValidationException(
+                message =
+                    "Employee already has an overlapping shift.",
+
+                details =
+                    mapOf(
+                        "employeeId" to
+                                "schedule_conflict",
+
+                        "conflictingShiftId" to
+                                conflictingShift
+                                    .id
+                                    .toString(),
+
+                        "conflictingStartLocalDateTime" to
+                                conflictingShift
+                                    .startLocalDateTime
+                                    .toString(),
+
+                        "conflictingEndLocalDateTime" to
+                                conflictingShift
+                                    .endLocalDateTime
+                                    .toString(),
+                    ),
+            )
+        }
+    }
+
+    /*
      * ------------------------------------------------
      * Create
      * ------------------------------------------------
@@ -205,10 +288,33 @@ class ShiftService(
 
         return dbQuery {
 
+            /*
+             * ------------------------------------------------
+             * Employee Schedule Conflict
+             * ------------------------------------------------
+             *
+             * Open Shifts are ignored automatically
+             * because employeeId may be null.
+             */
+            validateEmployeeScheduleConflictInTransaction(
+                companyId =
+                    companyId,
+
+                employeeId =
+                    input.employeeId,
+
+                startLocalDateTime =
+                    input.startLocalDateTime,
+
+                endLocalDateTime =
+                    input.endLocalDateTime,
+            )
+
             val shift =
                 shiftRepository
                     .createInTransaction(
-                        companyId = companyId,
+                        companyId =
+                            companyId,
 
                         branchId =
                             input.branchId,
@@ -236,7 +342,7 @@ class ShiftService(
 
                         notes =
                             normalizeNotes(
-                                request.notes
+                                request.notes,
                             ),
 
                         createdByEmployeeId =
@@ -269,8 +375,11 @@ class ShiftService(
                 }
 
             ShiftDetails(
-                shift = shift,
-                breaks = createdBreaks,
+                shift =
+                    shift,
+
+                breaks =
+                    createdBreaks,
             )
         }
     }
@@ -448,6 +557,31 @@ class ShiftService(
         return dbQuery {
 
             /*
+             * ------------------------------------------------
+             * Employee Schedule Conflict
+             * ------------------------------------------------
+             *
+             * Exclude this Shift so it does not
+             * conflict with itself.
+             */
+            validateEmployeeScheduleConflictInTransaction(
+                companyId =
+                    companyId,
+
+                employeeId =
+                    input.employeeId,
+
+                startLocalDateTime =
+                    input.startLocalDateTime,
+
+                endLocalDateTime =
+                    input.endLocalDateTime,
+
+                excludeShiftId =
+                    id,
+            )
+
+            /*
              * Optimistic concurrency happens here.
              *
              * WHERE:
@@ -459,8 +593,11 @@ class ShiftService(
             val updated =
                 shiftRepository
                     .updateInTransaction(
-                        companyId = companyId,
-                        id = id,
+                        companyId =
+                            companyId,
+
+                        id =
+                            id,
 
                         expectedVersion =
                             request.version,
@@ -494,7 +631,7 @@ class ShiftService(
 
                         notes =
                             normalizeNotes(
-                                request.notes
+                                request.notes,
                             ),
 
                         updatedByEmployeeId =
@@ -504,14 +641,11 @@ class ShiftService(
 
             /*
              * Replace breaks atomically.
-             *
-             * If any INSERT fails, the complete
-             * transaction rolls back, including
-             * the Shift update/version increment.
              */
             shiftBreakRepository
                 .deleteAllByShiftInTransaction(
-                    shiftId = id,
+                    shiftId =
+                        id,
                 )
 
             val updatedBreaks =
@@ -519,7 +653,8 @@ class ShiftService(
 
                     shiftBreakRepository
                         .createInTransaction(
-                            shiftId = id,
+                            shiftId =
+                                id,
 
                             breakTypeId =
                                 breakInput.breakTypeId,
@@ -539,8 +674,11 @@ class ShiftService(
                 }
 
             ShiftDetails(
-                shift = updated,
-                breaks = updatedBreaks,
+                shift =
+                    updated,
+
+                breaks =
+                    updatedBreaks,
             )
         }
     }

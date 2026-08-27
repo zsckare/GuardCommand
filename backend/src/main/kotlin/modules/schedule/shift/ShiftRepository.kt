@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -85,6 +86,91 @@ class ShiftRepository {
                     it.toShift()
                 }
         }
+
+    /*
+ * ------------------------------------------------
+ * Employee Schedule Conflict
+ * ------------------------------------------------
+ *
+ * Finds an ACTIVE Shift assigned to the same
+ * Employee whose time range overlaps the
+ * requested range.
+ *
+ * Overlap rule:
+ *
+ * existing.start < requested.end
+ * existing.end   > requested.start
+ *
+ * Adjacent Shifts are therefore allowed:
+ *
+ * 08:00 - 16:00
+ * 16:00 - 22:00
+ *
+ * excludeShiftId is used during Update so the
+ * Shift being edited does not conflict with
+ * itself.
+ */
+
+    fun findEmployeeOverlapInTransaction(
+        companyId: UUID,
+        employeeId: UUID,
+
+        startLocalDateTime:
+        LocalDateTime,
+
+        endLocalDateTime:
+        LocalDateTime,
+
+        excludeShiftId:
+        UUID? = null,
+    ): Shift? {
+
+        var condition =
+            (
+                    ShiftsTable.companyId eq
+                            companyId
+                    ) and
+                    (
+                            ShiftsTable.employeeId eq
+                                    employeeId
+                            ) and
+                    (
+                            ShiftsTable.lifecycleStatus eq
+                                    ShiftLifecycleStatus
+                                        .ACTIVE
+                                        .name
+                            ) and
+                    (
+                            ShiftsTable.startLocalDateTime less
+                                    endLocalDateTime
+                            ) and
+                    (
+                            ShiftsTable.endLocalDateTime greater
+                                    startLocalDateTime
+                            )
+
+        if (
+            excludeShiftId != null
+        ) {
+            condition =
+                condition and
+                        (
+                                ShiftsTable.id neq
+                                        excludeShiftId
+                                )
+        }
+
+        return ShiftsTable
+            .selectAll()
+            .where {
+                condition
+            }
+            .limit(
+                1,
+            )
+            .singleOrNull()
+            ?.toShift()
+    }
 
     fun createInTransaction(
         companyId: UUID,

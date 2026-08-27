@@ -92,6 +92,7 @@ import type {
 import {
     useCancelShift,
 } from '../hooks/useCancelShift'
+import { getApiErrorMessage } from '../api/getApiErrorMessage'
 
 export function SchedulePage() {
 
@@ -467,6 +468,9 @@ export function SchedulePage() {
                     },
                 })
 
+            updateShift.reset()
+            cancelShift.reset()
+
             setEditShift(
                 null,
             )
@@ -513,6 +517,9 @@ export function SchedulePage() {
                             editShift.version,
                     },
                 })
+
+            updateShift.reset()
+            cancelShift.reset()
 
             setEditShift(
                 null,
@@ -754,10 +761,7 @@ export function SchedulePage() {
                     breaks,
                 })
 
-            /*
-             * Close the modal after
-             * successful creation.
-             */
+            createShift.reset()
 
             setCreateShiftContext(
                 null,
@@ -1020,7 +1024,7 @@ export function SchedulePage() {
                                 employees={
                                     employees
                                 }
-                                
+
                                 viewMode={
                                     schedule.viewMode
                                 }
@@ -1047,13 +1051,28 @@ export function SchedulePage() {
                                         .employeeId
                                 }
 
-                                onCreateShift={
-                                    setCreateShiftContext
-                                }
+                                onCreateShift={(
+                                    context,
+                                ) => {
 
-                                onEditShift={
-                                    setEditShift
-                                }
+                                    createShift.reset()
+
+                                    setCreateShiftContext(
+                                        context,
+                                    )
+                                }}
+
+                                onEditShift={(
+                                    shift,
+                                ) => {
+
+                                    updateShift.reset()
+                                    cancelShift.reset()
+
+                                    setEditShift(
+                                        shift,
+                                    )
+                                }}
                             />
                         )}
 
@@ -1109,11 +1128,15 @@ export function SchedulePage() {
                             employees
                         }
 
-                        onClose={() =>
+                        onClose={() => {
+
+                            createShift.reset()
+
                             setCreateShiftContext(
                                 null,
                             )
-                        }
+                        }}
+
 
                         onSubmit={
                             handleCreateShiftSubmit
@@ -1125,7 +1148,10 @@ export function SchedulePage() {
 
                         errorMessage={
                             createShift.isError
-                                ? 'Unable to create shift.'
+                                ? getApiErrorMessage(
+                                    createShift.error,
+                                    'Unable to create shift.',
+                                )
                                 : null
                         }
                     />
@@ -1144,11 +1170,14 @@ export function SchedulePage() {
                         employees
                     }
 
-                    onClose={() =>
+                    onClose={() => {
+                        updateShift.reset()
+                        cancelShift.reset()
+
                         setEditShift(
                             null,
                         )
-                    }
+                    }}
 
                     onSubmit={
                         handleEditShiftSubmit
@@ -1168,9 +1197,15 @@ export function SchedulePage() {
 
                     errorMessage={
                         updateShift.isError
-                            ? 'Unable to update shift.'
+                            ? getApiErrorMessage(
+                                updateShift.error,
+                                'Unable to update shift.',
+                            )
                             : cancelShift.isError
-                                ? 'Unable to cancel shift.'
+                                ? getApiErrorMessage(
+                                    cancelShift.error,
+                                    'Unable to cancel shift.',
+                                )
                                 : null
                     }
                 />
