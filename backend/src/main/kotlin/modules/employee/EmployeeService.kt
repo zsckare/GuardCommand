@@ -671,6 +671,59 @@ class EmployeeService(
         )
     }
 
+    suspend fun findAllByBranch(
+        companyId: UUID,
+        currentEmployeeId: UUID,
+        branchId: UUID,
+    ): List<Employee> {
+
+        /*
+         * First resolve the employees that
+         * belong to the requested Branch.
+         */
+        val branchEmployeeIds =
+            branchAccessRepository
+                .findEmployeeIdsByBranches(
+                    companyId =
+                        companyId,
+
+                    branchIds =
+                        listOf(
+                            branchId,
+                        ),
+                )
+
+        if (
+            branchEmployeeIds.isEmpty()
+        ) {
+            return emptyList()
+        }
+
+        /*
+         * Keep the same employee visibility
+         * rules used by the normal employee
+         * listing.
+         */
+        val visibleEmployees =
+            findAllByCompany(
+                companyId =
+                    companyId,
+
+                currentEmployeeId =
+                    currentEmployeeId,
+            )
+
+        val branchEmployeeIdSet =
+            branchEmployeeIds.toSet()
+
+        return visibleEmployees
+            .filter { employee ->
+
+                employee.id in
+                        branchEmployeeIdSet
+            }
+    }
+
     private fun validateEmployeeNumber(
         value: String,
     ) {

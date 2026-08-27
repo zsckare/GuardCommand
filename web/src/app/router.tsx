@@ -53,6 +53,7 @@ import {
   EditOvertimeSettingsPage,
 } from '@/payroll/overtime/pages/EditOvertimeSettingsPage'
 import { ScheduleSettingsPage } from '@/schedule/settings/pages/ScheduleSettingsPage'
+import { SchedulePage } from '@/schedule/pages/SchedulePage'
 
 export const router =
   createBrowserRouter([
@@ -685,6 +686,26 @@ export const router =
 
                   element:
                     <ScheduleSettingsPage />,
+                },
+              ],
+            },
+                        /**
+             * Schedule 
+             */
+            {
+              element: (
+                <PermissionRoute
+                  permission="schedule.view"
+                />
+              ),
+
+              children: [
+                {
+                  path:
+                    '/schedule',
+
+                  element:
+                    <SchedulePage />,
                 },
               ],
             },

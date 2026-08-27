@@ -1,4 +1,6 @@
-import { apiClient } from '../../api/apiClient'
+import {
+    apiClient,
+} from '../../api/apiClient'
 
 import type {
     CreateEmployeeRequest,
@@ -11,15 +13,35 @@ import type {
 } from '../types'
 
 export const employeesApi = {
-    list(): Promise<Employee[]> {
+
+    list(
+        branchId?: string,
+    ): Promise<Employee[]> {
+
+        const params =
+            new URLSearchParams()
+
+        if (branchId) {
+            params.set(
+                'branchId',
+                branchId,
+            )
+        }
+
+        const query =
+            params.toString()
+
         return apiClient.get<Employee[]>(
-            '/api/v1/employees',
+            query
+                ? `/api/v1/employees?${query}`
+                : '/api/v1/employees',
         )
     },
 
     getById(
         employeeId: string,
     ): Promise<Employee> {
+
         return apiClient.get<Employee>(
             `/api/v1/employees/${employeeId}`,
         )
@@ -28,6 +50,7 @@ export const employeesApi = {
     create(
         request: CreateEmployeeRequest,
     ): Promise<Employee> {
+
         return apiClient.post<Employee>(
             '/api/v1/employees',
             request,
@@ -38,6 +61,7 @@ export const employeesApi = {
         employeeId: string,
         request: UpdateEmployeeRequest,
     ): Promise<Employee> {
+
         return apiClient.patch<Employee>(
             `/api/v1/employees/${employeeId}`,
             request,
@@ -47,6 +71,7 @@ export const employeesApi = {
     getRoles(
         employeeId: string,
     ): Promise<EmployeeRolesResponse> {
+
         return apiClient.get<EmployeeRolesResponse>(
             `/api/v1/employees/${employeeId}/roles`,
         )
@@ -56,6 +81,7 @@ export const employeesApi = {
         employeeId: string,
         request: UpdateEmployeeRolesRequest,
     ): Promise<EmployeeRolesResponse> {
+
         return apiClient.put<EmployeeRolesResponse>(
             `/api/v1/employees/${employeeId}/roles`,
             request,
@@ -65,6 +91,7 @@ export const employeesApi = {
     getBranchAccess(
         employeeId: string,
     ): Promise<EmployeeBranchAccess> {
+
         return apiClient.get<EmployeeBranchAccess>(
             `/api/v1/employees/${employeeId}/branches`,
         )
@@ -72,8 +99,10 @@ export const employeesApi = {
 
     updateBranchAccess(
         employeeId: string,
-        request: UpdateEmployeeBranchAccessRequest,
+        request:
+            UpdateEmployeeBranchAccessRequest,
     ): Promise<EmployeeBranchAccess> {
+
         return apiClient.put<EmployeeBranchAccess>(
             `/api/v1/employees/${employeeId}/branches`,
             request,

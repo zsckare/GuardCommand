@@ -102,6 +102,18 @@ export function Sidebar() {
             )}
 
 
+          {hasPermission(
+            'schedule.view',
+          ) && (
+              <SidebarLink
+                to="/schedule"
+                label="Schedule"
+                icon={
+                  <User01 className="size-5" />
+                }
+              />
+            )}
+
 
           {hasPermission(
             'payroll.holiday.view',
@@ -121,9 +133,9 @@ export function Sidebar() {
               to="/payroll/holidays"
               label="Holidays"
             />
-            
 
-             <SidebarSubLink
+
+            <SidebarSubLink
               to="/payroll/overtime-settings"
               label="Overtime Settings"
             />
@@ -165,7 +177,7 @@ export function Sidebar() {
                   label="Branches"
                 />
               )}
-                {hasPermission(
+            {hasPermission(
               'schedule.settings.view',
             ) && (
                 <SidebarSubLink

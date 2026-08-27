@@ -58,6 +58,18 @@ fun Route.employeeRoutes(
 
             /*
              * GET /api/v1/employees
+             *
+             * Optional filters:
+             *
+             * ?branchId={branchId}
+             *
+             * Without branchId:
+             * returns employees visible to the
+             * current employee.
+             *
+             * With branchId:
+             * returns employees available for
+             * the selected Branch.
              */
             get {
                 val user =
@@ -70,14 +82,52 @@ fun Route.employeeRoutes(
                         "employee.view",
                 )
 
-                val employees =
-                    service.findAllByCompany(
-                        companyId =
-                            user.companyId,
+                val branchId =
+                    call.request
+                        .queryParameters[
+                        "branchId"
+                    ]
+                        ?.let { value ->
 
-                        currentEmployeeId =
-                            user.employeeId,
-                    )
+                            value.toUUID()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid branch ID.",
+
+                                    details =
+                                        mapOf(
+                                            "branchId" to
+                                                    "invalid_format",
+                                        ),
+                                )
+                        }
+
+                val employees =
+                    if (
+                        branchId != null
+                    ) {
+
+                        service.findAllByBranch(
+                            companyId =
+                                user.companyId,
+
+                            currentEmployeeId =
+                                user.employeeId,
+
+                            branchId =
+                                branchId,
+                        )
+
+                    } else {
+
+                        service.findAllByCompany(
+                            companyId =
+                                user.companyId,
+
+                            currentEmployeeId =
+                                user.employeeId,
+                        )
+                    }
                         .map {
                             it.toResponse()
                         }
@@ -113,6 +163,7 @@ fun Route.employeeRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
+
                             details =
                                 mapOf(
                                     "employeeId" to
@@ -164,6 +215,7 @@ fun Route.employeeRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
+
                             details =
                                 mapOf(
                                     "employeeId" to
@@ -210,6 +262,7 @@ fun Route.employeeRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
+
                             details =
                                 mapOf(
                                     "employeeId" to
@@ -257,6 +310,7 @@ fun Route.employeeRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid employee ID.",
+
                             details =
                                 mapOf(
                                     "employeeId" to
@@ -305,7 +359,9 @@ fun Route.employeeRoutes(
 
 private fun String.toUUID(): UUID? =
     try {
-        UUID.fromString(this)
+        UUID.fromString(
+            this
+        )
     } catch (
         _: IllegalArgumentException
     ) {

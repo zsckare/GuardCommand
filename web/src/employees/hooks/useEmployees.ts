@@ -1,10 +1,40 @@
-import { useQuery } from '@tanstack/react-query'
-import { employeesApi } from '../api/employeesApi'
+import {
+    useQuery,
+} from '@tanstack/react-query'
 
+import {
+    employeesApi,
+} from '../api/employeesApi'
 
-export function useEmployees() {
+export const employeeKeys = {
+
+    all: [
+        'employees',
+    ] as const,
+
+    list: (
+        branchId?: string,
+    ) =>
+        [
+            ...employeeKeys.all,
+            'list',
+            branchId ?? 'all',
+        ] as const,
+}
+
+export function useEmployees(
+    branchId?: string,
+) {
+
     return useQuery({
-        queryKey: ['employees'],
-        queryFn: () => employeesApi.list(),
+        queryKey:
+            employeeKeys.list(
+                branchId,
+            ),
+
+        queryFn: () =>
+            employeesApi.list(
+                branchId,
+            ),
     })
 }

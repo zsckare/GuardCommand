@@ -669,6 +669,38 @@ class EmployeeRepository {
                 it.toEmployee()
             }
     }
+    
+    suspend fun findAllByCompanyAndIds(
+        companyId: UUID,
+        employeeIds: List<UUID>,
+    ): List<Employee> =
+        dbQuery {
+
+            if (employeeIds.isEmpty()) {
+                return@dbQuery emptyList()
+            }
+
+            EmployeesTable
+                .selectAll()
+                .where {
+                    (
+                            EmployeesTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    EmployeesTable.id inList
+                                            employeeIds
+                                    ) and
+                            (
+                                    EmployeesTable.isDeleted eq
+                                            false
+                                    )
+                }
+                .map {
+                    it.toEmployee()
+                }
+        }
+
     suspend fun findByIdAndCompany(
         id: UUID,
         companyId: UUID,
