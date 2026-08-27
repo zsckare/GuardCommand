@@ -269,8 +269,11 @@ export function ScheduleGrid({
                             }
 
                             dragAndDropEnabled={
-                                groupBy ===
-                                'employee'
+                                true
+                            }
+
+                            groupBy={
+                                groupBy
                             }
 
                             onMoveShift={
@@ -437,6 +440,7 @@ function ScheduleGroupSection({
     onCreateShift,
     onEditShift,
     dragAndDropEnabled,
+    groupBy,
     onMoveShift,
     draggedShift,
     onDragShiftChange,
@@ -481,6 +485,9 @@ function ScheduleGroupSection({
 
     dragAndDropEnabled:
         boolean
+
+    groupBy:
+        ScheduleGroupBy
 
     onMoveShift: (
         context:
@@ -581,6 +588,10 @@ function ScheduleGroupSection({
                             dragAndDropEnabled
                         }
 
+                        groupBy={
+                            groupBy
+                        }
+
                         onMoveShift={
                             onMoveShift
                         }
@@ -637,6 +648,7 @@ function ScheduleEmployeeRowView({
     onCreateShift,
     onEditShift,
     dragAndDropEnabled,
+    groupBy,
     onMoveShift,
     draggedShift,
     onDragShiftChange,
@@ -678,6 +690,9 @@ function ScheduleEmployeeRowView({
 
     dragAndDropEnabled:
         boolean
+
+    groupBy:
+        ScheduleGroupBy
 
     onMoveShift: (
         context:
@@ -736,7 +751,18 @@ function ScheduleEmployeeRowView({
                     const dropTargetKey =
                         `${row.id}:${dayKey}`
 
+                    const canDropShift =
+                        dragAndDropEnabled &&
+                        draggedShift != null &&
+                        isShiftDropAllowed({
+                            groupBy,
+                            shift:
+                                draggedShift,
+                            row,
+                        })
+
                     const isActiveDropTarget =
+                        canDropShift &&
                         dragTargetKey ===
                         dropTargetKey
 
@@ -758,8 +784,11 @@ function ScheduleEmployeeRowView({
 
                             onDragOver={(event) => {
                                 if (
-                                    !dragAndDropEnabled
+                                    !canDropShift
                                 ) {
+                                    event.dataTransfer.dropEffect =
+                                        'none'
+
                                     return
                                 }
 
@@ -797,7 +826,8 @@ function ScheduleEmployeeRowView({
 
                             onDrop={(event) => {
                                 if (
-                                    !dragAndDropEnabled
+                                    !canDropShift ||
+                                    !draggedShift
                                 ) {
                                     return
                                 }
@@ -807,10 +837,6 @@ function ScheduleEmployeeRowView({
                                 onDragTargetChange(
                                     null,
                                 )
-
-                                if (!draggedShift) {
-                                    return
-                                }
 
                                 onMoveShift({
                                     shift:
@@ -2023,27 +2049,21 @@ function buildEmployeeRowsForGroup({
                 null,
         )
 
-    if (
-        openShifts.length >
-        0
-    ) {
+    rows.push(
+        createOpenShiftRow({
+            id:
+                `${groupId}:open`,
 
-        rows.push(
-            createOpenShiftRow({
-                id:
-                    `${groupId}:open`,
+            shifts:
+                openShifts,
 
-                shifts:
-                    openShifts,
+            clientId,
 
-                clientId,
+            locationId,
 
-                locationId,
-
-                siteId,
-            }),
-        )
-    }
+            siteId,
+        }),
+    )
 
     return rows
 }
@@ -2154,6 +2174,59 @@ function createOpenShiftRow({
         siteId,
 
         shifts,
+    }
+}
+
+/*
+ * ------------------------------------------------
+ * Shift Drop Scope
+ * ------------------------------------------------
+ *
+ * Employee grouping:
+ * Any employee/open-shift row is a valid target.
+ *
+ * Client/Location/Site grouping:
+ * A shift may only move between rows that belong
+ * to the same grouping entity as the shift.
+ */
+
+function isShiftDropAllowed({
+    groupBy,
+    shift,
+    row,
+}: {
+    groupBy:
+        ScheduleGroupBy
+
+    shift:
+        Shift
+
+    row:
+        ScheduleEmployeeRow
+}): boolean {
+
+    switch (groupBy) {
+
+        case 'employee':
+            return true
+
+        case 'client':
+            return (
+                row.clientId ===
+                shift.clientId
+            )
+
+        case 'location':
+            return (
+                row.locationId ===
+                shift.locationId
+            )
+
+        case 'site':
+            return (
+                row.siteId ===
+                shift.siteId
+            )
     }
 }
 
