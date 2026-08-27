@@ -15,6 +15,15 @@ import {
 } from '../components/ScheduleGrid'
 
 import {
+    EditShiftModal,
+    type EditShiftFormValue,
+} from '../components/EditShiftModal'
+
+import {
+    useUpdateShift,
+} from '../hooks/useUpdateShift'
+
+import {
     CreateShiftModal,
     type CreateShiftFormValue,
     type CreateShiftBreakFormValue,
@@ -51,6 +60,7 @@ import {
 import {
     useCreateShift,
 } from '../hooks/useCreateShift'
+import type { Shift } from '../types'
 
 export function SchedulePage() {
 
@@ -60,6 +70,8 @@ export function SchedulePage() {
     const createShift =
         useCreateShift()
 
+    const updateShift =
+        useUpdateShift()
     /*
      * ------------------------------------------------
      * Branches
@@ -226,6 +238,106 @@ export function SchedulePage() {
      * API integration will replace this temporary
      * console.log.
      */
+    async function handleEditShiftSubmit(
+        value:
+            EditShiftFormValue,
+    ) {
+
+        if (!editShift) {
+            return
+        }
+
+        const startLocalDateTime =
+            `${value.date}T${value.startTime}:00`
+
+        const startDate =
+            new Date(
+                `${value.date}T${value.startTime}:00`,
+            )
+
+        const endDate =
+            new Date(
+                `${value.date}T${value.endTime}:00`,
+            )
+
+        /*
+         * Overnight Shift.
+         */
+
+        if (
+            endDate <=
+            startDate
+        ) {
+
+            endDate.setDate(
+                endDate.getDate() +
+                1,
+            )
+        }
+
+        const endLocalDateTime =
+            toLocalDateTimeString(
+                endDate,
+            )
+
+        const breaks =
+            value.breaks.map(
+                (breakItem) =>
+                    buildShiftBreakRequest(
+                        value.date,
+                        breakItem,
+                    ),
+            )
+
+        try {
+
+            await updateShift
+                .mutateAsync({
+                    shiftId:
+                        editShift.id,
+
+                    request: {
+                        version:
+                            editShift.version,
+
+                        branchId:
+                            value.branchId,
+
+                        clientId:
+                            value.clientId,
+
+                        locationId:
+                            value.locationId,
+
+                        siteId:
+                            value.siteId,
+
+                        employeeId:
+                            value.employeeId,
+
+                        startLocalDateTime,
+
+                        endLocalDateTime,
+
+                        notes:
+                            value.notes,
+
+                        breaks,
+                    },
+                })
+
+            setEditShift(
+                null,
+            )
+
+        } catch {
+
+            /*
+             * Mutation error is displayed
+             * by EditShiftModal.
+             */
+        }
+    }
 
     function handlePublishWeek() {
 
@@ -369,6 +481,13 @@ export function SchedulePage() {
              */
         }
     }
+
+    const [
+        editShift,
+        setEditShift,
+    ] = useState<Shift | null>(
+        null,
+    )
 
     /*
      * ------------------------------------------------
@@ -520,7 +639,7 @@ export function SchedulePage() {
                                     {shifts.length}{' '}
 
                                     {shifts.length ===
-                                    1
+                                        1
                                         ? 'shift'
                                         : 'shifts'}
 
@@ -537,15 +656,15 @@ export function SchedulePage() {
                         employeesQuery.isLoading
                     ) && (
 
-                        <div className="px-6 py-20 text-center">
+                            <div className="px-6 py-20 text-center">
 
-                            <p className="text-sm text-gray-500">
-                                Loading schedule...
-                            </p>
+                                <p className="text-sm text-gray-500">
+                                    Loading schedule...
+                                </p>
 
-                        </div>
+                            </div>
 
-                    )}
+                        )}
 
                     {/* Error */}
 
@@ -554,19 +673,19 @@ export function SchedulePage() {
                         employeesQuery.isError
                     ) && (
 
-                        <div className="px-6 py-20 text-center">
+                            <div className="px-6 py-20 text-center">
 
-                            <p className="text-sm font-semibold text-gray-900">
-                                Unable to load schedule
-                            </p>
+                                <p className="text-sm font-semibold text-gray-900">
+                                    Unable to load schedule
+                                </p>
 
-                            <p className="mt-1 text-sm text-gray-500">
-                                Please try again.
-                            </p>
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Please try again.
+                                </p>
 
-                        </div>
+                            </div>
 
-                    )}
+                        )}
 
                     {/* Loaded */}
 
@@ -596,6 +715,9 @@ export function SchedulePage() {
 
                                 onCreateShift={
                                     setCreateShiftContext
+                                }
+                                onEditShift={
+                                    setEditShift
                                 }
                             />
 
@@ -680,6 +802,43 @@ export function SchedulePage() {
 
                 )}
 
+
+
+            {editShift && (
+
+                <EditShiftModal
+                    shift={
+                        editShift
+                    }
+
+                    employees={
+                        employees
+                    }
+
+                    onClose={() =>
+                        setEditShift(
+                            null,
+                        )
+                    }
+
+                    onSubmit={
+                        handleEditShiftSubmit
+                    }
+
+                    isSubmitting={
+                        updateShift.isPending
+                    }
+
+                    errorMessage={
+                        updateShift.isError
+                            ? 'Unable to update shift.'
+                            : null
+                    }
+                />
+
+            )}
+
+
         </section>
     )
 }
@@ -702,6 +861,8 @@ export function SchedulePage() {
  * which is what the backend expects.
  */
 
+
+
 function buildShiftBreakRequest(
     date: string,
     breakItem:
@@ -720,7 +881,7 @@ function buildShiftBreakRequest(
 
     end.setMinutes(
         end.getMinutes() +
-            breakItem.durationMinutes,
+        breakItem.durationMinutes,
     )
 
     return {
@@ -892,3 +1053,6 @@ function formatGroupBy(
             return 'Site'
     }
 }
+
+
+

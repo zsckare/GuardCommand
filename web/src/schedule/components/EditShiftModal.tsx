@@ -1,0 +1,214 @@
+import {
+    useMemo,
+} from 'react'
+
+import type {
+    Employee,
+} from '../../employees/types'
+
+import type {
+    Shift,
+} from '../types'
+
+import {
+    ShiftFormModal,
+    type ShiftFormValue,
+} from './ShiftFormModal'
+
+export type EditShiftFormValue =
+    ShiftFormValue
+
+type EditShiftModalProps = {
+    shift: Shift
+
+    employees: Employee[]
+
+    onClose: () => void
+
+    onSubmit: (
+        value:
+            EditShiftFormValue,
+    ) =>
+        void |
+        Promise<void>
+
+    isSubmitting?: boolean
+
+    errorMessage?:
+        string | null
+}
+
+export function EditShiftModal({
+    shift,
+    employees,
+    onClose,
+    onSubmit,
+    isSubmitting = false,
+    errorMessage = null,
+}: EditShiftModalProps) {
+
+    const initialValues =
+        useMemo(
+            () => {
+
+                const start =
+                    parseLocalDateTime(
+                        shift.startLocalDateTime,
+                    )
+
+                const end =
+                    parseLocalDateTime(
+                        shift.endLocalDateTime,
+                    )
+
+                return {
+                    employeeId:
+                        shift.employeeId,
+
+                    date:
+                        start.date,
+
+                    startTime:
+                        start.time,
+
+                    endTime:
+                        end.time,
+
+                    clientId:
+                        shift.clientId,
+
+                    locationId:
+                        shift.locationId,
+
+                    siteId:
+                        shift.siteId,
+
+                    notes:
+                        shift.notes,
+
+                    breaks:
+                        shift.breaks.map(
+                            (
+                                breakItem,
+                            ) => {
+
+                                const breakStart =
+                                    breakItem
+                                        .startLocalDateTime
+                                        ? parseLocalDateTime(
+                                            breakItem
+                                                .startLocalDateTime,
+                                        )
+                                        : null
+
+                                return {
+                                    /*
+                                     * This ID is only used
+                                     * by React/form state.
+                                     *
+                                     * The backend replaces
+                                     * Shift Breaks when the
+                                     * Shift is updated.
+                                     */
+                                    id:
+                                        breakItem.id,
+
+                                    breakTypeId:
+                                        breakItem
+                                            .breakTypeId,
+
+                                    startTime:
+                                        breakStart
+                                            ?.time ??
+                                        '',
+
+                                    durationMinutes:
+                                        breakItem
+                                            .durationMinutes,
+                                }
+                            },
+                        ),
+                }
+            },
+            [
+                shift,
+            ],
+        )
+
+    return (
+        <ShiftFormModal
+            title="Edit Shift"
+
+            description="Update the shift details."
+
+            submitLabel="Save Changes"
+
+            submittingLabel="Saving..."
+
+            branchId={
+                shift.branchId
+            }
+
+            employees={
+                employees
+            }
+
+            initialValues={
+                initialValues
+            }
+
+            onClose={
+                onClose
+            }
+
+            onSubmit={
+                onSubmit
+            }
+
+            isSubmitting={
+                isSubmitting
+            }
+
+            errorMessage={
+                errorMessage
+            }
+        />
+    )
+}
+
+function parseLocalDateTime(
+    value: string,
+): {
+    date: string
+    time: string
+} {
+
+    /*
+     * Backend LocalDateTime values look like:
+     *
+     * 2026-08-27T08:00
+     * 2026-08-27T08:00:00
+     *
+     * We intentionally do not create a JS Date
+     * here because these values represent local
+     * schedule time, not UTC.
+     */
+
+    const [
+        date = '',
+        timeValue = '',
+    ] =
+        value.split(
+            'T',
+        )
+
+    return {
+        date,
+
+        time:
+            timeValue.substring(
+                0,
+                5,
+            ),
+    }
+}

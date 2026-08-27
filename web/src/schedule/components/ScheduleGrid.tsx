@@ -27,6 +27,10 @@ type ScheduleGridProps = {
         context:
             ScheduleCreateShiftContext,
     ) => void
+
+    onEditShift: (
+        shift: Shift,
+    ) => void
 }
 
 export function ScheduleGrid({
@@ -35,6 +39,7 @@ export function ScheduleGrid({
     shifts,
     employeeFilterId,
     onCreateShift,
+    onEditShift,
 }: ScheduleGridProps) {
 
     const days =
@@ -156,6 +161,9 @@ export function ScheduleGrid({
                     onCreateShift={
                         onCreateShift
                     }
+                    onEditShift={
+                        onEditShift
+                    }
                 />
 
                 {/* Employees */}
@@ -197,6 +205,9 @@ export function ScheduleGrid({
                                 onCreateShift={
                                     onCreateShift
                                 }
+                                onEditShift={
+                                    onEditShift
+                                }
                             />
                         )
                     },
@@ -234,6 +245,7 @@ function ScheduleRow({
     days,
     shifts,
     onCreateShift,
+    onEditShift,
 }: {
     title: string
 
@@ -249,6 +261,10 @@ function ScheduleRow({
     onCreateShift: (
         context:
             ScheduleCreateShiftContext,
+    ) => void
+
+    onEditShift: (
+        shift: Shift,
     ) => void
 }) {
 
@@ -325,6 +341,9 @@ function ScheduleRow({
                                             shift={
                                                 shift
                                             }
+                                            onEditShift={
+                                                onEditShift
+                                            }
                                         />
 
                                     ),
@@ -356,13 +375,33 @@ function ScheduleRow({
 
 function ShiftCard({
     shift,
+    onEditShift,
 }: {
     shift: Shift
+
+    onEditShift: (
+        shift: Shift,
+    ) => void
 }) {
 
     return (
         <button
             type="button"
+
+            /*
+             * A normal click opens the
+             * existing Shift for editing.
+             */
+            onClick={(
+                event,
+            ) => {
+
+                event.stopPropagation()
+
+                onEditShift(
+                    shift,
+                )
+            }}
 
             /*
              * Prevent a double-click on an
@@ -372,11 +411,16 @@ function ShiftCard({
             onDoubleClick={(
                 event,
             ) => {
+
                 event.stopPropagation()
             }}
 
             className={[
-                'w-full rounded-lg border px-2.5 py-2 text-left shadow-xs transition hover:bg-gray-50',
+                'w-full rounded-lg border px-2.5 py-2 text-left shadow-xs transition',
+
+                'hover:border-gray-400 hover:bg-gray-50',
+
+                'focus:outline-none focus:ring-2 focus:ring-gray-200',
 
                 shift.publicationStatus ===
                 'PUBLISHED'

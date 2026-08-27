@@ -85,3 +85,46 @@ export async function createShift(
     )
 }
 
+
+export type UpdateShiftRequest = {
+    version: number
+
+    branchId: string
+    clientId: string
+    locationId: string
+
+    siteId:
+        string | null
+
+    employeeId:
+        string | null
+
+    startLocalDateTime: string
+    endLocalDateTime: string
+
+    notes:
+        string | null
+
+    breaks: {
+        breakTypeId: string
+
+        startLocalDateTime:
+            string | null
+
+        endLocalDateTime:
+            string | null
+
+        durationMinutes: number
+    }[]
+}
+
+export async function updateShift(
+    shiftId: string,
+    request: UpdateShiftRequest,
+): Promise<Shift> {
+
+    return apiClient.put<Shift>(
+        `/api/v1/schedule/shifts/${shiftId}`,
+        request,
+    )
+}
