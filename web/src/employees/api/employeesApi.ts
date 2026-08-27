@@ -5,8 +5,12 @@ import {
 import type {
     CreateEmployeeRequest,
     Employee,
+    EmployeeAvailability,
+    EmployeeAvailabilityException,
     EmployeeBranchAccess,
     EmployeeRolesResponse,
+    UpdateEmployeeAvailabilityExceptionRequest,
+    UpdateEmployeeAvailabilityRequest,
     UpdateEmployeeBranchAccessRequest,
     UpdateEmployeeRequest,
     UpdateEmployeeRolesRequest,
@@ -108,4 +112,63 @@ export const employeesApi = {
             request,
         )
     },
+
+    getAvailability(
+        employeeId: string,
+    ): Promise<EmployeeAvailability> {
+
+        return apiClient.get<EmployeeAvailability>(
+            `/api/v1/employees/${employeeId}/availability`,
+        )
+    },
+
+    updateAvailability(
+        employeeId: string,
+        request: UpdateEmployeeAvailabilityRequest,
+    ): Promise<EmployeeAvailability> {
+
+        return apiClient.put<EmployeeAvailability>(
+            `/api/v1/employees/${employeeId}/availability`,
+            request,
+        )
+    },
+
+    getAvailabilityExceptions(
+        employeeId: string,
+        from: string,
+        to: string,
+    ): Promise<EmployeeAvailabilityException[]> {
+
+        const params = new URLSearchParams({
+            from,
+            to,
+        })
+
+        return apiClient.get<EmployeeAvailabilityException[]>(
+            `/api/v1/employees/${employeeId}/availability/exceptions?${params.toString()}`,
+        )
+    },
+
+    updateAvailabilityException(
+        employeeId: string,
+        date: string,
+        request: UpdateEmployeeAvailabilityExceptionRequest,
+    ): Promise<EmployeeAvailabilityException> {
+
+        return apiClient.put<EmployeeAvailabilityException>(
+            `/api/v1/employees/${employeeId}/availability/exceptions/${date}`,
+            request,
+        )
+    },
+
+    deleteAvailabilityException(
+        employeeId: string,
+        date: string,
+    ): Promise<void> {
+
+        return apiClient.delete<void>(
+            `/api/v1/employees/${employeeId}/availability/exceptions/${date}`,
+        )
+    },
+
 }

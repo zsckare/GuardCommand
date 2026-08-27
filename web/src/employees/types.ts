@@ -92,3 +92,54 @@ export type EmployeeBranchAccess = {
 export type UpdateEmployeeBranchAccessRequest = {
     branchIds: string[]
 }
+export type EmployeeAvailabilityDay =
+    | 'MONDAY'
+    | 'TUESDAY'
+    | 'WEDNESDAY'
+    | 'THURSDAY'
+    | 'FRIDAY'
+    | 'SATURDAY'
+    | 'SUNDAY'
+
+export type EmployeeAvailabilityRule = {
+    id: string
+    dayOfWeek: EmployeeAvailabilityDay
+    startTime: string
+    endTime: string
+}
+
+export type EmployeeAvailability = {
+    employeeId: string
+    rules: EmployeeAvailabilityRule[]
+}
+
+export type EmployeeAvailabilityRuleRequest = {
+    dayOfWeek: EmployeeAvailabilityDay
+    startTime: string
+    endTime: string
+}
+
+export type UpdateEmployeeAvailabilityRequest = {
+    rules: EmployeeAvailabilityRuleRequest[]
+}
+
+export type EmployeeAvailabilityExceptionWindow = {
+    id: string
+    startTime: string
+    endTime: string
+}
+
+export type EmployeeAvailabilityException = {
+    employeeId: string
+    date: string
+    available: boolean
+    windows: EmployeeAvailabilityExceptionWindow[]
+}
+
+export type UpdateEmployeeAvailabilityExceptionRequest = {
+    available: boolean
+    windows: Array<{
+        startTime: string
+        endTime: string
+    }>
+}

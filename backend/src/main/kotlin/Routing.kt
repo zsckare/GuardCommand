@@ -38,6 +38,11 @@ import com.modules.employee.EmployeeService
 import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import com.modules.employee.branchaccess.EmployeeBranchAccessService
 import com.modules.employee.employeeRoutes
+import com.modules.employeeavailability.EmployeeAvailabilityExceptionRepository
+import com.modules.employeeavailability.EmployeeAvailabilityManagementService
+import com.modules.employeeavailability.EmployeeAvailabilityRuleRepository
+import com.modules.employeeavailability.EmployeeAvailabilityService
+import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
@@ -528,6 +533,29 @@ fun Application.configureRouting() {
                 companyRepository,
         )
 
+    val employeeAvailabilityRuleRepository =
+        EmployeeAvailabilityRuleRepository()
+
+    val employeeAvailabilityExceptionRepository =
+        EmployeeAvailabilityExceptionRepository()
+
+    val employeeAvailabilityManagementService =
+        EmployeeAvailabilityManagementService(
+            ruleRepository =
+                employeeAvailabilityRuleRepository,
+
+            exceptionRepository =
+                employeeAvailabilityExceptionRepository,
+        )
+
+    val employeeAvailabilityService =
+        EmployeeAvailabilityService(
+            ruleRepository =
+                employeeAvailabilityRuleRepository,
+
+            exceptionRepository =
+                employeeAvailabilityExceptionRepository,
+        )
 
     val breakTypeService =
         BreakTypeService(
@@ -736,6 +764,13 @@ fun Application.configureRouting() {
         breakTypeRoutes(
             service =
                 breakTypeService,
+
+            authorizationService =
+                authorizationService,
+        )
+        employeeAvailabilityRoutes(
+            service =
+                employeeAvailabilityManagementService,
 
             authorizationService =
                 authorizationService,

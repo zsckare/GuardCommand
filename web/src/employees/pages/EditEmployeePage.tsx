@@ -16,6 +16,7 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { EmployeeAvailabilityEditor } from '../components/EmployeeAvailabilityEditor'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { useBranches } from '../../branches/hooks/useBranches'
 import { useRoles } from '../../roles/hooks/useRoles'
@@ -1155,6 +1156,12 @@ export function EditEmployeePage() {
                         </div>
                     </div>
                 </form>
+            )}
+
+            {canUpdate && (
+                <EmployeeAvailabilityEditor
+                    employeeId={employee.id}
+                />
             )}
 
             {/* Roles */}

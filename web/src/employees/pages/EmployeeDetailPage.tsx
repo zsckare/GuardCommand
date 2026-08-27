@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { EmployeeAvailabilitySummary } from '../components/EmployeeAvailabilitySummary'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { useBranches } from '../../branches/hooks/useBranches'
 import { useEmployee } from '../hooks/useEmployee'
@@ -301,6 +302,10 @@ export function EmployeeDetailPage() {
                     />
                 </div>
             </div>
+
+            <EmployeeAvailabilitySummary
+                employeeId={employee.id}
+            />
 
             {/* Roles */}
             <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
