@@ -61,6 +61,7 @@ import {
     useCreateShift,
 } from '../hooks/useCreateShift'
 import type { Shift } from '../types'
+import { useCancelShift } from '../hooks/useCancelShift'
 
 export function SchedulePage() {
 
@@ -72,6 +73,8 @@ export function SchedulePage() {
 
     const updateShift =
         useUpdateShift()
+    const cancelShift =
+        useCancelShift()
     /*
      * ------------------------------------------------
      * Branches
@@ -335,6 +338,47 @@ export function SchedulePage() {
             /*
              * Mutation error is displayed
              * by EditShiftModal.
+             */
+        }
+    }
+
+    async function handleCancelShift() {
+
+        if (!editShift) {
+            return
+        }
+
+        const confirmed =
+            window.confirm(
+                'Are you sure you want to cancel this shift?',
+            )
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+
+            await cancelShift
+                .mutateAsync({
+                    shiftId:
+                        editShift.id,
+
+                    request: {
+                        version:
+                            editShift.version,
+                    },
+                })
+
+            setEditShift(
+                null,
+            )
+
+        } catch {
+
+            /*
+             * Mutation error is displayed
+             * in EditShiftModal.
              */
         }
     }
@@ -825,14 +869,22 @@ export function SchedulePage() {
                         handleEditShiftSubmit
                     }
 
+                    onCancelShift={
+                        handleCancelShift
+                    }
                     isSubmitting={
                         updateShift.isPending
+                    }
+                    isCancelling={
+                        cancelShift.isPending
                     }
 
                     errorMessage={
                         updateShift.isError
                             ? 'Unable to update shift.'
-                            : null
+                            : cancelShift.isError
+                                ? 'Unable to cancel shift.'
+                                : null
                     }
                 />
 

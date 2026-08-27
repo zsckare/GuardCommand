@@ -1,3 +1,5 @@
+// src/schedule/components/ShiftFormModal.tsx
+
 import {
     useEffect,
     useState,
@@ -111,6 +113,9 @@ type ShiftFormModalProps = {
 
     errorMessage?:
         string | null
+
+    secondaryAction?:
+        ReactNode
 }
 
 export function ShiftFormModal({
@@ -125,6 +130,7 @@ export function ShiftFormModal({
     onSubmit,
     isSubmitting = false,
     errorMessage = null,
+    secondaryAction,
 }: ShiftFormModalProps) {
 
     /*
@@ -562,6 +568,7 @@ export function ShiftFormModal({
                         breakId
                             ? {
                                 ...item,
+
                                 startTime:
                                     value,
                             }
@@ -583,6 +590,7 @@ export function ShiftFormModal({
                         breakId
                             ? {
                                 ...item,
+
                                 durationMinutes,
                             }
                             : item,
@@ -768,9 +776,16 @@ export function ShiftFormModal({
         })
     }
 
+    /*
+     * ------------------------------------------------
+     * Render
+     * ------------------------------------------------
+     */
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-4"
+
             onMouseDown={(
                 event,
             ) => {
@@ -812,12 +827,15 @@ export function ShiftFormModal({
 
                     <button
                         type="button"
+
                         onClick={
                             onClose
                         }
+
                         disabled={
                             isSubmitting
                         }
+
                         className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         Close
@@ -829,6 +847,7 @@ export function ShiftFormModal({
                     onSubmit={
                         handleSubmit
                     }
+
                     className="flex min-h-0 flex-1 flex-col"
                 >
 
@@ -844,6 +863,7 @@ export function ShiftFormModal({
                                 value={
                                     employeeId
                                 }
+
                                 onChange={(
                                     event,
                                 ) =>
@@ -853,6 +873,11 @@ export function ShiftFormModal({
                                             .value,
                                     )
                                 }
+
+                                disabled={
+                                    isSubmitting
+                                }
+
                                 className={
                                     inputClass
                                 }
@@ -871,6 +896,7 @@ export function ShiftFormModal({
                                             key={
                                                 employee.id
                                             }
+
                                             value={
                                                 employee.id
                                             }
@@ -904,9 +930,11 @@ export function ShiftFormModal({
 
                                 <input
                                     type="date"
+
                                     value={
                                         date
                                     }
+
                                     onChange={(
                                         event,
                                     ) =>
@@ -916,6 +944,11 @@ export function ShiftFormModal({
                                                 .value,
                                         )
                                     }
+
+                                    disabled={
+                                        isSubmitting
+                                    }
+
                                     className={
                                         inputClass
                                     }
@@ -930,9 +963,11 @@ export function ShiftFormModal({
 
                                 <input
                                     type="time"
+
                                     value={
                                         startTime
                                     }
+
                                     onChange={(
                                         event,
                                     ) =>
@@ -942,6 +977,11 @@ export function ShiftFormModal({
                                                 .value,
                                         )
                                     }
+
+                                    disabled={
+                                        isSubmitting
+                                    }
+
                                     className={
                                         inputClass
                                     }
@@ -956,9 +996,11 @@ export function ShiftFormModal({
 
                                 <input
                                     type="time"
+
                                     value={
                                         endTime
                                     }
+
                                     onChange={(
                                         event,
                                     ) =>
@@ -968,6 +1010,11 @@ export function ShiftFormModal({
                                                 .value,
                                         )
                                     }
+
+                                    disabled={
+                                        isSubmitting
+                                    }
+
                                     className={
                                         inputClass
                                     }
@@ -988,6 +1035,7 @@ export function ShiftFormModal({
                                 value={
                                     clientId
                                 }
+
                                 onChange={(
                                     event,
                                 ) =>
@@ -997,10 +1045,13 @@ export function ShiftFormModal({
                                             .value,
                                     )
                                 }
+
                                 disabled={
+                                    isSubmitting ||
                                     clientsQuery
                                         .isLoading
                                 }
+
                                 className={
                                     inputClass
                                 }
@@ -1022,6 +1073,7 @@ export function ShiftFormModal({
                                             key={
                                                 client.id
                                             }
+
                                             value={
                                                 client.id
                                             }
@@ -1047,6 +1099,7 @@ export function ShiftFormModal({
                                 value={
                                     locationId
                                 }
+
                                 onChange={(
                                     event,
                                 ) =>
@@ -1056,11 +1109,14 @@ export function ShiftFormModal({
                                             .value,
                                     )
                                 }
+
                                 disabled={
+                                    isSubmitting ||
                                     !clientId ||
                                     locationsQuery
                                         .isLoading
                                 }
+
                                 className={
                                     inputClass
                                 }
@@ -1084,6 +1140,7 @@ export function ShiftFormModal({
                                             key={
                                                 location.id
                                             }
+
                                             value={
                                                 location.id
                                             }
@@ -1108,6 +1165,7 @@ export function ShiftFormModal({
                                 value={
                                     siteId
                                 }
+
                                 onChange={(
                                     event,
                                 ) =>
@@ -1117,11 +1175,14 @@ export function ShiftFormModal({
                                             .value,
                                     )
                                 }
+
                                 disabled={
+                                    isSubmitting ||
                                     !locationId ||
                                     sitesQuery
                                         .isLoading
                                 }
+
                                 className={
                                     inputClass
                                 }
@@ -1145,6 +1206,7 @@ export function ShiftFormModal({
                                             key={
                                                 site.id
                                             }
+
                                             value={
                                                 site.id
                                             }
@@ -1185,16 +1247,20 @@ export function ShiftFormModal({
 
                                 <button
                                     type="button"
+
                                     onClick={
                                         handleAddBreak
                                     }
+
                                     disabled={
+                                        isSubmitting ||
                                         breakTypesQuery
                                             .isLoading ||
                                         availableBreakTypes
                                             .length ===
                                             0
                                     }
+
                                     className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     {breakTypesQuery
@@ -1230,6 +1296,7 @@ export function ShiftFormModal({
                                                 key={
                                                     breakItem.id
                                                 }
+
                                                 className="rounded-lg border border-gray-200 bg-gray-50 p-4"
                                             >
 
@@ -1243,14 +1310,17 @@ export function ShiftFormModal({
 
                                                     <button
                                                         type="button"
+
                                                         onClick={() =>
                                                             handleRemoveBreak(
                                                                 breakItem.id,
                                                             )
                                                         }
+
                                                         disabled={
                                                             isSubmitting
                                                         }
+
                                                         className="text-xs font-semibold text-red-600 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
                                                         Remove
@@ -1269,6 +1339,7 @@ export function ShiftFormModal({
                                                             value={
                                                                 breakItem.breakTypeId
                                                             }
+
                                                             onChange={(
                                                                 event,
                                                             ) =>
@@ -1279,9 +1350,11 @@ export function ShiftFormModal({
                                                                         .value,
                                                                 )
                                                             }
+
                                                             disabled={
                                                                 isSubmitting
                                                             }
+
                                                             className={
                                                                 inputClass
                                                             }
@@ -1300,6 +1373,7 @@ export function ShiftFormModal({
                                                                         key={
                                                                             breakType.id
                                                                         }
+
                                                                         value={
                                                                             breakType.id
                                                                         }
@@ -1321,9 +1395,11 @@ export function ShiftFormModal({
 
                                                         <input
                                                             type="time"
+
                                                             value={
                                                                 breakItem.startTime
                                                             }
+
                                                             onChange={(
                                                                 event,
                                                             ) =>
@@ -1334,9 +1410,11 @@ export function ShiftFormModal({
                                                                         .value,
                                                                 )
                                                             }
+
                                                             disabled={
                                                                 isSubmitting
                                                             }
+
                                                             className={
                                                                 inputClass
                                                             }
@@ -1353,15 +1431,19 @@ export function ShiftFormModal({
 
                                                             <input
                                                                 type="number"
+
                                                                 min={
                                                                     1
                                                                 }
+
                                                                 step={
                                                                     1
                                                                 }
+
                                                                 value={
                                                                     breakItem.durationMinutes
                                                                 }
+
                                                                 onChange={(
                                                                     event,
                                                                 ) =>
@@ -1374,9 +1456,11 @@ export function ShiftFormModal({
                                                                         ),
                                                                     )
                                                                 }
+
                                                                 disabled={
                                                                     isSubmitting
                                                                 }
+
                                                                 className={`${inputClass} pr-12`}
                                                             />
 
@@ -1424,6 +1508,7 @@ export function ShiftFormModal({
                                 value={
                                     notes
                                 }
+
                                 onChange={(
                                     event,
                                 ) =>
@@ -1433,10 +1518,17 @@ export function ShiftFormModal({
                                             .value,
                                     )
                                 }
+
                                 rows={
                                     3
                                 }
+
+                                disabled={
+                                    isSubmitting
+                                }
+
                                 placeholder="Optional shift notes"
+
                                 className={
                                     inputClass
                                 }
@@ -1476,32 +1568,49 @@ export function ShiftFormModal({
 
                     {/* Footer */}
 
-                    <div className="flex items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+                    <div className="flex items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
 
-                        <button
-                            type="button"
-                            onClick={
-                                onClose
-                            }
-                            disabled={
-                                isSubmitting
-                            }
-                            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Cancel
-                        </button>
+                        {/* Secondary Action */}
 
-                        <button
-                            type="submit"
-                            disabled={
-                                isSubmitting
-                            }
-                            className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {isSubmitting
-                                ? submittingLabel
-                                : submitLabel}
-                        </button>
+                        <div>
+                            {secondaryAction}
+                        </div>
+
+                        {/* Main Actions */}
+
+                        <div className="flex items-center gap-3">
+
+                            <button
+                                type="button"
+
+                                onClick={
+                                    onClose
+                                }
+
+                                disabled={
+                                    isSubmitting
+                                }
+
+                                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="submit"
+
+                                disabled={
+                                    isSubmitting
+                                }
+
+                                className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {isSubmitting
+                                    ? submittingLabel
+                                    : submitLabel}
+                            </button>
+
+                        </div>
 
                     </div>
 
@@ -1519,7 +1628,9 @@ function Field({
     children,
 }: {
     label: string
+
     required?: boolean
+
     children:
         ReactNode
 }) {

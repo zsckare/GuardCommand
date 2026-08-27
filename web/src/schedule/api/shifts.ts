@@ -128,3 +128,18 @@ export async function updateShift(
         request,
     )
 }
+
+export type CancelShiftRequest = {
+    version: number
+}
+
+export async function cancelShift(
+    shiftId: string,
+    request: CancelShiftRequest,
+): Promise<Shift> {
+
+    return apiClient.post<Shift>(
+        `/api/v1/schedule/shifts/${shiftId}/cancel`,
+        request,
+    )
+}

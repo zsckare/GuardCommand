@@ -32,7 +32,13 @@ type EditShiftModalProps = {
         void |
         Promise<void>
 
+    onCancelShift: () =>
+        void |
+        Promise<void>
+
     isSubmitting?: boolean
+
+    isCancelling?: boolean
 
     errorMessage?:
         string | null
@@ -43,9 +49,17 @@ export function EditShiftModal({
     employees,
     onClose,
     onSubmit,
+    onCancelShift,
     isSubmitting = false,
+    isCancelling = false,
     errorMessage = null,
 }: EditShiftModalProps) {
+
+    /*
+     * ------------------------------------------------
+     * Initial Values
+     * ------------------------------------------------
+     */
 
     const initialValues =
         useMemo(
@@ -103,13 +117,15 @@ export function EditShiftModal({
 
                                 return {
                                     /*
-                                     * This ID is only used
-                                     * by React/form state.
+                                     * This ID is only
+                                     * used by React/form
+                                     * state.
                                      *
                                      * The backend replaces
                                      * Shift Breaks when the
                                      * Shift is updated.
                                      */
+
                                     id:
                                         breakItem.id,
 
@@ -134,6 +150,12 @@ export function EditShiftModal({
                 shift,
             ],
         )
+
+    /*
+     * ------------------------------------------------
+     * Render
+     * ------------------------------------------------
+     */
 
     return (
         <ShiftFormModal
@@ -166,15 +188,42 @@ export function EditShiftModal({
             }
 
             isSubmitting={
-                isSubmitting
+                isSubmitting ||
+                isCancelling
             }
 
             errorMessage={
                 errorMessage
             }
+
+            secondaryAction={
+
+                <button
+                    type="button"
+                    onClick={
+                        onCancelShift
+                    }
+                    disabled={
+                        isSubmitting ||
+                        isCancelling
+                    }
+                    className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 shadow-xs hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {isCancelling
+                        ? 'Cancelling...'
+                        : 'Cancel Shift'}
+                </button>
+
+            }
         />
     )
 }
+
+/*
+ * ------------------------------------------------
+ * Local DateTime Parser
+ * ------------------------------------------------
+ */
 
 function parseLocalDateTime(
     value: string,
