@@ -6,6 +6,13 @@ import type {
     Shift,
 } from '../types'
 
+export type ScheduleCreateShiftContext = {
+    employeeId:
+        string | null
+
+    date: Date
+}
+
 type ScheduleGridProps = {
     rangeStart: Date
 
@@ -15,6 +22,11 @@ type ScheduleGridProps = {
 
     employeeFilterId:
         string | null
+
+    onCreateShift: (
+        context:
+            ScheduleCreateShiftContext,
+    ) => void
 }
 
 export function ScheduleGrid({
@@ -22,6 +34,7 @@ export function ScheduleGrid({
     employees,
     shifts,
     employeeFilterId,
+    onCreateShift,
 }: ScheduleGridProps) {
 
     const days =
@@ -69,9 +82,11 @@ export function ScheduleGrid({
                 <div className="grid grid-cols-[220px_repeat(7,minmax(125px,1fr))] border-b border-gray-200 bg-gray-50">
 
                     <div className="border-r border-gray-200 px-4 py-3">
+
                         <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                             Employee
                         </span>
+
                     </div>
 
                     {days.map(
@@ -85,7 +100,9 @@ export function ScheduleGrid({
                                 }
                                 className="border-r border-gray-200 px-3 py-3 text-center last:border-r-0"
                             >
+
                                 <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+
                                     {new Intl.DateTimeFormat(
                                         'en-US',
                                         {
@@ -95,9 +112,11 @@ export function ScheduleGrid({
                                     ).format(
                                         day,
                                     )}
+
                                 </div>
 
                                 <div className="mt-1 text-sm font-semibold text-gray-900">
+
                                     {new Intl.DateTimeFormat(
                                         'en-US',
                                         {
@@ -110,7 +129,9 @@ export function ScheduleGrid({
                                     ).format(
                                         day,
                                     )}
+
                                 </div>
+
                             </div>
 
                         ),
@@ -123,8 +144,18 @@ export function ScheduleGrid({
                 <ScheduleRow
                     title="Open Shifts"
                     subtitle="Unassigned"
-                    days={days}
-                    shifts={openShifts}
+                    employeeId={
+                        null
+                    }
+                    days={
+                        days
+                    }
+                    shifts={
+                        openShifts
+                    }
+                    onCreateShift={
+                        onCreateShift
+                    }
                 />
 
                 {/* Employees */}
@@ -154,15 +185,40 @@ export function ScheduleGrid({
                                 subtitle={
                                     employee.employeeNumber
                                 }
+                                employeeId={
+                                    employee.id
+                                }
                                 days={
                                     days
                                 }
                                 shifts={
                                     employeeShifts
                                 }
+                                onCreateShift={
+                                    onCreateShift
+                                }
                             />
                         )
                     },
+                )}
+
+                {visibleEmployees.length ===
+                    0 && (
+
+                    <div className="border-b border-gray-200 px-6 py-10 text-center">
+
+                        <p className="text-sm font-semibold text-gray-900">
+                            No employees
+                        </p>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                            There are no active
+                            employees available for
+                            this Branch.
+                        </p>
+
+                    </div>
+
                 )}
 
             </div>
@@ -174,19 +230,32 @@ export function ScheduleGrid({
 function ScheduleRow({
     title,
     subtitle,
+    employeeId,
     days,
     shifts,
+    onCreateShift,
 }: {
     title: string
+
     subtitle: string
+
+    employeeId:
+        string | null
 
     days: Date[]
 
     shifts: Shift[]
+
+    onCreateShift: (
+        context:
+            ScheduleCreateShiftContext,
+    ) => void
 }) {
 
     return (
         <div className="grid min-h-28 grid-cols-[220px_repeat(7,minmax(125px,1fr))] border-b border-gray-200">
+
+            {/* Row label */}
 
             <div className="border-r border-gray-200 px-4 py-4">
 
@@ -199,6 +268,8 @@ function ScheduleRow({
                 </p>
 
             </div>
+
+            {/* Days */}
 
             {days.map(
                 (day) => {
@@ -222,7 +293,24 @@ function ScheduleRow({
                             key={
                                 dayKey
                             }
-                            className="min-w-0 border-r border-gray-200 p-2 last:border-r-0"
+                            onDoubleClick={() =>
+                                onCreateShift({
+                                    employeeId,
+
+                                    date:
+                                        new Date(
+                                            day,
+                                        ),
+                                })
+                            }
+                            title="Double-click to create a shift"
+                            className={[
+                                'group min-w-0 border-r border-gray-200 p-2 last:border-r-0',
+                                'cursor-pointer transition-colors',
+                                'hover:bg-gray-50/70',
+                            ].join(
+                                ' ',
+                            )}
                         >
 
                             <div className="space-y-2">
@@ -244,6 +332,19 @@ function ScheduleRow({
 
                             </div>
 
+                            {dayShifts.length ===
+                                0 && (
+
+                                <div className="flex min-h-20 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+
+                                    <span className="text-xs font-medium text-gray-400">
+                                        Double-click to add
+                                    </span>
+
+                                </div>
+
+                            )}
+
                         </div>
                     )
                 },
@@ -262,6 +363,18 @@ function ShiftCard({
     return (
         <button
             type="button"
+
+            /*
+             * Prevent a double-click on an
+             * existing Shift from bubbling to
+             * the cell and opening Create Shift.
+             */
+            onDoubleClick={(
+                event,
+            ) => {
+                event.stopPropagation()
+            }}
+
             className={[
                 'w-full rounded-lg border px-2.5 py-2 text-left shadow-xs transition hover:bg-gray-50',
 
@@ -269,7 +382,9 @@ function ShiftCard({
                 'PUBLISHED'
                     ? 'border-gray-300 bg-white'
                     : 'border-dashed border-gray-300 bg-gray-50',
-            ].join(' ')}
+            ].join(
+                ' ',
+            )}
         >
 
             <div className="text-xs font-semibold text-gray-900">
@@ -323,7 +438,6 @@ function buildWeekDays(
         {
             length: 7,
         },
-
         (
             _,
             index,
@@ -352,8 +466,12 @@ function employeeName(
         employee.firstName,
         employee.lastName,
     ]
-        .filter(Boolean)
-        .join(' ')
+        .filter(
+            Boolean,
+        )
+        .join(
+            ' ',
+        )
         .trim()
 }
 

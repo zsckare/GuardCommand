@@ -2,11 +2,23 @@
 
 import {
     useEffect,
+    useState,
 } from 'react'
 
 import {
     ScheduleToolbar,
 } from '../components/ScheduleToolbar'
+
+import {
+    ScheduleGrid,
+    type ScheduleCreateShiftContext,
+} from '../components/ScheduleGrid'
+
+import {
+    CreateShiftModal,
+    type CreateShiftFormValue,
+    type CreateShiftBreakFormValue,
+} from '../components/CreateShiftModal'
 
 import {
     useScheduleView,
@@ -36,10 +48,17 @@ import {
     useEmployees,
 } from '../../employees/hooks/useEmployees'
 
+import {
+    useCreateShift,
+} from '../hooks/useCreateShift'
+
 export function SchedulePage() {
 
     const schedule =
         useScheduleView()
+
+    const createShift =
+        useCreateShift()
 
     /*
      * ------------------------------------------------
@@ -100,7 +119,7 @@ export function SchedulePage() {
     const employeesQuery =
         useEmployees(
             schedule.selectedBranchId ??
-                undefined,
+            undefined,
         )
 
     const employees =
@@ -118,6 +137,25 @@ export function SchedulePage() {
 
     const settings =
         settingsQuery.data
+
+    /*
+     * ------------------------------------------------
+     * Create Shift Context
+     * ------------------------------------------------
+     *
+     * This is populated by ScheduleGrid when the
+     * user double-clicks a Schedule cell.
+     */
+
+    const [
+        createShiftContext,
+        setCreateShiftContext,
+    ] = useState<
+        ScheduleCreateShiftContext |
+        null
+    >(
+        null,
+    )
 
     /*
      * ------------------------------------------------
@@ -172,6 +210,7 @@ export function SchedulePage() {
                 schedule.selectedBranchId,
 
             from,
+
             to,
         })
 
@@ -208,6 +247,127 @@ export function SchedulePage() {
                     ),
             },
         )
+    }
+
+    /*
+     * ------------------------------------------------
+     * Create Shift
+     * ------------------------------------------------
+     */
+
+    async function handleCreateShiftSubmit(
+        value:
+            CreateShiftFormValue,
+    ) {
+
+        /*
+         * Shift start.
+         */
+
+        const startLocalDateTime =
+            `${value.date}T${value.startTime}:00`
+
+        /*
+         * Shift end.
+         */
+
+        const endDate =
+            new Date(
+                `${value.date}T${value.endTime}:00`,
+            )
+
+        const startDate =
+            new Date(
+                `${value.date}T${value.startTime}:00`,
+            )
+
+        /*
+         * Overnight Shift.
+         *
+         * Example:
+         *
+         * Start: 22:00
+         * End:   06:00
+         *
+         * End therefore belongs to
+         * the following calendar day.
+         */
+
+        if (
+            endDate <=
+            startDate
+        ) {
+
+            endDate.setDate(
+                endDate.getDate() +
+                1,
+            )
+        }
+
+        const endLocalDateTime =
+            toLocalDateTimeString(
+                endDate,
+            )
+
+        /*
+         * Convert Break form values into
+         * the format expected by the API.
+         */
+
+        const breaks =
+            value.breaks.map(
+                (breakItem) =>
+                    buildShiftBreakRequest(
+                        value.date,
+                        breakItem,
+                    ),
+            )
+
+        try {
+
+            await createShift
+                .mutateAsync({
+                    branchId:
+                        value.branchId,
+
+                    clientId:
+                        value.clientId,
+
+                    locationId:
+                        value.locationId,
+
+                    siteId:
+                        value.siteId,
+
+                    employeeId:
+                        value.employeeId,
+
+                    startLocalDateTime,
+
+                    endLocalDateTime,
+
+                    notes:
+                        value.notes,
+
+                    breaks,
+                })
+
+            /*
+             * Close the modal after
+             * successful creation.
+             */
+
+            setCreateShiftContext(
+                null,
+            )
+
+        } catch {
+
+            /*
+             * Mutation error is passed
+             * to the modal below.
+             */
+        }
     }
 
     /*
@@ -336,7 +496,7 @@ export function SchedulePage() {
                             <div className="mt-1 text-xs text-gray-500">
 
                                 {schedule.viewMode ===
-                                'week'
+                                    'week'
                                     ? 'Week View'
                                     : 'Day View'}
 
@@ -355,28 +515,32 @@ export function SchedulePage() {
                         {!shiftsQuery.isLoading &&
                             !shiftsQuery.isError && (
 
-                            <div className="text-sm text-gray-500">
+                                <div className="text-sm text-gray-500">
 
-                                {shifts.length}{' '}
+                                    {shifts.length}{' '}
 
-                                {shifts.length === 1
-                                    ? 'shift'
-                                    : 'shifts'}
+                                    {shifts.length ===
+                                    1
+                                        ? 'shift'
+                                        : 'shifts'}
 
-                            </div>
+                                </div>
 
-                        )}
+                            )}
 
                     </div>
 
                     {/* Loading */}
 
-                    {shiftsQuery.isLoading && (
+                    {(
+                        shiftsQuery.isLoading ||
+                        employeesQuery.isLoading
+                    ) && (
 
                         <div className="px-6 py-20 text-center">
 
                             <p className="text-sm text-gray-500">
-                                Loading shifts...
+                                Loading schedule...
                             </p>
 
                         </div>
@@ -385,12 +549,15 @@ export function SchedulePage() {
 
                     {/* Error */}
 
-                    {shiftsQuery.isError && (
+                    {(
+                        shiftsQuery.isError ||
+                        employeesQuery.isError
+                    ) && (
 
                         <div className="px-6 py-20 text-center">
 
                             <p className="text-sm font-semibold text-gray-900">
-                                Unable to load shifts
+                                Unable to load schedule
                             </p>
 
                             <p className="mt-1 text-sm text-gray-500">
@@ -404,144 +571,35 @@ export function SchedulePage() {
                     {/* Loaded */}
 
                     {!shiftsQuery.isLoading &&
-                        !shiftsQuery.isError && (
+                        !employeesQuery.isLoading &&
+                        !shiftsQuery.isError &&
+                        !employeesQuery.isError && (
 
-                        <div className="p-6">
+                            <ScheduleGrid
+                                rangeStart={
+                                    range.start
+                                }
 
-                            {shifts.length ===
-                            0 ? (
+                                employees={
+                                    employees
+                                }
 
-                                <div className="rounded-lg border border-dashed border-gray-300 px-6 py-16 text-center">
+                                shifts={
+                                    shifts
+                                }
 
-                                    <p className="text-sm font-semibold text-gray-900">
-                                        No shifts
-                                    </p>
+                                employeeFilterId={
+                                    schedule
+                                        .filters
+                                        .employeeId
+                                }
 
-                                    <p className="mt-1 text-sm text-gray-500">
-                                        There are no
-                                        shifts in this
-                                        schedule range
-                                        yet.
-                                    </p>
+                                onCreateShift={
+                                    setCreateShiftContext
+                                }
+                            />
 
-                                </div>
-
-                            ) : (
-
-                                /*
-                                 * Temporary Shift list.
-                                 *
-                                 * This will be replaced
-                                 * by ScheduleGrid.
-                                 */
-
-                                <div className="space-y-2">
-
-                                    {shifts.map(
-                                        (
-                                            shift,
-                                        ) => (
-
-                                            <div
-                                                key={
-                                                    shift.id
-                                                }
-                                                className="rounded-lg border border-gray-200 px-4 py-3"
-                                            >
-
-                                                <div className="flex items-center justify-between gap-4">
-
-                                                    <div className="min-w-0">
-
-                                                        <p className="text-sm font-semibold text-gray-900">
-
-                                                            {formatShiftTime(
-                                                                shift.startLocalDateTime,
-                                                            )}
-
-                                                            {' – '}
-
-                                                            {formatShiftTime(
-                                                                shift.endLocalDateTime,
-                                                            )}
-
-                                                        </p>
-
-                                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-
-                                                            <span>
-
-                                                                {shift.employeeId
-                                                                    ? 'Assigned Shift'
-                                                                    : 'Open Shift'}
-
-                                                            </span>
-
-                                                            {shift.breaks.length >
-                                                                0 && (
-
-                                                                <>
-                                                                    <span>
-                                                                        ·
-                                                                    </span>
-
-                                                                    <span>
-
-                                                                        {
-                                                                            shift
-                                                                                .breaks
-                                                                                .length
-                                                                        }{' '}
-
-                                                                        {shift
-                                                                            .breaks
-                                                                            .length ===
-                                                                        1
-                                                                            ? 'break'
-                                                                            : 'breaks'}
-
-                                                                    </span>
-                                                                </>
-
-                                                            )}
-
-                                                        </div>
-
-                                                    </div>
-
-                                                    <div className="flex shrink-0 items-center gap-3">
-
-                                                        <PublicationStatusBadge
-                                                            status={
-                                                                shift.publicationStatus
-                                                            }
-                                                        />
-
-                                                        {shift.lifecycleStatus ===
-                                                            'CANCELLED' && (
-
-                                                            <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-600">
-                                                                Cancelled
-                                                            </span>
-
-                                                        )}
-
-                                                    </div>
-
-                                                </div>
-
-                                            </div>
-
-                                        ),
-                                    )}
-
-                                </div>
-
-                            )}
-
-                        </div>
-
-                    )}
+                        )}
 
                 </div>
 
@@ -562,6 +620,7 @@ export function SchedulePage() {
                     ) : (
 
                         <>
+
                             <p className="text-sm font-semibold text-gray-900">
                                 No Branch Available
                             </p>
@@ -571,6 +630,7 @@ export function SchedulePage() {
                                 working with the
                                 Schedule.
                             </p>
+
                         </>
 
                     )}
@@ -579,40 +639,107 @@ export function SchedulePage() {
 
             )}
 
+            {/* Create Shift Modal */}
+
+            {createShiftContext &&
+                schedule.selectedBranchId && (
+
+                    <CreateShiftModal
+                        branchId={
+                            schedule.selectedBranchId
+                        }
+
+                        context={
+                            createShiftContext
+                        }
+
+                        employees={
+                            employees
+                        }
+
+                        onClose={() =>
+                            setCreateShiftContext(
+                                null,
+                            )
+                        }
+
+                        onSubmit={
+                            handleCreateShiftSubmit
+                        }
+
+                        isSubmitting={
+                            createShift.isPending
+                        }
+
+                        errorMessage={
+                            createShift.isError
+                                ? 'Unable to create shift.'
+                                : null
+                        }
+                    />
+
+                )}
+
         </section>
     )
 }
 
 /*
  * ------------------------------------------------
- * Publication Status
+ * Create Shift Break Request
  * ------------------------------------------------
+ *
+ * Converts the form representation:
+ *
+ * startTime + duration
+ *
+ * into:
+ *
+ * startLocalDateTime
+ * endLocalDateTime
+ * durationMinutes
+ *
+ * which is what the backend expects.
  */
 
-function PublicationStatusBadge({
-    status,
-}: {
-    status:
-        'DRAFT' |
-        'PUBLISHED'
-}) {
+function buildShiftBreakRequest(
+    date: string,
+    breakItem:
+        CreateShiftBreakFormValue,
+) {
 
-    if (
-        status ===
-        'PUBLISHED'
-    ) {
-        return (
-            <span className="rounded-full bg-gray-900 px-2 py-1 text-xs font-semibold text-white">
-                Published
-            </span>
+    const start =
+        new Date(
+            `${date}T${breakItem.startTime}:00`,
         )
-    }
 
-    return (
-        <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-600">
-            Draft
-        </span>
+    const end =
+        new Date(
+            start,
+        )
+
+    end.setMinutes(
+        end.getMinutes() +
+            breakItem.durationMinutes,
     )
+
+    return {
+        breakTypeId:
+            breakItem.breakTypeId,
+
+        startLocalDateTime:
+            toLocalDateTimeString(
+                start,
+            ),
+
+        endLocalDateTime:
+            toLocalDateTimeString(
+                end,
+            ),
+
+        durationMinutes:
+            breakItem.durationMinutes,
+    }
 }
 
 /*
@@ -632,6 +759,7 @@ function formatRangeLabel(
         viewMode ===
         'day'
     ) {
+
         return new Intl.DateTimeFormat(
             'en-US',
             {
@@ -659,7 +787,7 @@ function formatRangeLabel(
 
     visibleEnd.setDate(
         visibleEnd.getDate() -
-            1,
+        1,
     )
 
     const startLabel =
@@ -714,7 +842,7 @@ function formatLocalDate(
     const month =
         String(
             date.getMonth() +
-                1,
+            1,
         )
             .padStart(
                 2,
@@ -732,31 +860,6 @@ function formatLocalDate(
 
     return (
         `${year}-${month}-${day}`
-    )
-}
-
-/*
- * ------------------------------------------------
- * Shift Time
- * ------------------------------------------------
- */
-
-function formatShiftTime(
-    value: string,
-): string {
-
-    const time =
-        value.split(
-            'T',
-        )[1]
-
-    if (!time) {
-        return value
-    }
-
-    return time.substring(
-        0,
-        5,
     )
 }
 

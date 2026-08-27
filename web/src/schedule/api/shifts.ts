@@ -12,6 +12,42 @@ export type GetShiftsRequest = {
     to: string
 }
 
+export type CreateShiftBreakRequest = {
+    breakTypeId: string
+
+    startLocalDateTime:
+        string | null
+
+    endLocalDateTime:
+        string | null
+
+    durationMinutes: number
+}
+
+export type CreateShiftRequest = {
+    branchId: string
+
+    clientId: string
+
+    locationId: string
+
+    siteId:
+        string | null
+
+    employeeId:
+        string | null
+
+    startLocalDateTime: string
+
+    endLocalDateTime: string
+
+    notes:
+        string | null
+
+    breaks:
+        CreateShiftBreakRequest[]
+}
+
 export async function getShifts(
     request: GetShiftsRequest,
 ): Promise<Shift[]> {
@@ -38,3 +74,14 @@ export async function getShifts(
         `/api/v1/schedule/shifts?${params.toString()}`,
     )
 }
+
+export async function createShift(
+    request: CreateShiftRequest,
+): Promise<Shift> {
+
+    return apiClient.post<Shift>(
+        '/api/v1/schedule/shifts',
+        request,
+    )
+}
+
