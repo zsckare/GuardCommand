@@ -31,6 +31,10 @@ import {
     useBreakTypes,
 } from '../settings/hooks/useBreakTypes'
 
+import {
+    useShiftConflictCheck,
+} from '../hooks/useShiftConflictCheck'
+
 export type ShiftBreakFormValue = {
     id: string
     breakTypeId: string
@@ -120,6 +124,9 @@ type ShiftFormModalProps = {
 
     secondaryAction?:
         ReactNode
+
+    excludeShiftId?:
+        string
 }
 
 export function ShiftFormModal({
@@ -135,6 +142,7 @@ export function ShiftFormModal({
     isSubmitting = false,
     errorMessage = null,
     secondaryAction,
+    excludeShiftId,
 }: ShiftFormModalProps) {
 
     /*
@@ -262,6 +270,29 @@ export function ShiftFormModal({
                 availabilityRange
                     ?.endLocalDateTime ??
                 '',
+            enabled:
+                Boolean(employeeId) &&
+                availabilityRange != null,
+        })
+
+    /*
+     * ------------------------------------------------
+     * Employee Schedule Conflict
+     * ------------------------------------------------
+     */
+
+    const shiftConflictQuery =
+        useShiftConflictCheck({
+            employeeId,
+            startLocalDateTime:
+                availabilityRange
+                    ?.startLocalDateTime ??
+                '',
+            endLocalDateTime:
+                availabilityRange
+                    ?.endLocalDateTime ??
+                '',
+            excludeShiftId,
             enabled:
                 Boolean(employeeId) &&
                 availabilityRange != null,
@@ -977,6 +1008,35 @@ export function ShiftFormModal({
                                 employeeAvailabilityQuery.isError && (
                                     <p className="mt-2 text-xs text-amber-700">
                                         Unable to verify employee availability. You can still save the shift.
+                                    </p>
+                                )}
+
+                            {employeeId &&
+                                availabilityRange &&
+                                shiftConflictQuery.isLoading && (
+                                    <p className="mt-2 text-xs text-gray-500">
+                                        Checking schedule conflicts...
+                                    </p>
+                                )}
+
+                            {employeeId &&
+                                availabilityRange &&
+                                shiftConflictQuery.data?.conflict && (
+                                    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                                        <p className="text-sm font-semibold text-amber-800">
+                                            Schedule conflict
+                                        </p>
+                                        <p className="mt-1 text-xs text-amber-700">
+                                            This employee already has another shift during part or all of this time. You can still save the assignment.
+                                        </p>
+                                    </div>
+                                )}
+
+                            {employeeId &&
+                                availabilityRange &&
+                                shiftConflictQuery.isError && (
+                                    <p className="mt-2 text-xs text-amber-700">
+                                        Unable to verify schedule conflicts. You can still save the shift.
                                     </p>
                                 )}
 

@@ -150,6 +150,51 @@ class ShiftService(
         }
     }
 
+    suspend fun checkEmployeeScheduleConflict(
+        companyId: UUID,
+        employeeId: UUID,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftId: UUID? = null,
+    ): ShiftConflictCheckResponse {
+
+        if (!startLocalDateTime.isBefore(endLocalDateTime)) {
+            throw ValidationException(
+                message =
+                    "Shift end date and time must be after start date and time.",
+                details =
+                    mapOf(
+                        "endLocalDateTime" to
+                                "must_be_after_start",
+                    ),
+            )
+        }
+
+        val conflictingShift =
+            shiftRepository
+                .findEmployeeOverlap(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    startLocalDateTime = startLocalDateTime,
+                    endLocalDateTime = endLocalDateTime,
+                    excludeShiftId = excludeShiftId,
+                )
+
+        return ShiftConflictCheckResponse(
+            conflict = conflictingShift != null,
+            conflictingShiftId =
+                conflictingShift?.id?.toString(),
+            conflictingStartLocalDateTime =
+                conflictingShift
+                    ?.startLocalDateTime
+                    ?.toString(),
+            conflictingEndLocalDateTime =
+                conflictingShift
+                    ?.endLocalDateTime
+                    ?.toString(),
+        )
+    }
+
     /*
  * ------------------------------------------------
  * Employee Schedule Conflict

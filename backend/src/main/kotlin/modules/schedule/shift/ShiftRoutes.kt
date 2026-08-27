@@ -127,6 +127,106 @@ fun Route.shiftRoutes(
             }
 
             /*
+             * GET /api/v1/schedule/shifts/conflict-check
+             *
+             * ?employeeId=...
+             * &startLocalDateTime=2026-08-27T09:00:00
+             * &endLocalDateTime=2026-08-27T17:00:00
+             * &excludeShiftId=... (optional, used while editing)
+             */
+            get("/conflict-check") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+                        permission =
+                            "schedule.shift.view",
+                    )
+
+                val employeeId =
+                    call.request
+                        .queryParameters["employeeId"]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Employee ID is required.",
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "required",
+                                ),
+                        )
+
+                val startLocalDateTime =
+                    call.request
+                        .queryParameters[
+                        "startLocalDateTime"
+                    ]
+                        ?.toLocalDateTime(
+                            field =
+                                "startLocalDateTime",
+                        )
+                        ?: throw ValidationException(
+                            message =
+                                "Shift start date and time is required.",
+                            details =
+                                mapOf(
+                                    "startLocalDateTime" to
+                                            "required",
+                                ),
+                        )
+
+                val endLocalDateTime =
+                    call.request
+                        .queryParameters[
+                        "endLocalDateTime"
+                    ]
+                        ?.toLocalDateTime(
+                            field =
+                                "endLocalDateTime",
+                        )
+                        ?: throw ValidationException(
+                            message =
+                                "Shift end date and time is required.",
+                            details =
+                                mapOf(
+                                    "endLocalDateTime" to
+                                            "required",
+                                ),
+                        )
+
+                val excludeShiftId =
+                    call.request
+                        .queryParameters[
+                        "excludeShiftId"
+                    ]
+                        ?.toUUID()
+
+                val result =
+                    service
+                        .checkEmployeeScheduleConflict(
+                            companyId =
+                                user.companyId,
+                            employeeId =
+                                employeeId,
+                            startLocalDateTime =
+                                startLocalDateTime,
+                            endLocalDateTime =
+                                endLocalDateTime,
+                            excludeShiftId =
+                                excludeShiftId,
+                        )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    result,
+                )
+            }
+
+            /*
              * POST /api/v1/schedule/shifts
              */
             post {

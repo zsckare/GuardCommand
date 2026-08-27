@@ -179,6 +179,10 @@ export function EditShiftModal({
                 initialValues
             }
 
+            excludeShiftId={
+                shift.id
+            }
+
             onClose={
                 onClose
             }

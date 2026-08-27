@@ -143,3 +143,51 @@ export async function cancelShift(
         request,
     )
 }
+
+export type CheckShiftConflictRequest = {
+    employeeId: string
+    startLocalDateTime: string
+    endLocalDateTime: string
+    excludeShiftId?: string
+}
+
+export type ShiftConflictCheckResponse = {
+    conflict: boolean
+    conflictingShiftId: string | null
+    conflictingStartLocalDateTime: string | null
+    conflictingEndLocalDateTime: string | null
+}
+
+export async function checkShiftConflict(
+    request: CheckShiftConflictRequest,
+): Promise<ShiftConflictCheckResponse> {
+
+    const params =
+        new URLSearchParams()
+
+    params.set(
+        'employeeId',
+        request.employeeId,
+    )
+
+    params.set(
+        'startLocalDateTime',
+        request.startLocalDateTime,
+    )
+
+    params.set(
+        'endLocalDateTime',
+        request.endLocalDateTime,
+    )
+
+    if (request.excludeShiftId) {
+        params.set(
+            'excludeShiftId',
+            request.excludeShiftId,
+        )
+    }
+
+    return apiClient.get<ShiftConflictCheckResponse>(
+        `/api/v1/schedule/shifts/conflict-check?${params.toString()}`,
+    )
+}

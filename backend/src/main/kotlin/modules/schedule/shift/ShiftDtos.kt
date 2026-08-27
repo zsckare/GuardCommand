@@ -119,6 +119,14 @@ data class CancelShiftRequest(
     val version: Long,
 )
 
+@Serializable
+data class ShiftConflictCheckResponse(
+    val conflict: Boolean,
+    val conflictingShiftId: String? = null,
+    val conflictingStartLocalDateTime: String? = null,
+    val conflictingEndLocalDateTime: String? = null,
+)
+
 data class ShiftDetails(
     val shift: Shift,
     val breaks: List<ShiftBreak>,

@@ -111,6 +111,23 @@ class ShiftRepository {
  * itself.
  */
 
+    suspend fun findEmployeeOverlap(
+        companyId: UUID,
+        employeeId: UUID,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftId: UUID? = null,
+    ): Shift? =
+        dbQuery {
+            findEmployeeOverlapInTransaction(
+                companyId = companyId,
+                employeeId = employeeId,
+                startLocalDateTime = startLocalDateTime,
+                endLocalDateTime = endLocalDateTime,
+                excludeShiftId = excludeShiftId,
+            )
+        }
+
     fun findEmployeeOverlapInTransaction(
         companyId: UUID,
         employeeId: UUID,
