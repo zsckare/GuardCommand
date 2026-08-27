@@ -56,6 +56,9 @@ import {
 import {
     useEmployees,
 } from '../../employees/hooks/useEmployees'
+import {
+    usePublishScheduleWeek,
+} from '../hooks/usePublishScheduleWeek'
 
 import {
     useCreateShift,
@@ -75,6 +78,8 @@ export function SchedulePage() {
         useUpdateShift()
     const cancelShift =
         useCancelShift()
+    const publishScheduleWeek =
+        usePublishScheduleWeek()
     /*
      * ------------------------------------------------
      * Branches
@@ -383,7 +388,7 @@ export function SchedulePage() {
         }
     }
 
-    function handlePublishWeek() {
+    async function handlePublishWeek() {
 
         if (
             !schedule.selectedBranchId
@@ -391,18 +396,70 @@ export function SchedulePage() {
             return
         }
 
-        console.log(
-            'Publish week',
-            {
-                branchId:
-                    schedule.selectedBranchId,
+        /*
+         * The backend resolves the operational
+         * week using weekStartDay and
+         * weekStartTime.
+         *
+         * We only provide a LocalDateTime that
+         * belongs to the currently visible week.
+         */
 
-                weekStart:
-                    formatLocalDate(
-                        range.start,
-                    ),
-            },
-        )
+        const localDateTime =
+            toLocalDateTimeString(
+                range.start,
+            )
+
+        const confirmed =
+            window.confirm(
+                'Are you sure you want to publish this week?',
+            )
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+
+            const result =
+                await publishScheduleWeek
+                    .mutateAsync({
+                        branchId:
+                            schedule
+                                .selectedBranchId,
+
+                        localDateTime,
+                    })
+
+            if (
+                result.alreadyPublished
+            ) {
+
+                window.alert(
+                    'This week is already published.',
+                )
+
+                return
+            }
+
+            window.alert(
+                `Week published successfully. ${result.publishedShifts} ${result.publishedShifts === 1
+                    ? 'shift'
+                    : 'shifts'
+                } published.`,
+            )
+
+        } catch {
+
+            /*
+             * The mutation remains in error state.
+             * We show a simple message for now.
+             */
+
+            window.alert(
+                'Unable to publish week.',
+            )
+        }
     }
 
     /*
@@ -1039,42 +1096,8 @@ function formatRangeLabel(
     )
 }
 
-/*
- * ------------------------------------------------
- * Local Date
- * ------------------------------------------------
- */
 
-function formatLocalDate(
-    date: Date,
-): string {
 
-    const year =
-        date.getFullYear()
-
-    const month =
-        String(
-            date.getMonth() +
-            1,
-        )
-            .padStart(
-                2,
-                '0',
-            )
-
-    const day =
-        String(
-            date.getDate(),
-        )
-            .padStart(
-                2,
-                '0',
-            )
-
-    return (
-        `${year}-${month}-${day}`
-    )
-}
 
 /*
  * ------------------------------------------------
