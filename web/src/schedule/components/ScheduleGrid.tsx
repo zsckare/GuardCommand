@@ -148,6 +148,13 @@ export function ScheduleGrid({
         null,
     )
 
+    const [
+        dragTargetKey,
+        setDragTargetKey,
+    ] = useState<string | null>(
+        null,
+    )
+
     const days =
         buildVisibleDays(
             rangeStart,
@@ -274,8 +281,24 @@ export function ScheduleGrid({
                                 draggedShift
                             }
 
-                            onDragShiftChange={
-                                setDraggedShift
+                            onDragShiftChange={(shift) => {
+                                setDraggedShift(
+                                    shift,
+                                )
+
+                                if (!shift) {
+                                    setDragTargetKey(
+                                        null,
+                                    )
+                                }
+                            }}
+
+                            dragTargetKey={
+                                dragTargetKey
+                            }
+
+                            onDragTargetChange={
+                                setDragTargetKey
                             }
                         />
 
@@ -417,6 +440,8 @@ function ScheduleGroupSection({
     onMoveShift,
     draggedShift,
     onDragShiftChange,
+    dragTargetKey,
+    onDragTargetChange,
 }: {
     group:
         ScheduleGroup
@@ -467,6 +492,13 @@ function ScheduleGroupSection({
 
     onDragShiftChange: (
         shift: Shift | null,
+    ) => void
+
+    dragTargetKey:
+        string | null
+
+    onDragTargetChange: (
+        key: string | null,
     ) => void
 }) {
 
@@ -560,6 +592,14 @@ function ScheduleGroupSection({
                         onDragShiftChange={
                             onDragShiftChange
                         }
+
+                        dragTargetKey={
+                            dragTargetKey
+                        }
+
+                        onDragTargetChange={
+                            onDragTargetChange
+                        }
                     />
 
                 ),
@@ -600,6 +640,8 @@ function ScheduleEmployeeRowView({
     onMoveShift,
     draggedShift,
     onDragShiftChange,
+    dragTargetKey,
+    onDragTargetChange,
 }: {
     row:
         ScheduleEmployeeRow
@@ -648,6 +690,13 @@ function ScheduleEmployeeRowView({
     onDragShiftChange: (
         shift: Shift | null,
     ) => void
+
+    dragTargetKey:
+        string | null
+
+    onDragTargetChange: (
+        key: string | null,
+    ) => void
 }) {
 
     return (
@@ -684,6 +733,13 @@ function ScheduleEmployeeRowView({
                             day,
                         )
 
+                    const dropTargetKey =
+                        `${row.id}:${dayKey}`
+
+                    const isActiveDropTarget =
+                        dragTargetKey ===
+                        dropTargetKey
+
                     const dayShifts =
                         row.shifts.filter(
                             (shift) =>
@@ -710,6 +766,33 @@ function ScheduleEmployeeRowView({
                                 event.preventDefault()
                                 event.dataTransfer.dropEffect =
                                     'move'
+
+                                onDragTargetChange(
+                                    dropTargetKey,
+                                )
+                            }}
+
+                            onDragLeave={(event) => {
+                                const nextTarget =
+                                    event.relatedTarget
+
+                                if (
+                                    nextTarget instanceof Node &&
+                                    event.currentTarget.contains(
+                                        nextTarget,
+                                    )
+                                ) {
+                                    return
+                                }
+
+                                if (
+                                    dragTargetKey ===
+                                    dropTargetKey
+                                ) {
+                                    onDragTargetChange(
+                                        null,
+                                    )
+                                }
                             }}
 
                             onDrop={(event) => {
@@ -720,6 +803,10 @@ function ScheduleEmployeeRowView({
                                 }
 
                                 event.preventDefault()
+
+                                onDragTargetChange(
+                                    null,
+                                )
 
                                 if (!draggedShift) {
                                     return
@@ -766,6 +853,11 @@ function ScheduleEmployeeRowView({
                                 'group min-w-0 border-r border-gray-200 p-2 last:border-r-0',
                                 'cursor-pointer transition-colors',
                                 'hover:bg-gray-50/70',
+                                isActiveDropTarget
+                                    ? row.employeeId
+                                        ? 'bg-blue-50 ring-2 ring-inset ring-blue-300'
+                                        : 'bg-violet-50 ring-2 ring-inset ring-violet-300'
+                                    : '',
                             ].join(
                                 ' ',
                             )}
@@ -822,6 +914,11 @@ function ScheduleEmployeeRowView({
                                                     null,
                                                 )
                                             }
+
+                                            isDragging={
+                                                draggedShift?.id ===
+                                                shift.id
+                                            }
                                         />
 
                                     ),
@@ -868,6 +965,7 @@ function ShiftCard({
     draggable,
     onDragStart,
     onDragEnd,
+    isDragging,
 }: {
     shift:
         Shift
@@ -900,6 +998,9 @@ function ShiftCard({
 
     onDragEnd:
         () => void
+
+    isDragging:
+        boolean
 }) {
 
     const client =
@@ -966,6 +1067,10 @@ function ShiftCard({
                 onDragEnd={
                     onDragEnd
                 }
+
+                isDragging={
+                    isDragging
+                }
             />
         )
     }
@@ -1010,6 +1115,10 @@ function ShiftCard({
             onDragEnd={
                 onDragEnd
             }
+
+            isDragging={
+                isDragging
+            }
         />
     )
 }
@@ -1030,6 +1139,7 @@ function WeekShiftCard({
     draggable,
     onDragStart,
     onDragEnd,
+    isDragging,
 }: {
     shift:
         Shift
@@ -1059,6 +1169,9 @@ function WeekShiftCard({
 
     onDragEnd:
         () => void
+
+    isDragging:
+        boolean
 }) {
 
     return (
@@ -1120,6 +1233,9 @@ function WeekShiftCard({
                 'PUBLISHED'
                     ? 'border-gray-300 bg-white'
                     : 'border-dashed border-gray-300 bg-gray-50',
+                isDragging
+                    ? 'opacity-50 ring-2 ring-gray-300'
+                    : '',
             ].join(
                 ' ',
             )}
@@ -1215,6 +1331,7 @@ function DayShiftCard({
     draggable,
     onDragStart,
     onDragEnd,
+    isDragging,
 }: {
     shift:
         Shift
@@ -1241,6 +1358,9 @@ function DayShiftCard({
 
     onDragEnd:
         () => void
+
+    isDragging:
+        boolean
 }) {
 
     const durationMinutes =
@@ -1308,6 +1428,9 @@ function DayShiftCard({
                 'PUBLISHED'
                     ? 'border-gray-300 bg-white'
                     : 'border-dashed border-gray-300 bg-gray-50',
+                isDragging
+                    ? 'opacity-50 ring-2 ring-gray-300'
+                    : '',
             ].join(
                 ' ',
             )}
