@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { getLocations } from '../api/locationsApi'
+import { getLocations, getLocationsByBranch } from '../api/locationsApi'
 
 export function locationsQueryKey(
     clientId: string,
@@ -24,5 +24,34 @@ export function useLocations(
 
         enabled:
             clientId.length > 0,
+    })
+}
+
+export function branchLocationsQueryKey(
+    branchId: string,
+) {
+    return [
+        'branches',
+        branchId,
+        'locations',
+    ] as const
+}
+
+export function useBranchLocations(
+    branchId: string,
+) {
+    return useQuery({
+        queryKey:
+            branchLocationsQueryKey(
+                branchId,
+            ),
+
+        queryFn: () =>
+            getLocationsByBranch(
+                branchId,
+            ),
+
+        enabled:
+            branchId.length > 0,
     })
 }

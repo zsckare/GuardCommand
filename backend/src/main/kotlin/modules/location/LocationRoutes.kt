@@ -232,6 +232,77 @@ fun Route.locationRoutes(
                     location.toResponse(),
                 )
             }
+
+
+        }
+        /*
+                * ------------------------------------------------
+                * Branch-scoped Location collection
+                * ------------------------------------------------
+                *
+                * GET
+                * /api/v1/branches/{branchId}/locations
+                *
+                * Used by Schedule and other Branch-scoped
+                * views that need all Locations belonging
+                * to a Branch regardless of Client.
+                */
+
+        route(
+            "/api/v1/branches/{branchId}/locations"
+        ) {
+
+            get {
+
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "location.view",
+                    )
+
+                val branchId =
+                    call.parameters[
+                        "branchId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid branch ID.",
+
+                            details =
+                                mapOf(
+                                    "branchId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val locations =
+                    service
+                        .findAllByBranch(
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                user.employeeId,
+
+                            branchId =
+                                branchId,
+                        )
+                        .map {
+                            it.toResponse()
+                        }
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    locations,
+                )
+            }
         }
     }
 }

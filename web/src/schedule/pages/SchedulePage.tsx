@@ -58,6 +58,18 @@ import {
 } from '../../employees/hooks/useEmployees'
 
 import {
+    useClients,
+} from '../../clients/hooks/useClients'
+
+import {
+    useBranchLocations,
+} from '../../locations/hooks/useLocations'
+
+import {
+    useBranchSites,
+} from '../../sites/hooks/useSites'
+
+import {
     usePublishScheduleWeek,
 } from '../hooks/usePublishScheduleWeek'
 
@@ -169,6 +181,51 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
+     * Schedule Grouping Catalogs
+     * ------------------------------------------------
+     *
+     * These collections are loaded for the selected
+     * Branch so ScheduleGrid can group Shifts by
+     * Client, Location or Site without issuing
+     * additional requests per row.
+     */
+
+    const clientsQuery =
+        useClients()
+
+    const clients =
+        (
+            clientsQuery.data ??
+            []
+        ).filter(
+            (client) =>
+                !schedule.selectedBranchId ||
+                client.branchId ===
+                schedule.selectedBranchId,
+        )
+
+    const locationsQuery =
+        useBranchLocations(
+            schedule.selectedBranchId ??
+            '',
+        )
+
+    const locations =
+        locationsQuery.data ??
+        []
+
+    const sitesQuery =
+        useBranchSites(
+            schedule.selectedBranchId ??
+            '',
+        )
+
+    const sites =
+        sitesQuery.data ??
+        []
+
+    /*
+     * ------------------------------------------------
      * Schedule Settings
      * ------------------------------------------------
      */
@@ -257,22 +314,13 @@ export function SchedulePage() {
      * Schedule Week State
      * ------------------------------------------------
      *
-     * range.start belongs to the currently visible
-     * operational week.
+     * Use noon on the first visible day as the
+     * reference point for the operational week.
      *
-     * The backend remains responsible for resolving
-     * the canonical operational week using the
-     * Company's Schedule Settings.
+     * Using 00:00 could resolve to the previous
+     * operational week when weekStartTime is
+     * later than midnight.
      */
-
-    /*
-    * Use noon on the first visible day as the
-    * reference point for the operational week.
-    *
-    * Using 00:00 could resolve to the previous
-    * operational week when weekStartTime is
-    * later than midnight.
-    */
 
     const weekReferenceDate =
         new Date(
@@ -317,6 +365,7 @@ export function SchedulePage() {
                 schedule.selectedBranchId,
 
             from,
+
             to,
         })
 
@@ -554,11 +603,6 @@ export function SchedulePage() {
             return
         }
 
-        const localDateTime =
-            toLocalDateTimeString(
-                range.start,
-            )
-
         const confirmed =
             window.confirm(
                 'Are you sure you want to unpublish this week? Published shifts will return to draft.',
@@ -577,7 +621,8 @@ export function SchedulePage() {
                             schedule
                                 .selectedBranchId,
 
-                        localDateTime,
+                        localDateTime:
+                            weekStateLocalDateTime,
                     })
 
             if (
@@ -729,6 +774,33 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
+     * Schedule Loading / Error State
+     * ------------------------------------------------
+     */
+
+    const isGroupingDataLoading =
+        schedule.groupBy === 'location'
+            ? locationsQuery.isLoading
+            : schedule.groupBy === 'site'
+                ? (
+                    locationsQuery.isLoading ||
+                    sitesQuery.isLoading
+                )
+                : false
+
+    const isScheduleLoading =
+        shiftsQuery.isLoading ||
+        employeesQuery.isLoading ||
+        clientsQuery.isLoading ||
+        isGroupingDataLoading
+
+    const isScheduleError =
+        shiftsQuery.isError ||
+        employeesQuery.isError ||
+        clientsQuery.isError
+
+    /*
+     * ------------------------------------------------
      * Render
      * ------------------------------------------------
      */
@@ -739,6 +811,7 @@ export function SchedulePage() {
             {/* Page Header */}
 
             <div>
+
                 <h1 className="text-2xl font-semibold text-gray-900">
                     Schedule
                 </h1>
@@ -748,6 +821,7 @@ export function SchedulePage() {
                     schedules across clients,
                     locations and sites.
                 </p>
+
             </div>
 
             {/* Toolbar */}
@@ -864,6 +938,7 @@ export function SchedulePage() {
                             </div>
 
                             <div className="mt-1 text-xs text-gray-500">
+
                                 {schedule.viewMode ===
                                     'week'
                                     ? 'Week View'
@@ -876,6 +951,7 @@ export function SchedulePage() {
                                 {formatGroupBy(
                                     schedule.groupBy,
                                 )}
+
                             </div>
 
                         </div>
@@ -899,54 +975,62 @@ export function SchedulePage() {
 
                     {/* Loading */}
 
-                    {(
-                        shiftsQuery.isLoading ||
-                        employeesQuery.isLoading
-                    ) && (
+                    {isScheduleLoading && (
 
-                            <div className="px-6 py-20 text-center">
+                        <div className="px-6 py-20 text-center">
 
-                                <p className="text-sm text-gray-500">
-                                    Loading schedule...
-                                </p>
+                            <p className="text-sm text-gray-500">
+                                Loading schedule...
+                            </p>
 
-                            </div>
-                        )}
+                        </div>
+                    )}
 
                     {/* Error */}
 
-                    {(
-                        shiftsQuery.isError ||
-                        employeesQuery.isError
-                    ) && (
+                    {isScheduleError && (
 
-                            <div className="px-6 py-20 text-center">
+                        <div className="px-6 py-20 text-center">
 
-                                <p className="text-sm font-semibold text-gray-900">
-                                    Unable to load schedule
-                                </p>
+                            <p className="text-sm font-semibold text-gray-900">
+                                Unable to load schedule
+                            </p>
 
-                                <p className="mt-1 text-sm text-gray-500">
-                                    Please try again.
-                                </p>
+                            <p className="mt-1 text-sm text-gray-500">
+                                Please try again.
+                            </p>
 
-                            </div>
-                        )}
+                        </div>
+                    )}
 
                     {/* Loaded */}
 
-                    {!shiftsQuery.isLoading &&
-                        !employeesQuery.isLoading &&
-                        !shiftsQuery.isError &&
-                        !employeesQuery.isError && (
+                    {!isScheduleLoading &&
+                        !isScheduleError && (
 
                             <ScheduleGrid
                                 rangeStart={
                                     range.start
                                 }
 
+                                groupBy={
+                                    schedule.groupBy
+                                }
+
                                 employees={
                                     employees
+                                }
+
+                                clients={
+                                    clients
+                                }
+
+                                locations={
+                                    locations
+                                }
+
+                                sites={
+                                    sites
                                 }
 
                                 shifts={
@@ -1112,6 +1196,7 @@ export function SchedulePage() {
 
 function buildShiftBreakRequest(
     date: string,
+
     breakItem:
         CreateShiftBreakFormValue,
 ) {
@@ -1159,6 +1244,7 @@ function buildShiftBreakRequest(
 function formatRangeLabel(
     start: Date,
     end: Date,
+
     viewMode:
         'week' | 'day',
 ): string {

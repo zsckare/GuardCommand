@@ -41,3 +41,11 @@ export async function updateLocation(
         request,
     )
 }
+
+export async function getLocationsByBranch(
+    branchId: string,
+): Promise<Location[]> {
+    return apiClient.get<Location[]>(
+        `/api/v1/branches/${branchId}/locations`,
+    )
+}

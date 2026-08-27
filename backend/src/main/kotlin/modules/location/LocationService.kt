@@ -543,6 +543,58 @@ class LocationService(
             ?: throw locationNotFound()
     }
 
+    suspend fun findAllByBranch(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID,
+    ): List<Location> {
+
+        /*
+         * Verify that the Branch exists
+         * inside the current Company.
+         */
+
+        branchRepository
+            .findByIdAndCompany(
+                id =
+                    branchId,
+
+                companyId =
+                    companyId,
+            )
+            ?: throw NotFoundException(
+                code =
+                    "BRANCH_NOT_FOUND",
+
+                message =
+                    "The requested branch does not exist.",
+            )
+
+        /*
+         * Verify that the authenticated Employee
+         * has access to this Branch.
+         */
+
+        requireLocationBranchAccess(
+            companyId =
+                companyId,
+
+            employeeId =
+                employeeId,
+
+            branchId =
+                branchId,
+        )
+
+        return repository
+            .findAllByBranch(
+                companyId =
+                    companyId,
+
+                branchId =
+                    branchId,
+            )
+    }
     private suspend fun requireClientAccess(
         companyId: UUID,
         employeeId: UUID,

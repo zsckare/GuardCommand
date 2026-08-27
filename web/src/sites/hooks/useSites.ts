@@ -3,6 +3,7 @@ import {
 } from '@tanstack/react-query'
 
 import {
+    getSitesByBranch,
     getSitesByLocation,
 } from '../api/sitesApi'
 
@@ -16,6 +17,15 @@ export const siteKeys = {
             ...siteKeys.all,
             'location',
             locationId,
+        ] as const,
+
+    byBranch: (
+        branchId: string,
+    ) =>
+        [
+            ...siteKeys.all,
+            'branch',
+            branchId,
         ] as const,
 
     detail: (
@@ -44,5 +54,24 @@ export function useSites(
 
         enabled:
             Boolean(locationId),
+    })
+}
+
+export function useBranchSites(
+    branchId: string,
+) {
+    return useQuery({
+        queryKey:
+            siteKeys.byBranch(
+                branchId,
+            ),
+
+        queryFn: () =>
+            getSitesByBranch(
+                branchId,
+            ),
+
+        enabled:
+            Boolean(branchId),
     })
 }

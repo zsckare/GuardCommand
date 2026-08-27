@@ -224,6 +224,32 @@ class LocationRepository {
             }
     }
 
+    suspend fun findAllByBranch(
+        companyId: UUID,
+        branchId: UUID,
+    ): List<Location> =
+        dbQuery {
+            LocationsTable
+                .selectAll()
+                .where {
+                    (
+                            LocationsTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    LocationsTable.branchId eq
+                                            branchId
+                                    )
+                }
+                .orderBy(
+                    LocationsTable.name to
+                            SortOrder.ASC,
+                )
+                .map {
+                    it.toLocation()
+                }
+        }
+
     suspend fun findAllByClientAndBranches(
         companyId: UUID,
         clientId: UUID,

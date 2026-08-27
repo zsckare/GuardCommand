@@ -305,6 +305,45 @@ class SiteService(
             ?: throw siteNotFound()
     }
 
+    suspend fun findAllByBranch(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID,
+    ): List<Site> {
+
+        val hasAccess =
+            branchScopeService
+                .hasAccess(
+                    companyId =
+                        companyId,
+
+                    employeeId =
+                        employeeId,
+
+                    branchId =
+                        branchId,
+                )
+
+        if (!hasAccess) {
+            throw NotFoundException(
+                code =
+                    "BRANCH_NOT_FOUND",
+
+                message =
+                    "The requested branch does not exist.",
+            )
+        }
+
+        return repository
+            .findAllByBranch(
+                companyId =
+                    companyId,
+
+                branchId =
+                    branchId,
+            )
+    }
+
     /*
      * Used when the parent Location is the
      * resource being accessed directly.

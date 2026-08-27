@@ -253,6 +253,77 @@ fun Route.siteRoutes(
                     site.toResponse(),
                 )
             }
+
+
+        }
+        /*
+* ------------------------------------------------
+* Branch-scoped Site collection
+* ------------------------------------------------
+*
+* GET
+* /api/v1/branches/{branchId}/sites
+*
+* Used by Schedule and other Branch-scoped
+* views that need all Sites belonging to
+* Locations inside a Branch.
+*/
+
+        route(
+            "/api/v1/branches/{branchId}/sites"
+        ) {
+
+            get {
+
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "site.view",
+                    )
+
+                val branchId =
+                    call.parameters[
+                        "branchId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid branch ID.",
+
+                            details =
+                                mapOf(
+                                    "branchId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val sites =
+                    service
+                        .findAllByBranch(
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                user.employeeId,
+
+                            branchId =
+                                branchId,
+                        )
+                        .map {
+                            it.toResponse()
+                        }
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    sites,
+                )
+            }
         }
     }
 }

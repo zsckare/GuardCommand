@@ -41,3 +41,11 @@ export async function updateSite(
         request,
     )
 }
+
+export async function getSitesByBranch(
+    branchId: string,
+): Promise<Site[]> {
+    return apiClient.get<Site[]>(
+        `/api/v1/branches/${branchId}/sites`,
+    )
+}

@@ -1,6 +1,8 @@
 package com.modules.site
 
 import com.database.dbQuery
+import com.modules.location.LocationsTable
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -138,6 +140,50 @@ class SiteRepository {
                 it.toSite()
             }
     }
+
+    suspend fun findAllByBranch(
+        companyId: UUID,
+        branchId: UUID,
+    ): List<Site> =
+        dbQuery {
+
+            SitesTable
+                .join(
+                    otherTable =
+                        LocationsTable,
+
+                    joinType =
+                        JoinType.INNER,
+
+                    onColumn =
+                        SitesTable.locationId,
+
+                    otherColumn =
+                        LocationsTable.id,
+                )
+                .selectAll()
+                .where {
+                    (
+                            SitesTable.companyId eq
+                                    companyId
+                            ) and
+                            (
+                                    LocationsTable.companyId eq
+                                            companyId
+                                    ) and
+                            (
+                                    LocationsTable.branchId eq
+                                            branchId
+                                    )
+                }
+                .orderBy(
+                    SitesTable.name to
+                            SortOrder.ASC,
+                )
+                .map {
+                    it.toSite()
+                }
+        }
 
     suspend fun update(
         id: UUID,
