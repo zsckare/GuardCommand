@@ -71,6 +71,25 @@ class SessionRepository {
         } > 0
     }
 
+    suspend fun revokeAllByEmployeeId(
+        employeeId: UUID,
+    ): Int = dbQuery {
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC
+            )
+
+        AuthSessionsTable.update(
+            where = {
+                AuthSessionsTable.employeeId eq
+                        employeeId
+            }
+        ) {
+            it[revokedAt] =
+                now
+        }
+    }
+
     suspend fun updateLastUsed(
         id: UUID,
     ): Boolean = dbQuery {

@@ -17,6 +17,7 @@ import {
 
 import { ApiError } from '../../api/apiError'
 import { EmployeeAvailabilityEditor } from '../components/EmployeeAvailabilityEditor'
+import { EmployeeLoginAccessEditor } from '../components/EmployeeLoginAccessEditor'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { useBranches } from '../../branches/hooks/useBranches'
 import { useRoles } from '../../roles/hooks/useRoles'
@@ -1156,6 +1157,12 @@ export function EditEmployeePage() {
                         </div>
                     </div>
                 </form>
+            )}
+
+            {canUpdate && (
+                <EmployeeLoginAccessEditor
+                    employeeId={employee.id}
+                />
             )}
 
             {canUpdate && (

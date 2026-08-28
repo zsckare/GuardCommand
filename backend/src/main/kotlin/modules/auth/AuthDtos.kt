@@ -11,6 +11,29 @@ data class SetPasswordRequest(
 data class MessageResponse(
     val message: String,
 )
+
+@Serializable
+data class EmployeeLoginRequest(
+    val tenantCode: String,
+    val employeeNumber: String,
+    val password: String,
+)
+
+@Serializable
+data class EmployeeLoginAccessResponse(
+    val employeeId: String,
+    val tenantCode: String,
+    val employeeNumber: String,
+    val enabled: Boolean,
+    val passwordConfigured: Boolean,
+    val passwordChangedAt: String?,
+)
+
+@Serializable
+data class UpdateEmployeeLoginAccessRequest(
+    val enabled: Boolean,
+)
+
 @Serializable
 data class LoginRequest(
     val tenantCode: String,

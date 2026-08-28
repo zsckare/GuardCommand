@@ -6,6 +6,7 @@ import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
 import com.modules.company.CompanyRepository
 import com.modules.employee.EmployeeAccessStatus
+import com.modules.employee.Employee
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeStatus
 import com.security.PasswordHasher
@@ -201,80 +202,303 @@ class AuthService(
             throw invalidCredentials()
         }
 
-        val sessionExpiresAt =
-            OffsetDateTime
-                .now(
-                    ZoneOffset.UTC
+        return createLoginResponse(
+            employee
+        )
+    }
+
+    suspend fun employeeLogin(
+        request: EmployeeLoginRequest,
+    ): LoginResponse {
+
+        val tenantCode =
+            request.tenantCode
+                .trim()
+                .uppercase()
+
+        val employeeNumber =
+            request.employeeNumber
+                .trim()
+
+        if (
+            tenantCode.isBlank() ||
+            employeeNumber.isBlank() ||
+            request.password.isBlank()
+        ) {
+            throw invalidEmployeeCredentials()
+        }
+
+        val company =
+            companyRepository
+                .findByTenantCode(
+                    tenantCode
                 )
-                .plusDays(30)
+                ?: throw invalidEmployeeCredentials()
 
-        val session =
-            sessionRepository.create(
-                employeeId =
-                    employee.id,
-
-                expiresAt =
-                    sessionExpiresAt,
-
-                ipAddress =
-                    null,
-
-                userAgent =
-                    null,
-            )
-
-        val rawRefreshToken =
-            secureTokenGenerator
-                .generate()
-
-        val refreshTokenHash =
-            secureTokenGenerator
-                .hash(
-                    rawRefreshToken
-                )
-
-        val refreshExpiresAt =
-            OffsetDateTime
-                .now(
-                    ZoneOffset.UTC
-                )
-                .plusDays(30)
-
-        refreshTokenRepository
-            .create(
-                sessionId =
-                    session.id,
-
-                tokenHash =
-                    refreshTokenHash,
-
-                expiresAt =
-                    refreshExpiresAt,
-            )
-
-        val accessToken =
-            tokenService
-                .createAccessToken(
-                    employeeId =
-                        employee.id,
-
+        val employee =
+            employeeRepository
+                .findByEmployeeNumber(
                     companyId =
                         company.id,
 
-                    sessionId =
-                        session.id,
+                    employeeNumber =
+                        employeeNumber,
+                )
+                ?: throw invalidEmployeeCredentials()
+
+        if (
+            employee.status !=
+            EmployeeStatus.ACTIVE ||
+            employee.accessStatus !=
+            EmployeeAccessStatus.ACTIVE
+        ) {
+            throw invalidEmployeeCredentials()
+        }
+
+        val credentials =
+            credentialsRepository
+                .findByEmployeeId(
+                    employee.id
+                )
+                ?: throw invalidEmployeeCredentials()
+
+        if (
+            !passwordHasher.verify(
+                request.password,
+                credentials.passwordHash,
+            )
+        ) {
+            throw invalidEmployeeCredentials()
+        }
+
+        return createLoginResponse(
+            employee
+        )
+    }
+
+    suspend fun getEmployeeLoginAccess(
+        currentEmployeeId: UUID,
+        companyId: UUID,
+        employeeId: UUID,
+    ): EmployeeLoginAccessResponse {
+
+        authorizationService
+            .requirePermission(
+                employeeId =
+                    currentEmployeeId,
+
+                permission =
+                    "employee.update",
+            )
+
+        val employee =
+            employeeRepository
+                .findByIdAndCompany(
+                    id = employeeId,
+                    companyId = companyId,
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+                    message =
+                        "The requested employee does not exist.",
                 )
 
-        return LoginResponse(
-            accessToken =
-                accessToken,
+        val company =
+            companyRepository
+                .findById(
+                    companyId
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "COMPANY_NOT_FOUND",
+                    message =
+                        "The company does not exist.",
+                )
 
-            refreshToken =
-                rawRefreshToken,
+        val credentials =
+            credentialsRepository
+                .findByEmployeeId(
+                    employee.id
+                )
 
-            expiresIn =
-                tokenService
-                    .accessTokenExpiresInSeconds,
+        return EmployeeLoginAccessResponse(
+            employeeId =
+                employee.id.toString(),
+
+            tenantCode =
+                company.tenantCode,
+
+            employeeNumber =
+                employee.employeeNumber,
+
+            enabled =
+                employee.accessStatus ==
+                        EmployeeAccessStatus.ACTIVE,
+
+            passwordConfigured =
+                credentials != null,
+
+            passwordChangedAt =
+                credentials
+                    ?.passwordChangedAt
+                    ?.toString(),
+        )
+    }
+
+    suspend fun setEmployeePassword(
+        currentEmployeeId: UUID,
+        companyId: UUID,
+        employeeId: UUID,
+        request: SetPasswordRequest,
+    ): EmployeeLoginAccessResponse {
+
+        authorizationService
+            .requirePermission(
+                employeeId =
+                    currentEmployeeId,
+
+                permission =
+                    "employee.update",
+            )
+
+        val employee =
+            employeeRepository
+                .findByIdAndCompany(
+                    id = employeeId,
+                    companyId = companyId,
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+                    message =
+                        "The requested employee does not exist.",
+                )
+
+        validateEmployeePassword(
+            request.password
+        )
+
+        val passwordHash =
+            passwordHasher.hash(
+                request.password
+            )
+
+        val existing =
+            credentialsRepository
+                .findByEmployeeId(
+                    employee.id
+                )
+
+        if (existing == null) {
+            credentialsRepository.create(
+                employeeId =
+                    employee.id,
+
+                passwordHash =
+                    passwordHash,
+            )
+        } else {
+            credentialsRepository.updatePassword(
+                employeeId =
+                    employee.id,
+
+                passwordHash =
+                    passwordHash,
+            )
+        }
+
+        return getEmployeeLoginAccess(
+            currentEmployeeId =
+                currentEmployeeId,
+
+            companyId =
+                companyId,
+
+            employeeId =
+                employeeId,
+        )
+    }
+
+    suspend fun updateEmployeeLoginAccess(
+        currentEmployeeId: UUID,
+        companyId: UUID,
+        employeeId: UUID,
+        request: UpdateEmployeeLoginAccessRequest,
+    ): EmployeeLoginAccessResponse {
+
+        authorizationService
+            .requirePermission(
+                employeeId =
+                    currentEmployeeId,
+
+                permission =
+                    "employee.update",
+            )
+
+        val employee =
+            employeeRepository
+                .findByIdAndCompany(
+                    id = employeeId,
+                    companyId = companyId,
+                )
+                ?: throw NotFoundException(
+                    code =
+                        "EMPLOYEE_NOT_FOUND",
+                    message =
+                        "The requested employee does not exist.",
+                )
+
+        if (request.enabled) {
+            val credentials =
+                credentialsRepository
+                    .findByEmployeeId(
+                        employee.id
+                    )
+
+            if (credentials == null) {
+                throw ValidationException(
+                    message =
+                        "Set a password before enabling employee login access.",
+
+                    details =
+                        mapOf(
+                            "password" to
+                                    "required",
+                        ),
+                )
+            }
+        }
+
+        employeeRepository
+            .updateAccessStatus(
+                id =
+                    employee.id,
+
+                accessStatus =
+                    if (request.enabled) {
+                        EmployeeAccessStatus.ACTIVE
+                    } else {
+                        EmployeeAccessStatus.DISABLED
+                    },
+            )
+
+        if (!request.enabled) {
+            sessionRepository
+                .revokeAllByEmployeeId(
+                    employee.id
+                )
+        }
+
+        return getEmployeeLoginAccess(
+            currentEmployeeId =
+                currentEmployeeId,
+
+            companyId =
+                companyId,
+
+            employeeId =
+                employeeId,
         )
     }
 
@@ -558,6 +782,123 @@ class AuthService(
                 sessionId
             )
     }
+
+    private suspend fun createLoginResponse(
+        employee: Employee,
+    ): LoginResponse {
+
+        val sessionExpiresAt =
+            OffsetDateTime
+                .now(
+                    ZoneOffset.UTC
+                )
+                .plusDays(30)
+
+        val session =
+            sessionRepository.create(
+                employeeId =
+                    employee.id,
+
+                expiresAt =
+                    sessionExpiresAt,
+
+                ipAddress =
+                    null,
+
+                userAgent =
+                    null,
+            )
+
+        val rawRefreshToken =
+            secureTokenGenerator
+                .generate()
+
+        val refreshTokenHash =
+            secureTokenGenerator
+                .hash(
+                    rawRefreshToken
+                )
+
+        val refreshExpiresAt =
+            OffsetDateTime
+                .now(
+                    ZoneOffset.UTC
+                )
+                .plusDays(30)
+
+        refreshTokenRepository
+            .create(
+                sessionId =
+                    session.id,
+
+                tokenHash =
+                    refreshTokenHash,
+
+                expiresAt =
+                    refreshExpiresAt,
+            )
+
+        val accessToken =
+            tokenService
+                .createAccessToken(
+                    employeeId =
+                        employee.id,
+
+                    companyId =
+                        employee.companyId,
+
+                    sessionId =
+                        session.id,
+                )
+
+        return LoginResponse(
+            accessToken =
+                accessToken,
+
+            refreshToken =
+                rawRefreshToken,
+
+            expiresIn =
+                tokenService
+                    .accessTokenExpiresInSeconds,
+        )
+    }
+
+    private fun validateEmployeePassword(
+        password: String,
+    ) {
+        if (password.length < 12) {
+            throw ValidationException(
+                message =
+                    "Password must contain at least 12 characters.",
+
+                details =
+                    mapOf(
+                        "password" to
+                                "min_length",
+                    ),
+            )
+        }
+
+        if (password.length > 128) {
+            throw ValidationException(
+                message =
+                    "Password must not exceed 128 characters.",
+
+                details =
+                    mapOf(
+                        "password" to
+                                "max_length",
+                    ),
+            )
+        }
+    }
+
+    private fun invalidEmployeeCredentials() =
+        ValidationException(
+            message =
+                "Invalid login credentials.",
+        )
 
     private fun invalidCredentials() =
         ValidationException(

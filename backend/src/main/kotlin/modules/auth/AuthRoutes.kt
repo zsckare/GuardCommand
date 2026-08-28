@@ -34,6 +34,29 @@ fun Route.authRoutes(
         }
 
         /*
+         * POST /api/v1/auth/employee/login
+         *
+         * Mobile employee login using:
+         * tenantCode + employeeNumber + password.
+         */
+        post("/employee/login") {
+            val request =
+                call.receive<
+                        EmployeeLoginRequest
+                        >()
+
+            val response =
+                authService.employeeLogin(
+                    request
+                )
+
+            call.respond(
+                HttpStatusCode.OK,
+                response,
+            )
+        }
+
+        /*
          * POST /api/v1/auth/refresh
          */
         post("/refresh") {
@@ -120,6 +143,118 @@ fun Route.authRoutes(
          * Authenticated Auth routes.
          */
         authenticate("auth-jwt") {
+
+            get(
+                "/employee-access/{employeeId}"
+            ) {
+                val user =
+                    call.authenticatedUser()
+
+                val employeeId =
+                    call.parameters[
+                        "employeeId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid employee ID.",
+                        )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    authService
+                        .getEmployeeLoginAccess(
+                            currentEmployeeId =
+                                user.employeeId,
+
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                employeeId,
+                        ),
+                )
+            }
+
+            put(
+                "/employee-access/{employeeId}/password"
+            ) {
+                val user =
+                    call.authenticatedUser()
+
+                val employeeId =
+                    call.parameters[
+                        "employeeId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid employee ID.",
+                        )
+
+                val request =
+                    call.receive<
+                            SetPasswordRequest
+                            >()
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    authService
+                        .setEmployeePassword(
+                            currentEmployeeId =
+                                user.employeeId,
+
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                employeeId,
+
+                            request =
+                                request,
+                        ),
+                )
+            }
+
+            patch(
+                "/employee-access/{employeeId}"
+            ) {
+                val user =
+                    call.authenticatedUser()
+
+                val employeeId =
+                    call.parameters[
+                        "employeeId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid employee ID.",
+                        )
+
+                val request =
+                    call.receive<
+                            UpdateEmployeeLoginAccessRequest
+                            >()
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    authService
+                        .updateEmployeeLoginAccess(
+                            currentEmployeeId =
+                                user.employeeId,
+
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                employeeId,
+
+                            request =
+                                request,
+                        ),
+                )
+            }
 
             get("/me") {
                 val user =
