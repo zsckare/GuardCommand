@@ -24,3 +24,8 @@ dist/
 # IntelliJ IDEA
 .idea/
 *.iml
+
+
+# Uploaded Post Order files
+backend/data/post-orders/
+data/post-orders/
