@@ -14,6 +14,8 @@ data class Shift(
     val siteId: UUID?,
     val employeeId: UUID?,
 
+    val shiftSeriesId: UUID?,
+
     /*
      * Scheduled time in the Location's
      * local timezone.

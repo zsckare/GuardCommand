@@ -49,6 +49,9 @@ export type Shift = {
     employeeId:
         string | null
 
+    shiftSeriesId:
+        string | null
+
     startLocalDateTime: string
     endLocalDateTime: string
 

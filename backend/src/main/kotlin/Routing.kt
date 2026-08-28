@@ -66,6 +66,9 @@ import com.modules.schedule.shift.ShiftBreakRepository
 import com.modules.schedule.shift.ShiftRepository
 import com.modules.schedule.shift.ShiftService
 import com.modules.schedule.shift.shiftRoutes
+import com.modules.schedule.shiftseries.ShiftSeriesRepository
+import com.modules.schedule.shiftseries.ShiftSeriesService
+import com.modules.schedule.shiftseries.shiftSeriesRoutes
 import com.modules.schedule.week.OperationalWeekResolver
 import com.modules.schedule.week.ScheduleWeekStateRepository
 import com.modules.schedule.week.ScheduleWeekStateService
@@ -631,6 +634,45 @@ fun Application.configureRouting() {
                 scheduleWeekStateService,
         )
 
+    val shiftSeriesRepository =
+        ShiftSeriesRepository()
+
+    val shiftSeriesService =
+        ShiftSeriesService(
+            seriesRepository =
+                shiftSeriesRepository,
+
+            shiftRepository =
+                shiftRepository,
+
+            shiftBreakRepository =
+                shiftBreakRepository,
+
+            breakTypeRepository =
+                breakTypeRepository,
+
+            branchRepository =
+                branchRepository,
+
+            clientRepository =
+                clientRepository,
+
+            locationRepository =
+                locationRepository,
+
+            siteRepository =
+                siteRepository,
+
+            employeeRepository =
+                employeeRepository,
+
+            availabilityService =
+                employeeAvailabilityService,
+
+            weekStateService =
+                scheduleWeekStateService,
+        )
+
     val scheduleRealtimeHub =
         ScheduleRealtimeHub()
 
@@ -817,6 +859,17 @@ fun Application.configureRouting() {
         shiftRoutes(
             service =
                 shiftService,
+
+            authorizationService =
+                authorizationService,
+
+            realtimeHub =
+                scheduleRealtimeHub,
+        )
+
+        shiftSeriesRoutes(
+            service =
+                shiftSeriesService,
 
             authorizationService =
                 authorizationService,

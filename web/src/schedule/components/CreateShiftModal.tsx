@@ -142,6 +142,8 @@ export function CreateShiftModal({
             errorMessage={
                 errorMessage
             }
+
+            allowRepeat
         />
     )
 }

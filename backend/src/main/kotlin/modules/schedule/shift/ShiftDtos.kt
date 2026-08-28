@@ -13,6 +13,8 @@ data class ShiftResponse(
     val siteId: String?,
     val employeeId: String?,
 
+    val shiftSeriesId: String?,
+
     val startLocalDateTime: String,
     val endLocalDateTime: String,
 
@@ -164,6 +166,9 @@ fun ShiftDetails.toResponse():
 
         employeeId =
             shift.employeeId?.toString(),
+
+        shiftSeriesId =
+            shift.shiftSeriesId?.toString(),
 
         startLocalDateTime =
             shift.startLocalDateTime

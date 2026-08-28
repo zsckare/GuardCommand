@@ -50,6 +50,12 @@ export type ShiftBreakFormValue = {
     durationMinutes: number
 }
 
+export type ShiftRecurrenceFormValue = {
+    enabled: boolean
+    endDate: string
+    daysOfWeek: string[]
+}
+
 export type ShiftFormValue = {
     branchId: string
 
@@ -77,6 +83,9 @@ export type ShiftFormValue = {
 
     breaks:
         ShiftBreakFormValue[]
+
+    recurrence:
+        ShiftRecurrenceFormValue | null
 }
 
 export type ShiftFormInitialValues = {
@@ -104,6 +113,9 @@ export type ShiftFormInitialValues = {
 
     breaks:
         ShiftBreakFormValue[]
+
+    recurrence?:
+        ShiftRecurrenceFormValue | null
 }
 
 export type ShiftFormOverview = {
@@ -160,6 +172,8 @@ type ShiftFormModalProps = {
 
     overview?:
         ShiftFormOverview
+
+    allowRepeat?: boolean
 }
 
 export function ShiftFormModal({
@@ -179,6 +193,7 @@ export function ShiftFormModal({
     submitDisabled = false,
     excludeShiftId,
     overview,
+    allowRepeat = false,
 }: ShiftFormModalProps) {
 
     /*
@@ -294,6 +309,39 @@ export function ShiftFormModal({
         ShiftBreakFormValue[]
     >(
         initialValues.breaks,
+    )
+
+    const [
+        repeatEnabled,
+        setRepeatEnabled,
+    ] = useState(
+        initialValues.recurrence
+            ?.enabled ??
+        false,
+    )
+
+    const [
+        repeatEndDate,
+        setRepeatEndDate,
+    ] = useState(
+        initialValues.recurrence
+            ?.endDate ??
+        initialValues.date,
+    )
+
+    const [
+        repeatDaysOfWeek,
+        setRepeatDaysOfWeek,
+    ] = useState<string[]>(
+        initialValues.recurrence
+            ?.daysOfWeek ??
+        [
+            dayOfWeekForDate(
+                initialValues.date,
+            ),
+        ].filter(
+            Boolean,
+        ),
     )
 
     /*
@@ -507,6 +555,30 @@ export function ShiftFormModal({
 
             setBreaks(
                 initialValues.breaks,
+            )
+
+            setRepeatEnabled(
+                initialValues.recurrence
+                    ?.enabled ??
+                false,
+            )
+
+            setRepeatEndDate(
+                initialValues.recurrence
+                    ?.endDate ??
+                initialValues.date,
+            )
+
+            setRepeatDaysOfWeek(
+                initialValues.recurrence
+                    ?.daysOfWeek ??
+                [
+                    dayOfWeekForDate(
+                        initialValues.date,
+                    ),
+                ].filter(
+                    Boolean,
+                ),
             )
 
             setValidationError(
@@ -736,6 +808,67 @@ export function ShiftFormModal({
 
     /*
      * ------------------------------------------------
+     * Repeat Shift
+     * ------------------------------------------------
+     */
+
+    function handleRepeatToggle(
+        checked: boolean,
+    ) {
+        setRepeatEnabled(
+            checked,
+        )
+
+        if (
+            checked &&
+            repeatDaysOfWeek.length ===
+                0
+        ) {
+            const day =
+                dayOfWeekForDate(
+                    date,
+                )
+
+            if (day) {
+                setRepeatDaysOfWeek(
+                    [
+                        day,
+                    ],
+                )
+            }
+        }
+
+        if (
+            checked &&
+            !repeatEndDate
+        ) {
+            setRepeatEndDate(
+                date,
+            )
+        }
+    }
+
+    function handleRepeatDayToggle(
+        day: string,
+    ) {
+        setRepeatDaysOfWeek(
+            (current) =>
+                current.includes(
+                    day,
+                )
+                    ? current.filter(
+                        (item) =>
+                            item !== day,
+                    )
+                    : [
+                        ...current,
+                        day,
+                    ],
+        )
+    }
+
+    /*
+     * ------------------------------------------------
      * Submit
      * ------------------------------------------------
      */
@@ -826,6 +959,43 @@ export function ShiftFormModal({
             )
         }
 
+        if (
+            allowRepeat &&
+            repeatEnabled
+        ) {
+            if (
+                !repeatEndDate
+            ) {
+                setValidationError(
+                    'Repeat end date is required.',
+                )
+
+                return
+            }
+
+            if (
+                repeatEndDate <
+                date
+            ) {
+                setValidationError(
+                    'Repeat end date must be on or after the shift date.',
+                )
+
+                return
+            }
+
+            if (
+                repeatDaysOfWeek.length ===
+                0
+            ) {
+                setValidationError(
+                    'Select at least one repeat day.',
+                )
+
+                return
+            }
+        }
+
         for (
             const breakItem of
             breaks
@@ -899,6 +1069,21 @@ export function ShiftFormModal({
                 null,
 
             breaks,
+
+            recurrence:
+                allowRepeat &&
+                repeatEnabled
+                    ? {
+                        enabled:
+                            true,
+
+                        endDate:
+                            repeatEndDate,
+
+                        daysOfWeek:
+                            repeatDaysOfWeek,
+                    }
+                    : null,
         })
     }
 
@@ -1344,6 +1529,124 @@ export function ShiftFormModal({
                             </Field>
 
                         </div>
+
+                        {allowRepeat && (
+                            <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
+
+                                <label className="flex cursor-pointer items-start gap-3">
+
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            repeatEnabled
+                                        }
+                                        onChange={(
+                                            event,
+                                        ) =>
+                                            handleRepeatToggle(
+                                                event.target.checked,
+                                            )
+                                        }
+                                        disabled={
+                                            isSubmitting
+                                        }
+                                        className="mt-0.5 size-4 rounded border-gray-300"
+                                    />
+
+                                    <span>
+                                        <span className="block text-sm font-semibold text-gray-900">
+                                            Repeat shift
+                                        </span>
+
+                                        <span className="mt-1 block text-xs text-gray-500">
+                                            Create this shift on selected weekdays through an end date.
+                                        </span>
+                                    </span>
+
+                                </label>
+
+                                {repeatEnabled && (
+                                    <div className="mt-4 border-t border-gray-200 pt-4">
+
+                                        <div>
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                                Repeat on
+                                            </p>
+
+                                            <div className="mt-2 flex flex-wrap gap-2">
+                                                {repeatDayOptions.map(
+                                                    (
+                                                        option,
+                                                    ) => {
+
+                                                        const selected =
+                                                            repeatDaysOfWeek
+                                                                .includes(
+                                                                    option.value,
+                                                                )
+
+                                                        return (
+                                                            <button
+                                                                key={
+                                                                    option.value
+                                                                }
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    handleRepeatDayToggle(
+                                                                        option.value,
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    isSubmitting
+                                                                }
+                                                                className={[
+                                                                    'rounded-lg border px-3 py-2 text-xs font-semibold transition',
+                                                                    selected
+                                                                        ? 'border-gray-900 bg-gray-900 text-white'
+                                                                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
+                                                                    isSubmitting
+                                                                        ? 'cursor-not-allowed opacity-50'
+                                                                        : '',
+                                                                ].join(
+                                                                    ' ',
+                                                                )}
+                                                            >
+                                                                {option.label}
+                                                            </button>
+                                                        )
+                                                    },
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="mt-4 max-w-xs">
+                                            <Field
+                                                label="Repeat Until"
+                                                required
+                                            >
+                                                <DatePicker
+                                                    value={
+                                                        repeatEndDate
+                                                    }
+                                                    onChange={
+                                                        setRepeatEndDate
+                                                    }
+                                                    disabled={
+                                                        isSubmitting
+                                                    }
+                                                />
+                                            </Field>
+                                        </div>
+
+                                        <p className="mt-3 text-xs text-gray-500">
+                                            Each occurrence keeps the same employee, client, location, site, times, breaks, notes, and billing options.
+                                        </p>
+
+                                    </div>
+                                )}
+
+                            </div>
+                        )}
 
                         {/* Client */}
 
@@ -2018,6 +2321,87 @@ export function ShiftFormModal({
     )
 }
 
+
+const repeatDayOptions = [
+    {
+        value:
+            'MONDAY',
+        label:
+            'Mon',
+    },
+    {
+        value:
+            'TUESDAY',
+        label:
+            'Tue',
+    },
+    {
+        value:
+            'WEDNESDAY',
+        label:
+            'Wed',
+    },
+    {
+        value:
+            'THURSDAY',
+        label:
+            'Thu',
+    },
+    {
+        value:
+            'FRIDAY',
+        label:
+            'Fri',
+    },
+    {
+        value:
+            'SATURDAY',
+        label:
+            'Sat',
+    },
+    {
+        value:
+            'SUNDAY',
+        label:
+            'Sun',
+    },
+] as const
+
+function dayOfWeekForDate(
+    value: string,
+): string {
+
+    if (!value) {
+        return ''
+    }
+
+    const date =
+        new Date(
+            `${value}T12:00:00`,
+        )
+
+    if (
+        Number.isNaN(
+            date.getTime(),
+        )
+    ) {
+        return ''
+    }
+
+    const days = [
+        'SUNDAY',
+        'MONDAY',
+        'TUESDAY',
+        'WEDNESDAY',
+        'THURSDAY',
+        'FRIDAY',
+        'SATURDAY',
+    ]
+
+    return days[
+        date.getDay()
+    ] ?? ''
+}
 
 type OverviewItemProps = {
     label: string

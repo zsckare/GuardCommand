@@ -90,6 +90,25 @@ import {
     useCreateShift,
 } from '../hooks/useCreateShift'
 
+import {
+    useCreateShiftSeries,
+} from '../hooks/useCreateShiftSeries'
+
+import {
+    previewShiftSeries,
+    previewFutureShiftSeries,
+    type CreateShiftSeriesRequest,
+    type UpdateFutureShiftSeriesRequest,
+} from '../api/shiftSeries'
+
+import {
+    useShiftSeries,
+} from '../hooks/useShiftSeries'
+
+import {
+    useUpdateFutureShiftSeries,
+} from '../hooks/useUpdateFutureShiftSeries'
+
 import type {
     Shift,
 } from '../types'
@@ -129,8 +148,14 @@ export function SchedulePage() {
     const createShift =
         useCreateShift()
 
+    const createShiftSeries =
+        useCreateShiftSeries()
+
     const updateShift =
         useUpdateShift()
+
+    const updateFutureShiftSeries =
+        useUpdateFutureShiftSeries()
 
     const cancelShift =
         useCancelShift()
@@ -296,6 +321,13 @@ export function SchedulePage() {
         null,
     )
 
+    const shiftSeriesQuery =
+        useShiftSeries(
+            editShift
+                ?.shiftSeriesId ??
+            null,
+        )
+
     const [
         concurrentEditChange,
         setConcurrentEditChange,
@@ -419,6 +451,13 @@ export function SchedulePage() {
         shiftsQuery.data ??
         []
 
+    const activeShiftCount =
+        shifts.filter(
+            (shift) =>
+                shift.lifecycleStatus ===
+                'ACTIVE',
+        ).length
+
     /*
      * ------------------------------------------------
      * Concurrent Edit Detection
@@ -535,9 +574,246 @@ export function SchedulePage() {
     async function handleEditShiftSubmit(
         value:
             EditShiftFormValue,
+
+        scope:
+            'THIS_SHIFT' |
+            'THIS_AND_FUTURE',
     ) {
 
         if (!editShift) {
+            return
+        }
+
+        if (
+            scope ===
+                'THIS_AND_FUTURE' &&
+            editShift.shiftSeriesId
+        ) {
+            const recurrence =
+                value.recurrence
+
+            if (!recurrence) {
+                return
+            }
+
+            const request:
+                UpdateFutureShiftSeriesRequest = {
+                selectedShiftId:
+                    editShift.id,
+
+                selectedShiftVersion:
+                    editShift.version,
+
+                branchId:
+                    value.branchId,
+
+                clientId:
+                    value.clientId,
+
+                locationId:
+                    value.locationId,
+
+                siteId:
+                    value.siteId,
+
+                employeeId:
+                    value.employeeId,
+
+                endDate:
+                    recurrence.endDate,
+
+                startTime:
+                    value.startTime,
+
+                endTime:
+                    value.endTime,
+
+                daysOfWeek:
+                    recurrence.daysOfWeek,
+
+                billableOt:
+                    value.billableOt,
+
+                billableOnly:
+                    value.billableOnly,
+
+                notes:
+                    value.notes,
+
+                breaks:
+                    value.breaks.map(
+                        (breakItem) => ({
+                            breakTypeId:
+                                breakItem.breakTypeId,
+
+                            startTime:
+                                breakItem.startTime,
+
+                            durationMinutes:
+                                breakItem.durationMinutes,
+                        }),
+                    ),
+
+                allowWarnings:
+                    false,
+            }
+
+            try {
+                const preview =
+                    await previewFutureShiftSeries(
+                        editShift.shiftSeriesId,
+                        request,
+                    )
+
+                let allowWarnings =
+                    false
+
+                if (
+                    preview.warnings.length >
+                    0
+                ) {
+                    const details =
+                        preview.warnings
+                            .slice(
+                                0,
+                                8,
+                            )
+                            .map(
+                                (warning) => {
+                                    const reasons =
+                                        [
+                                            warning.unavailable
+                                                ? 'Unavailable'
+                                                : null,
+
+                                            warning.scheduleConflict
+                                                ? 'Schedule conflict'
+                                                : null,
+                                        ]
+                                            .filter(
+                                                Boolean,
+                                            )
+                                            .join(
+                                                ', ',
+                                            )
+
+                                    return `${formatSeriesWarningDate(
+                                        warning.date,
+                                    )}: ${reasons}`
+                                },
+                            )
+
+                    if (
+                        preview.warnings.length >
+                        details.length
+                    ) {
+                        details.push(
+                            `+${
+                                preview.warnings.length -
+                                details.length
+                            } more warning(s)`,
+                        )
+                    }
+
+                    const confirmed =
+                        await confirm({
+                            title:
+                                'Update this and future shifts?',
+
+                            description:
+                                `${preview.occurrenceCount} future occurrence(s) will replace the current series from this shift forward. ${preview.warnings.length} occurrence(s) have scheduling warnings.`,
+
+                            confirmLabel:
+                                'Update Anyway',
+
+                            cancelLabel:
+                                'Review Changes',
+
+                            tone:
+                                'danger',
+
+                            details,
+                        })
+
+                    if (!confirmed) {
+                        return
+                    }
+
+                    allowWarnings =
+                        true
+                } else {
+                    const confirmed =
+                        await confirm({
+                            title:
+                                'Update this and future shifts?',
+
+                            description:
+                                `${preview.occurrenceCount} occurrence(s) will replace the current series from this shift forward. Earlier shifts will not be changed.`,
+
+                            confirmLabel:
+                                'Update Future Shifts',
+
+                            cancelLabel:
+                                'Cancel',
+                        })
+
+                    if (!confirmed) {
+                        return
+                    }
+                }
+
+                const result =
+                    await updateFutureShiftSeries
+                        .mutateAsync({
+                            seriesId:
+                                editShift.shiftSeriesId,
+
+                            request: {
+                                ...request,
+                                allowWarnings,
+                            },
+                        })
+
+                updateShift.reset()
+                updateFutureShiftSeries.reset()
+                cancelShift.reset()
+
+                setConcurrentEditChange(
+                    null,
+                )
+
+                setEditShift(
+                    null,
+                )
+
+                notify({
+                    tone:
+                        'success',
+
+                    title:
+                        'Recurring shifts updated',
+
+                    message:
+                        `${result.shifts.length} shift(s) were created from this occurrence forward.`,
+                })
+            } catch (
+                error
+            ) {
+                notify({
+                    tone:
+                        'error',
+
+                    title:
+                        'Unable to update recurring shifts',
+
+                    message:
+                        getApiErrorMessage(
+                            error,
+                            'The recurring shifts could not be updated.',
+                        ),
+                })
+            }
+
             return
         }
 
@@ -1124,15 +1400,221 @@ export function SchedulePage() {
     ) {
 
         /*
-         * Shift start.
+         * Recurring Shift Series.
+         *
+         * Preview first so the user can confirm
+         * Employee availability/schedule warnings
+         * before any Shift is created.
+         */
+        if (
+            value.recurrence
+                ?.enabled
+        ) {
+            const request:
+                CreateShiftSeriesRequest = {
+                branchId:
+                    value.branchId,
+
+                clientId:
+                    value.clientId,
+
+                locationId:
+                    value.locationId,
+
+                siteId:
+                    value.siteId,
+
+                employeeId:
+                    value.employeeId,
+
+                startDate:
+                    value.date,
+
+                endDate:
+                    value.recurrence
+                        .endDate,
+
+                startTime:
+                    value.startTime,
+
+                endTime:
+                    value.endTime,
+
+                daysOfWeek:
+                    value.recurrence
+                        .daysOfWeek,
+
+                billableOt:
+                    value.billableOt,
+
+                billableOnly:
+                    value.billableOnly,
+
+                notes:
+                    value.notes,
+
+                breaks:
+                    value.breaks.map(
+                        (breakItem) => ({
+                            breakTypeId:
+                                breakItem
+                                    .breakTypeId,
+
+                            startTime:
+                                breakItem
+                                    .startTime,
+
+                            durationMinutes:
+                                breakItem
+                                    .durationMinutes,
+                        }),
+                    ),
+
+                allowWarnings:
+                    false,
+            }
+
+            try {
+
+                const preview =
+                    await previewShiftSeries(
+                        request,
+                    )
+
+                let allowWarnings =
+                    false
+
+                if (
+                    preview.warnings.length >
+                    0
+                ) {
+                    const warningDetails =
+                        preview.warnings
+                            .slice(
+                                0,
+                                8,
+                            )
+                            .map(
+                                (warning) => {
+
+                                    const reasons =
+                                        [
+                                            warning.unavailable
+                                                ? 'Unavailable'
+                                                : null,
+
+                                            warning.scheduleConflict
+                                                ? 'Schedule conflict'
+                                                : null,
+                                        ]
+                                            .filter(
+                                                Boolean,
+                                            )
+                                            .join(
+                                                ', ',
+                                            )
+
+                                    return `${formatSeriesWarningDate(
+                                        warning.date,
+                                    )}: ${reasons}`
+                                },
+                            )
+
+                    if (
+                        preview.warnings.length >
+                        warningDetails.length
+                    ) {
+                        warningDetails.push(
+                            `+${
+                                preview.warnings.length -
+                                warningDetails.length
+                            } more warning(s)`,
+                        )
+                    }
+
+                    const confirmed =
+                        await confirm({
+                            title:
+                                'Create recurring shifts with warnings?',
+
+                            description:
+                                `${preview.occurrenceCount} shifts will be created. ${preview.warnings.length} occurrence(s) have employee availability or schedule conflicts.`,
+
+                            confirmLabel:
+                                'Create Anyway',
+
+                            cancelLabel:
+                                'Review Shift',
+
+                            tone:
+                                'danger',
+
+                            details:
+                                warningDetails,
+                        })
+
+                    if (!confirmed) {
+                        return
+                    }
+
+                    allowWarnings =
+                        true
+                }
+
+                const result =
+                    await createShiftSeries
+                        .mutateAsync({
+                            ...request,
+
+                            allowWarnings,
+                        })
+
+                createShift.reset()
+                createShiftSeries.reset()
+
+                setCreateShiftContext(
+                    null,
+                )
+
+                notify({
+                    tone:
+                        'success',
+
+                    title:
+                        'Recurring shifts created',
+
+                    message:
+                        `${result.occurrenceCount} shifts were created successfully.`,
+                })
+
+            } catch (
+                error
+            ) {
+
+                notify({
+                    tone:
+                        'error',
+
+                    title:
+                        'Unable to create recurring shifts',
+
+                    message:
+                        getApiErrorMessage(
+                            error,
+                            'The recurring shifts could not be created.',
+                        ),
+                })
+            }
+
+            return
+        }
+
+        /*
+         * Single Shift.
          */
 
         const startLocalDateTime =
             `${value.date}T${value.startTime}:00`
-
-        /*
-         * Shift end.
-         */
 
         const endDate =
             new Date(
@@ -1146,21 +1628,11 @@ export function SchedulePage() {
 
         /*
          * Overnight Shift.
-         *
-         * Example:
-         *
-         * Start: 22:00
-         * End:   06:00
-         *
-         * End therefore belongs to
-         * the following calendar day.
          */
-
         if (
             endDate <=
             startDate
         ) {
-
             endDate.setDate(
                 endDate.getDate() +
                 1,
@@ -1171,11 +1643,6 @@ export function SchedulePage() {
             toLocalDateTimeString(
                 endDate,
             )
-
-        /*
-         * Convert Break form values into
-         * the format expected by the API.
-         */
 
         const breaks =
             value.breaks.map(
@@ -1222,6 +1689,7 @@ export function SchedulePage() {
                 })
 
             createShift.reset()
+            createShiftSeries.reset()
 
             setCreateShiftContext(
                 null,
@@ -1243,6 +1711,40 @@ export function SchedulePage() {
              * to the modal below.
              */
         }
+    }
+
+    function formatSeriesWarningDate(
+        value: string,
+    ) {
+
+        const date =
+            new Date(
+                `${value}T12:00:00`,
+            )
+
+        if (
+            Number.isNaN(
+                date.getTime(),
+            )
+        ) {
+            return value
+        }
+
+        return new Intl.DateTimeFormat(
+            'en-US',
+            {
+                weekday:
+                    'short',
+
+                month:
+                    'short',
+
+                day:
+                    'numeric',
+            },
+        ).format(
+            date,
+        )
     }
 
     /*
@@ -1438,9 +1940,9 @@ export function SchedulePage() {
 
                                 <div className="text-sm text-gray-500">
 
-                                    {shifts.length}{' '}
+                                    {activeShiftCount}{' '}
 
-                                    {shifts.length ===
+                                    {activeShiftCount ===
                                         1
                                         ? 'shift'
                                         : 'shifts'}
@@ -1616,6 +2118,7 @@ export function SchedulePage() {
                         onClose={() => {
 
                             createShift.reset()
+                            createShiftSeries.reset()
 
                             setCreateShiftContext(
                                 null,
@@ -1628,7 +2131,8 @@ export function SchedulePage() {
                         }
 
                         isSubmitting={
-                            createShift.isPending
+                            createShift.isPending ||
+                            createShiftSeries.isPending
                         }
 
                         errorMessage={
@@ -1637,7 +2141,12 @@ export function SchedulePage() {
                                     createShift.error,
                                     'Unable to create shift.',
                                 )
-                                : null
+                                : createShiftSeries.isError
+                                    ? getApiErrorMessage(
+                                        createShiftSeries.error,
+                                        'Unable to create recurring shifts.',
+                                    )
+                                    : null
                         }
                     />
                 )}
@@ -1653,6 +2162,15 @@ export function SchedulePage() {
 
                     employees={
                         employees
+                    }
+
+                    series={
+                        shiftSeriesQuery.data ??
+                        null
+                    }
+
+                    isSeriesLoading={
+                        shiftSeriesQuery.isLoading
                     }
 
                     onClose={() => {
@@ -1685,7 +2203,8 @@ export function SchedulePage() {
                     }
 
                     isSubmitting={
-                        updateShift.isPending
+                        updateShift.isPending ||
+                        updateFutureShiftSeries.isPending
                     }
 
                     isCancelling={
@@ -1698,12 +2217,22 @@ export function SchedulePage() {
                                 updateShift.error,
                                 'Unable to update shift.',
                             )
-                            : cancelShift.isError
+                            : updateFutureShiftSeries.isError
                                 ? getApiErrorMessage(
-                                    cancelShift.error,
-                                    'Unable to cancel shift.',
+                                    updateFutureShiftSeries.error,
+                                    'Unable to update recurring shifts.',
                                 )
-                                : null
+                                : shiftSeriesQuery.isError
+                                    ? getApiErrorMessage(
+                                        shiftSeriesQuery.error,
+                                        'Unable to load recurrence settings.',
+                                    )
+                                    : cancelShift.isError
+                                        ? getApiErrorMessage(
+                                            cancelShift.error,
+                                            'Unable to cancel shift.',
+                                        )
+                                        : null
                     }
                 />
             )}

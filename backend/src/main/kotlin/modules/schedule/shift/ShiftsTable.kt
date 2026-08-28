@@ -35,6 +35,13 @@ object ShiftsTable :
             .nullable()
 
     /*
+     * NULL = standalone Shift.
+     */
+    val shiftSeriesId =
+        javaUUID("shift_series_id")
+            .nullable()
+
+    /*
      * Scheduled local Location time.
      */
     val startLocalDateTime =

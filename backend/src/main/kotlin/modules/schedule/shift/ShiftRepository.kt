@@ -7,6 +7,8 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.plus
@@ -189,6 +191,115 @@ class ShiftRepository {
             ?.toShift()
     }
 
+
+    suspend fun findEmployeeOverlapExcludingSeries(
+        companyId: UUID,
+        employeeId: UUID,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftSeriesId: UUID,
+    ): Shift? =
+        dbQuery {
+            findEmployeeOverlapExcludingSeriesInTransaction(
+                companyId = companyId,
+                employeeId = employeeId,
+                startLocalDateTime = startLocalDateTime,
+                endLocalDateTime = endLocalDateTime,
+                excludeShiftSeriesId = excludeShiftSeriesId,
+            )
+        }
+
+    fun findEmployeeOverlapExcludingSeriesInTransaction(
+        companyId: UUID,
+        employeeId: UUID,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftSeriesId: UUID,
+    ): Shift? =
+        ShiftsTable
+            .selectAll()
+            .where {
+                (
+                        ShiftsTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                ShiftsTable.employeeId eq
+                                        employeeId
+                                ) and
+                        (
+                                ShiftsTable.lifecycleStatus eq
+                                        ShiftLifecycleStatus
+                                            .ACTIVE
+                                            .name
+                                ) and
+                        (
+                                ShiftsTable.startLocalDateTime less
+                                        endLocalDateTime
+                                ) and
+                        (
+                                ShiftsTable.endLocalDateTime greater
+                                        startLocalDateTime
+                                ) and
+                        (
+                                ShiftsTable.shiftSeriesId
+                                    .isNull() or
+                                        (
+                                                ShiftsTable.shiftSeriesId neq
+                                                        excludeShiftSeriesId
+                                                )
+                                )
+            }
+            .limit(
+                1,
+            )
+            .singleOrNull()
+            ?.toShift()
+
+    suspend fun findActiveBySeriesFrom(
+        companyId: UUID,
+        shiftSeriesId: UUID,
+        from: LocalDateTime,
+    ): List<Shift> =
+        dbQuery {
+            findActiveBySeriesFromInTransaction(
+                companyId = companyId,
+                shiftSeriesId = shiftSeriesId,
+                from = from,
+            )
+        }
+
+    fun findActiveBySeriesFromInTransaction(
+        companyId: UUID,
+        shiftSeriesId: UUID,
+        from: LocalDateTime,
+    ): List<Shift> =
+        ShiftsTable
+            .selectAll()
+            .where {
+                (
+                        ShiftsTable.companyId eq
+                                companyId
+                        ) and
+                        (
+                                ShiftsTable.shiftSeriesId eq
+                                        shiftSeriesId
+                                ) and
+                        (
+                                ShiftsTable.lifecycleStatus eq
+                                        ShiftLifecycleStatus
+                                            .ACTIVE
+                                            .name
+                                ) and
+                        (
+                                ShiftsTable.startLocalDateTime greaterEq
+                                        from
+                                )
+            }
+            .map {
+                it.toShift()
+            }
+
     fun createInTransaction(
         companyId: UUID,
         branchId: UUID,
@@ -196,6 +307,9 @@ class ShiftRepository {
         locationId: UUID,
         siteId: UUID?,
         employeeId: UUID?,
+
+        shiftSeriesId:
+        UUID? = null,
 
         startLocalDateTime:
         LocalDateTime,
@@ -248,6 +362,9 @@ class ShiftRepository {
 
                 it[ShiftsTable.employeeId] =
                     employeeId
+
+                it[ShiftsTable.shiftSeriesId] =
+                    shiftSeriesId
 
                 it[
                     ShiftsTable
@@ -860,6 +977,11 @@ class ShiftRepository {
             employeeId =
                 this[
                     ShiftsTable.employeeId
+                ],
+
+            shiftSeriesId =
+                this[
+                    ShiftsTable.shiftSeriesId
                 ],
 
             startLocalDateTime =
