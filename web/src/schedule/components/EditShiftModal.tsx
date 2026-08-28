@@ -195,6 +195,13 @@ export function EditShiftModal({
                 initialValues
             }
 
+            overview={{
+                publicationStatus:
+                    shift.publicationStatus,
+                lifecycleStatus:
+                    shift.lifecycleStatus,
+            }}
+
             excludeShiftId={
                 shift.id
             }

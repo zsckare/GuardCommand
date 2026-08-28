@@ -106,6 +106,16 @@ export type ShiftFormInitialValues = {
         ShiftBreakFormValue[]
 }
 
+export type ShiftFormOverview = {
+    publicationStatus:
+        'DRAFT' |
+        'PUBLISHED'
+
+    lifecycleStatus:
+        'ACTIVE' |
+        'CANCELLED'
+}
+
 type ShiftFormModalProps = {
     title: string
 
@@ -147,6 +157,9 @@ type ShiftFormModalProps = {
 
     excludeShiftId?:
         string
+
+    overview?:
+        ShiftFormOverview
 }
 
 export function ShiftFormModal({
@@ -165,6 +178,7 @@ export function ShiftFormModal({
     notice,
     submitDisabled = false,
     excludeShiftId,
+    overview,
 }: ShiftFormModalProps) {
 
     /*
@@ -890,6 +904,40 @@ export function ShiftFormModal({
 
     /*
      * ------------------------------------------------
+     * Shift Overview
+     * ------------------------------------------------
+     */
+
+    const selectedEmployee =
+        availableEmployees.find(
+            (employee) =>
+                employee.id ===
+                employeeId,
+        )
+
+    const selectedClient =
+        availableClients.find(
+            (client) =>
+                client.id ===
+                clientId,
+        )
+
+    const selectedLocation =
+        availableLocations.find(
+            (location) =>
+                location.id ===
+                locationId,
+        )
+
+    const selectedSite =
+        availableSites.find(
+            (site) =>
+                site.id ===
+                siteId,
+        )
+
+    /*
+     * ------------------------------------------------
      * Render
      * ------------------------------------------------
      */
@@ -919,7 +967,7 @@ export function ShiftFormModal({
             }}
         >
 
-            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
 
                 {/* Header */}
 
@@ -958,6 +1006,144 @@ export function ShiftFormModal({
                 {notice && (
                     <div className="border-b border-gray-200 px-6 py-4">
                         {notice}
+                    </div>
+                )}
+
+                {overview && (
+                    <div className="border-b border-gray-200 bg-gray-50/70 px-6 py-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="text-sm font-semibold text-gray-900">
+                                    Shift overview
+                                </p>
+
+                                <p className="mt-1 text-xs text-gray-500">
+                                    Current details for this shift.
+                                </p>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2">
+                                <StatusBadge
+                                    label={
+                                        overview.publicationStatus ===
+                                        'PUBLISHED'
+                                            ? 'Published'
+                                            : 'Draft'
+                                    }
+                                    tone={
+                                        overview.publicationStatus ===
+                                        'PUBLISHED'
+                                            ? 'success'
+                                            : 'neutral'
+                                    }
+                                />
+
+                                <StatusBadge
+                                    label={
+                                        overview.lifecycleStatus ===
+                                        'CANCELLED'
+                                            ? 'Cancelled'
+                                            : 'Active'
+                                    }
+                                    tone={
+                                        overview.lifecycleStatus ===
+                                        'CANCELLED'
+                                            ? 'danger'
+                                            : 'success'
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <OverviewItem
+                                label="Employee"
+                                value={
+                                    selectedEmployee
+                                        ? employeeName(
+                                            selectedEmployee,
+                                        )
+                                        : 'Open Shift'
+                                }
+                            />
+
+                            <OverviewItem
+                                label="Client"
+                                value={
+                                    selectedClient
+                                        ?.name ??
+                                    'Not selected'
+                                }
+                            />
+
+                            <OverviewItem
+                                label="Location"
+                                value={
+                                    selectedLocation
+                                        ?.name ??
+                                    'Not selected'
+                                }
+                            />
+
+                            <OverviewItem
+                                label="Site"
+                                value={
+                                    selectedSite
+                                        ?.name ??
+                                    'No site'
+                                }
+                            />
+
+                            <OverviewItem
+                                label="Schedule"
+                                value={
+                                    date &&
+                                    startTime &&
+                                    endTime
+                                        ? `${formatOverviewDate(
+                                            date,
+                                        )} · ${formatOverviewTime(
+                                            startTime,
+                                        )}–${formatOverviewTime(
+                                            endTime,
+                                        )}`
+                                        : 'Incomplete'
+                                }
+                            />
+
+                            <OverviewItem
+                                label="Breaks"
+                                value={
+                                    breaks.length ===
+                                    1
+                                        ? '1 break'
+                                        : `${breaks.length} breaks`
+                                }
+                            />
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {billableOt && (
+                                <StatusBadge
+                                    label="Billable OT"
+                                    tone="brand"
+                                />
+                            )}
+
+                            {billableOnly && (
+                                <StatusBadge
+                                    label="Billable Only"
+                                    tone="brand"
+                                />
+                            )}
+
+                            {!billableOt &&
+                                !billableOnly && (
+                                    <span className="text-xs text-gray-500">
+                                        No billing flags enabled.
+                                    </span>
+                                )}
+                        </div>
                     </div>
                 )}
 
@@ -1830,6 +2016,124 @@ export function ShiftFormModal({
 
         </div>
     )
+}
+
+
+type OverviewItemProps = {
+    label: string
+    value: string
+}
+
+function OverviewItem({
+    label,
+    value,
+}: OverviewItemProps) {
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 shadow-xs">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">
+                {label}
+            </p>
+
+            <p className="mt-1 truncate text-sm font-semibold text-gray-900">
+                {value}
+            </p>
+        </div>
+    )
+}
+
+type StatusBadgeProps = {
+    label: string
+    tone:
+        | 'neutral'
+        | 'success'
+        | 'danger'
+        | 'brand'
+}
+
+function StatusBadge({
+    label,
+    tone,
+}: StatusBadgeProps) {
+    const toneClass =
+        tone === 'success'
+            ? 'border-green-200 bg-green-50 text-green-700'
+            : tone === 'danger'
+                ? 'border-red-200 bg-red-50 text-red-700'
+                : tone === 'brand'
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 bg-white text-gray-700'
+
+    return (
+        <span
+            className={[
+                'inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold',
+                toneClass,
+            ].join(
+                ' ',
+            )}
+        >
+            {label}
+        </span>
+    )
+}
+
+function formatOverviewDate(
+    value: string,
+) {
+    const [
+        year,
+        month,
+        day,
+    ] =
+        value.split(
+            '-',
+        )
+
+    if (
+        !year ||
+        !month ||
+        !day
+    ) {
+        return value
+    }
+
+    return `${month}/${day}/${year}`
+}
+
+function formatOverviewTime(
+    value: string,
+) {
+    const [
+        hourValue,
+        minuteValue,
+    ] =
+        value.split(
+            ':',
+        )
+
+    const hour =
+        Number(
+            hourValue,
+        )
+
+    if (
+        !Number.isFinite(
+            hour,
+        )
+    ) {
+        return value
+    }
+
+    const period =
+        hour >= 12
+            ? 'PM'
+            : 'AM'
+
+    const displayHour =
+        hour % 12 ||
+        12
+
+    return `${displayHour}:${minuteValue ?? '00'} ${period}`
 }
 
 function Field({
