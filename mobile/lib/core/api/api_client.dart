@@ -8,15 +8,8 @@ import 'api_exception.dart';
 
 /// Small HTTP abstraction used by GuardCommand repositories.
 ///
-/// Responsibilities:
-/// - Build the full backend URL.
-/// - Add common JSON headers.
-/// - Add the Bearer token for authenticated requests.
-/// - Decode JSON responses.
-/// - Convert backend failures into ApiException.
-///
-/// This plays a role similar to a small Retrofit/Ktor client wrapper in Kotlin
-/// or a URLSession service layer in Swift.
+/// The first auth phase returned only JSON objects. Schedule introduces JSON
+/// arrays, so this client now exposes getList() in addition to get()/post().
 class ApiClient {
   ApiClient({
     required SecureStorage secureStorage,
@@ -30,11 +23,40 @@ class ApiClient {
   Future<Map<String, dynamic>> get(
     String path, {
     bool authenticated = true,
-  }) {
-    return _request(
+  }) async {
+    final decoded = await _request(
       'GET',
       path,
       authenticated: authenticated,
+    );
+
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+
+    throw const ApiException(
+      statusCode: 0,
+      message: 'GuardCommand returned an unexpected response.',
+    );
+  }
+
+  Future<List<dynamic>> getList(
+    String path, {
+    bool authenticated = true,
+  }) async {
+    final decoded = await _request(
+      'GET',
+      path,
+      authenticated: authenticated,
+    );
+
+    if (decoded is List<dynamic>) {
+      return decoded;
+    }
+
+    throw const ApiException(
+      statusCode: 0,
+      message: 'GuardCommand returned an unexpected response.',
     );
   }
 
@@ -42,17 +64,26 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     bool authenticated = true,
-  }) {
-    return _request(
+  }) async {
+    final decoded = await _request(
       'POST',
       path,
       body: body,
       authenticated: authenticated,
     );
+
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+
+    throw const ApiException(
+      statusCode: 0,
+      message: 'GuardCommand returned an unexpected response.',
+    );
   }
 
-  /// Central request implementation shared by GET/POST.
-  Future<Map<String, dynamic>> _request(
+  /// Central request implementation shared by object/list endpoints.
+  Future<Object?> _request(
     String method,
     String path, {
     Map<String, dynamic>? body,
@@ -63,7 +94,6 @@ class ApiClient {
       'Content-Type': 'application/json',
     };
 
-    // Public endpoints such as login pass authenticated: false.
     if (authenticated) {
       final accessToken =
           await _secureStorage.getAccessToken();
@@ -101,8 +131,6 @@ class ApiClient {
           );
       }
     } on Exception {
-      // Network failures are normalized so presentation code gets a
-      // user-friendly message instead of low-level SocketException details.
       throw const ApiException(
         statusCode: 0,
         message:
@@ -110,33 +138,28 @@ class ApiClient {
       );
     }
 
-    Map<String, dynamic> payload = {};
-
+    Object? decoded;
     if (response.body.isNotEmpty) {
       try {
-        final decoded = jsonDecode(response.body);
-
-        if (decoded is Map<String, dynamic>) {
-          payload = decoded;
-        }
+        decoded = jsonDecode(response.body);
       } on FormatException {
-        // Some endpoints may return an empty/non-JSON body.
-        // The HTTP status code still determines whether the request failed.
+        decoded = null;
       }
     }
 
     if (response.statusCode < 200 ||
         response.statusCode >= 300) {
-      final error = payload['error'];
+      if (decoded is Map<String, dynamic>) {
+        final error = decoded['error'];
 
-      if (error is Map<String, dynamic>) {
-        throw ApiException(
-          statusCode: response.statusCode,
-          code: error['code'] as String?,
-          message:
-              error['message'] as String? ??
-              'Unable to complete the request.',
-        );
+        if (error is Map<String, dynamic>) {
+          throw ApiException(
+            statusCode: response.statusCode,
+            code: error['code'] as String?,
+            message: error['message'] as String? ??
+                'Unable to complete the request.',
+          );
+        }
       }
 
       throw ApiException(
@@ -145,6 +168,6 @@ class ApiClient {
       );
     }
 
-    return payload;
+    return decoded;
   }
 }

@@ -46,6 +46,8 @@ import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
+import com.modules.mobile.schedule.MobileScheduleService
+import com.modules.mobile.schedule.mobileScheduleRoutes
 import com.modules.payroll.holiday.HolidayRepository
 import com.modules.payroll.holiday.HolidayService
 import com.modules.payroll.holiday.holidayRoutes
@@ -634,6 +636,16 @@ fun Application.configureRouting() {
                 scheduleWeekStateService,
         )
 
+    // Employee self-service schedule API used by GuardCommand Mobile.
+    val mobileScheduleService =
+        MobileScheduleService(
+            shiftRepository = shiftRepository,
+            shiftBreakRepository = shiftBreakRepository,
+            clientRepository = clientRepository,
+            locationRepository = locationRepository,
+            siteRepository = siteRepository,
+        )
+
     val shiftSeriesRepository =
         ShiftSeriesRepository()
 
@@ -854,6 +866,10 @@ fun Application.configureRouting() {
 
             authorizationService =
                 authorizationService,
+        )
+
+        mobileScheduleRoutes(
+            service = mobileScheduleService,
         )
 
         shiftRoutes(

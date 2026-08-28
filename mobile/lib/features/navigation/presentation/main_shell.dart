@@ -6,26 +6,21 @@ import '../../home/presentation/home_page.dart';
 import '../../more/presentation/more_page.dart';
 import '../../my_shift/presentation/my_shift_page.dart';
 import '../../schedule/presentation/schedule_page.dart';
+import '../../schedule/state/schedule_controller.dart';
 
 /// Main authenticated application container.
-///
-/// Comparable to:
-/// - SwiftUI TabView
-/// - Android NavigationBar/BottomNavigation
-///
-/// IndexedStack keeps each tab alive while switching tabs, which will become
-/// useful once Schedule and My Shift contain scroll position and local state.
 class MainShell extends StatefulWidget {
   const MainShell({
     required this.authController,
+    required this.scheduleController,
     super.key,
   });
 
   final AuthController authController;
+  final ScheduleController scheduleController;
 
   @override
-  State<MainShell> createState() =>
-      _MainShellState();
+  State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
@@ -33,7 +28,9 @@ class _MainShellState extends State<MainShell> {
 
   late final List<Widget> _pages = [
     const HomePage(),
-    const SchedulePage(),
+    SchedulePage(
+      scheduleController: widget.scheduleController,
+    ),
     const MyShiftPage(),
     MorePage(
       authController: widget.authController,
@@ -70,25 +67,18 @@ class _MainShellState extends State<MainShell> {
               label: 'Home',
             ),
             NavigationDestination(
-              icon: Icon(
-                Icons.calendar_month_outlined,
-              ),
-              selectedIcon: Icon(
-                Icons.calendar_month,
-              ),
+              icon: Icon(Icons.calendar_month_outlined),
+              selectedIcon: Icon(Icons.calendar_month),
               label: 'Schedule',
             ),
             NavigationDestination(
-              icon:
-                  Icon(Icons.shield_outlined),
-              selectedIcon:
-                  Icon(Icons.shield),
+              icon: Icon(Icons.shield_outlined),
+              selectedIcon: Icon(Icons.shield),
               label: 'My Shift',
             ),
             NavigationDestination(
               icon: Icon(Icons.more_horiz),
-              selectedIcon:
-                  Icon(Icons.more_horiz),
+              selectedIcon: Icon(Icons.more_horiz),
               label: 'More',
             ),
           ],

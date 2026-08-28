@@ -1,0 +1,92 @@
+package com.modules.mobile.schedule
+
+import com.common.ValidationException
+import com.security.authenticatedUser
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.authenticate
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.route
+import java.time.LocalDateTime
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+/** Mobile employee schedule endpoints. */
+fun Route.mobileScheduleRoutes(
+    service: MobileScheduleService,
+) {
+    authenticate("auth-jwt") {
+        route("/api/v1/mobile/me/shifts") {
+
+            /**
+             * GET /api/v1/mobile/me/shifts?from=...&to=...
+             *
+             * No employeeId is accepted here. Ownership comes from the JWT.
+             */
+            get {
+                val user = call.authenticatedUser()
+
+                val from = call.request.queryParameters["from"]
+                    ?.toLocalDateTime("from")
+                    ?: throw ValidationException(
+                        message = "Schedule range start is required.",
+                        details = mapOf("from" to "required"),
+                    )
+
+                val to = call.request.queryParameters["to"]
+                    ?.toLocalDateTime("to")
+                    ?: throw ValidationException(
+                        message = "Schedule range end is required.",
+                        details = mapOf("to" to "required"),
+                    )
+
+                val shifts = service.findMyShifts(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    from = from,
+                    to = to,
+                )
+
+                call.respond(HttpStatusCode.OK, shifts)
+            }
+
+            /** GET /api/v1/mobile/me/shifts/{shiftId} */
+            get("/{shiftId}") {
+                val user = call.authenticatedUser()
+
+                val shiftId = call.parameters["shiftId"]
+                    ?.toUuidOrNull()
+                    ?: throw ValidationException(
+                        message = "Invalid shift ID.",
+                        details = mapOf("shiftId" to "invalid"),
+                    )
+
+                val shift = service.findMyShiftById(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.respond(HttpStatusCode.OK, shift)
+            }
+        }
+    }
+}
+
+private fun String.toLocalDateTime(field: String): LocalDateTime =
+    try {
+        LocalDateTime.parse(this)
+    } catch (_: DateTimeParseException) {
+        throw ValidationException(
+            message = "Invalid $field date and time.",
+            details = mapOf(field to "invalid"),
+        )
+    }
+
+private fun String.toUuidOrNull(): UUID? =
+    try {
+        UUID.fromString(this)
+    } catch (_: IllegalArgumentException) {
+        null
+    }

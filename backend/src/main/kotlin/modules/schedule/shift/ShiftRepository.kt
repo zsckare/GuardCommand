@@ -113,6 +113,60 @@ class ShiftRepository {
  * itself.
  */
 
+    /**
+     * Returns only published, active Shifts assigned to one Employee.
+     *
+     * This query is used by the mobile self-service API. Keeping the employee
+     * predicate in the repository means the service never loads the branch-wide
+     * schedule and then filters it in memory.
+     */
+    suspend fun findPublishedByEmployeeRange(
+        companyId: UUID,
+        employeeId: UUID,
+        from: LocalDateTime,
+        to: LocalDateTime,
+    ): List<Shift> =
+        dbQuery {
+            ShiftsTable
+                .selectAll()
+                .where {
+                    (ShiftsTable.companyId eq companyId) and
+                        (ShiftsTable.employeeId eq employeeId) and
+                        (ShiftsTable.publicationStatus eq
+                            ShiftPublicationStatus.PUBLISHED.name) and
+                        (ShiftsTable.lifecycleStatus eq
+                            ShiftLifecycleStatus.ACTIVE.name) and
+                        (ShiftsTable.startLocalDateTime less to) and
+                        (ShiftsTable.endLocalDateTime greater from)
+                }
+                .map { it.toShift() }
+        }
+
+    /**
+     * Finds one published/active Shift only when it belongs to the authenticated
+     * Employee. This is intentionally stricter than the administrative findById.
+     */
+    suspend fun findPublishedByIdAndEmployee(
+        companyId: UUID,
+        employeeId: UUID,
+        shiftId: UUID,
+    ): Shift? =
+        dbQuery {
+            ShiftsTable
+                .selectAll()
+                .where {
+                    (ShiftsTable.companyId eq companyId) and
+                        (ShiftsTable.employeeId eq employeeId) and
+                        (ShiftsTable.id eq shiftId) and
+                        (ShiftsTable.publicationStatus eq
+                            ShiftPublicationStatus.PUBLISHED.name) and
+                        (ShiftsTable.lifecycleStatus eq
+                            ShiftLifecycleStatus.ACTIVE.name)
+                }
+                .singleOrNull()
+                ?.toShift()
+        }
+
     suspend fun findEmployeeOverlap(
         companyId: UUID,
         employeeId: UUID,
