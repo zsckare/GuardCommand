@@ -9,6 +9,7 @@ import '../../../shared/widgets/gc_page_header.dart';
 import '../../schedule/models/employee_shift.dart';
 import '../../schedule/presentation/shift_details_page.dart';
 import '../../schedule/state/schedule_controller.dart';
+import 'widgets/post_orders_card.dart';
 
 /// Operational screen centered around the employee's real attendance state.
 ///
@@ -188,11 +189,10 @@ class _ClockedInShiftView extends StatelessWidget {
           const SizedBox(height: GcTokens.spaceLg),
         ],
 
-        // These modules deliberately do not exist in the pre-clock-in UI.
-        const _OperationalPlaceholder(
-          icon: Icons.menu_book_outlined,
-          title: 'Post orders',
-          message: 'Post orders and acknowledgements will appear here.',
+        // Post Orders are operational data and appear only after Clock In.
+        PostOrdersCard(
+          shift: shift,
+          controller: controller,
         ),
         const SizedBox(height: GcTokens.spaceLg),
         const _OperationalPlaceholder(

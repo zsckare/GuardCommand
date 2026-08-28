@@ -4,7 +4,6 @@ import {
     Edit03,
     Plus,
 } from '@untitledui/icons'
-
 import {
     Link,
     useParams,
@@ -14,9 +13,10 @@ import {
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { ClientContractsTab } from '../../contracts/components/ClientContractsTab'
+import { ClientPostOrdersTab } from '../../post-orders/components/ClientPostOrdersTab'
 import { useLocations } from '../../locations/hooks/useLocations'
 import { useClient } from '../hooks/useClient'
-import { useBranch } from '../../branches/hooks/useBranch'
+
 
 
 export function ClientDetailPage() {
@@ -29,7 +29,7 @@ export function ClientDetailPage() {
     ] = useSearchParams()
 
     function handleTabChange(
-        tab: 'general' | 'contracts',
+        tab: 'general' | 'contracts' | 'post-orders',
     ) {
         if (tab === 'general') {
             setSearchParams({})
@@ -37,10 +37,9 @@ export function ClientDetailPage() {
         }
 
         setSearchParams({
-            tab: 'contracts',
+            tab,
         })
     }
-
 
 
     const clientQuery =
@@ -48,10 +47,7 @@ export function ClientDetailPage() {
 
     const locationsQuery =
         useLocations(clientId)
-    const branchQuery =
-        useBranch(
-            clientQuery.data?.branchId ?? '',
-        )
+
     const canUpdate =
         hasPermission(
             'client.update',
@@ -74,7 +70,10 @@ export function ClientDetailPage() {
         requestedTab === 'contracts' &&
             canViewContracts
             ? 'contracts'
-            : 'general'
+            : requestedTab ===
+                'post-orders'
+                ? 'post-orders'
+                : 'general'
 
     if (
         clientQuery.isLoading ||
@@ -210,6 +209,24 @@ export function ClientDetailPage() {
                             Contracts
                         </button>
                     )}
+
+                    <button
+                        type="button"
+                        onClick={() =>
+                            handleTabChange(
+                                'post-orders',
+                            )
+                        }
+                        className={[
+                            'border-b-2 px-1 pb-3 text-sm font-semibold transition',
+                            activeTab ===
+                                'post-orders'
+                                ? 'border-gray-900 text-gray-900'
+                                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
+                        ].join(' ')}
+                    >
+                        Post Orders
+                    </button>
                 </nav>
             </div>
 
@@ -292,18 +309,6 @@ export function ClientDetailPage() {
                                     value={
                                         client.billingEmail ??
                                         '—'
-                                    }
-                                />
-                                <InfoItem
-                                    label="Branch"
-                                    value={
-                                        client.branchId
-                                            ? branchQuery.isLoading
-                                                ? 'Loading...'
-                                                : branchQuery.data
-                                                    ? `${branchQuery.data.code} — ${branchQuery.data.name}`
-                                                    : 'Unable to load branch'
-                                            : 'Not assigned'
                                     }
                                 />
                             </div>
@@ -470,6 +475,21 @@ export function ClientDetailPage() {
                     <ClientContractsTab
                         clientId={
                             client.id
+                        }
+                    />
+                )}
+
+            {activeTab ===
+                'post-orders' && (
+                    <ClientPostOrdersTab
+                        clientId={
+                            client.id
+                        }
+                        locations={
+                            locations
+                        }
+                        canManage={
+                            canUpdate
                         }
                     />
                 )}

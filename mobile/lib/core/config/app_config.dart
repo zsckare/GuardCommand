@@ -12,6 +12,6 @@ class AppConfig {
   /// 10.0.2.2 is Android Emulator's special address for the host computer.
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8080',
+    defaultValue: 'http://localhost:8080',
   );
 }

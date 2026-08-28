@@ -1,4 +1,5 @@
 import '../../../core/api/api_client.dart';
+import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
 
 /// Repository responsible for employee schedule and attendance data.
@@ -59,6 +60,47 @@ class ScheduleRepository {
     );
 
     return EmployeeShift.fromJson(response);
+  }
+
+  /// Loads the current ACTIVE Post Orders for this owned active Shift.
+  Future<List<EmployeePostOrder>> getPostOrders(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.getList(
+      '/api/v1/mobile/me/shifts/$shiftId/post-orders',
+    );
+
+    return response
+        .map(
+          (item) => EmployeePostOrder.fromJson(
+            item as Map<String, dynamic>,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  /// Records acknowledgement against one exact immutable Post Order version.
+  Future<EmployeePostOrder> acknowledgePostOrder({
+    required String shiftId,
+    required String versionId,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/post-orders/$versionId/acknowledge',
+    );
+
+    return EmployeePostOrder.fromJson(
+      response,
+    );
+  }
+
+  /// Downloads the PDF through the authenticated mobile endpoint.
+  Future<List<int>> downloadPostOrderPdf({
+    required String shiftId,
+    required String versionId,
+  }) async {
+    return _apiClient.getBytes(
+      '/api/v1/mobile/me/shifts/$shiftId/post-orders/$versionId/file',
+    );
   }
 
   /// Records Clock In using the authoritative server time.

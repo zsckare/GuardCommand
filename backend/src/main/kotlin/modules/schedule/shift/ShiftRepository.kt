@@ -982,10 +982,18 @@ class ShiftRepository {
                                         ShiftsTable.version eq
                                                 expectedVersion
                                         ) and
+                                /*
+                                 * Administrative cancellation is always
+                                 * allowed for any Shift that has not already
+                                 * been cancelled.
+                                 *
+                                 * Existing employee/payroll/break clocks are
+                                 * preserved as historical data.
+                                 */
                                 (
-                                        ShiftsTable.lifecycleStatus eq
+                                        ShiftsTable.lifecycleStatus neq
                                                 ShiftLifecycleStatus
-                                                    .ACTIVE
+                                                    .CANCELLED
                                                     .name
                                         )
                     }

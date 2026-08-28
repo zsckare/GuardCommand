@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -8,8 +9,12 @@ import 'api_exception.dart';
 
 /// Small HTTP abstraction used by GuardCommand repositories.
 ///
-/// The first auth phase returned only JSON objects. Schedule introduces JSON
-/// arrays, so this client now exposes getList() in addition to get()/post().
+/// Responsibilities:
+/// - Build the full backend URL.
+/// - Add authentication.
+/// - Decode object/list JSON responses.
+/// - Download authenticated binary files such as Post Order PDFs.
+/// - Normalize backend/network failures into [ApiException].
 class ApiClient {
   ApiClient({
     required SecureStorage secureStorage,
@@ -24,39 +29,42 @@ class ApiClient {
     String path, {
     bool authenticated = true,
   }) async {
-    final decoded = await _request(
+    final response = await _send(
       'GET',
       path,
       authenticated: authenticated,
     );
 
-    if (decoded is Map<String, dynamic>) {
-      return decoded;
-    }
-
-    throw const ApiException(
-      statusCode: 0,
-      message: 'GuardCommand returned an unexpected response.',
-    );
+    return _decodeObject(response);
   }
 
   Future<List<dynamic>> getList(
     String path, {
     bool authenticated = true,
   }) async {
-    final decoded = await _request(
+    final response = await _send(
       'GET',
       path,
       authenticated: authenticated,
     );
 
-    if (decoded is List<dynamic>) {
-      return decoded;
+    if (response.body.isEmpty) {
+      return const [];
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is List<dynamic>) {
+        return decoded;
+      }
+    } on FormatException {
+      // Fall through to a normalized API error below.
     }
 
     throw const ApiException(
       statusCode: 0,
-      message: 'GuardCommand returned an unexpected response.',
+      message: 'GuardCommand returned an invalid response.',
     );
   }
 
@@ -65,32 +73,43 @@ class ApiClient {
     Map<String, dynamic>? body,
     bool authenticated = true,
   }) async {
-    final decoded = await _request(
+    final response = await _send(
       'POST',
       path,
       body: body,
       authenticated: authenticated,
     );
 
-    if (decoded is Map<String, dynamic>) {
-      return decoded;
-    }
-
-    throw const ApiException(
-      statusCode: 0,
-      message: 'GuardCommand returned an unexpected response.',
-    );
+    return _decodeObject(response);
   }
 
-  /// Central request implementation shared by object/list endpoints.
-  Future<Object?> _request(
+  /// Downloads authenticated binary content.
+  ///
+  /// Post Order PDFs use this instead of a public URL so the Bearer token is
+  /// still enforced by the backend.
+  Future<Uint8List> getBytes(
+    String path, {
+    bool authenticated = true,
+  }) async {
+    final response = await _send(
+      'GET',
+      path,
+      authenticated: authenticated,
+      accept: 'application/pdf',
+    );
+
+    return response.bodyBytes;
+  }
+
+  Future<http.Response> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
     required bool authenticated,
+    String accept = 'application/json',
   }) async {
     final headers = <String, String>{
-      'Accept': 'application/json',
+      'Accept': accept,
       'Content-Type': 'application/json',
     };
 
@@ -108,9 +127,7 @@ class ApiClient {
       '${AppConfig.apiBaseUrl}$path',
     );
 
-    print('API request: $method $uri');
-    print('Headers: $headers');
-    print('Body: ${body == null ? 'null' : jsonEncode(body)}');
+print('ApiClient: $method $uri');
     late http.Response response;
 
     try {
@@ -141,36 +158,64 @@ class ApiClient {
       );
     }
 
-    Object? decoded;
-    if (response.body.isNotEmpty) {
-      try {
-        decoded = jsonDecode(response.body);
-      } on FormatException {
-        decoded = null;
-      }
-    }
-
     if (response.statusCode < 200 ||
         response.statusCode >= 300) {
+      throw _decodeError(response);
+    }
+
+print('ApiClient: ${response.statusCode} ${response.body}');
+    return response;
+  }
+
+  Map<String, dynamic> _decodeObject(
+    http.Response response,
+  ) {
+    if (response.body.isEmpty) {
+      return {};
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+    } on FormatException {
+      // Fall through.
+    }
+
+    throw const ApiException(
+      statusCode: 0,
+      message: 'GuardCommand returned an invalid response.',
+    );
+  }
+
+  ApiException _decodeError(
+    http.Response response,
+  ) {
+    try {
+      final decoded = jsonDecode(response.body);
+
       if (decoded is Map<String, dynamic>) {
         final error = decoded['error'];
 
         if (error is Map<String, dynamic>) {
-          throw ApiException(
+          return ApiException(
             statusCode: response.statusCode,
             code: error['code'] as String?,
-            message: error['message'] as String? ??
+            message:
+                error['message'] as String? ??
                 'Unable to complete the request.',
           );
         }
       }
-
-      throw ApiException(
-        statusCode: response.statusCode,
-        message: 'Unable to complete the request.',
-      );
+    } on FormatException {
+      // Binary/non-JSON failures use the generic message.
     }
 
-    return decoded;
+    return ApiException(
+      statusCode: response.statusCode,
+      message: 'Unable to complete the request.',
+    );
   }
 }

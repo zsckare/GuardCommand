@@ -1,5 +1,6 @@
 import {
   Building07,
+  Calendar,
   ChevronDown,
   HomeLine,
   LogOut01,
@@ -109,7 +110,7 @@ export function Sidebar() {
                 to="/schedule"
                 label="Schedule"
                 icon={
-                  <User01 className="size-5" />
+                  <Calendar className="size-5" />
                 }
               />
             )}

@@ -112,6 +112,12 @@ export type Shift = {
     publishedAt:
         string | null
 
+    employeeConfirmedAt:
+        string | null
+
+    employeeConfirmedVersion:
+        number | null
+
     cancelledAt:
         string | null
 

@@ -46,8 +46,15 @@ import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
+import com.modules.mobile.postorders.MobilePostOrderService
+import com.modules.mobile.postorders.mobilePostOrderRoutes
 import com.modules.mobile.schedule.MobileScheduleService
 import com.modules.mobile.schedule.mobileScheduleRoutes
+import com.modules.postorders.LocalPostOrderFileStorage
+import com.modules.postorders.PostOrderAcknowledgementRepository
+import com.modules.postorders.PostOrderRepository
+import com.modules.postorders.PostOrderService
+import com.modules.postorders.postOrderRoutes
 import com.modules.payroll.holiday.HolidayRepository
 import com.modules.payroll.holiday.HolidayService
 import com.modules.payroll.holiday.holidayRoutes
@@ -603,6 +610,37 @@ fun Application.configureRouting() {
 
 
 
+    /*
+     * Post Orders.
+     *
+     * The service depends on a storage interface. Local storage is used for
+     * development; an S3/R2 adapter can replace it later without changing
+     * routes or domain logic.
+     */
+    val postOrderRepository =
+        PostOrderRepository()
+
+    val postOrderFileStorage =
+        LocalPostOrderFileStorage(
+            environment.config
+                .property(
+                    "postOrders.storage.localDirectory"
+                )
+                .getString()
+        )
+
+    val postOrderService =
+        PostOrderService(
+            repository =
+                postOrderRepository,
+            clientRepository =
+                clientRepository,
+            locationRepository =
+                locationRepository,
+            fileStorage =
+                postOrderFileStorage,
+        )
+
     val shiftBreakRepository =
         ShiftBreakRepository()
 
@@ -642,6 +680,27 @@ fun Application.configureRouting() {
      */
     val scheduleRealtimeHub =
         ScheduleRealtimeHub()
+
+    /*
+     * Employee Post Orders.
+     *
+     * This shares the same Post Order repository/storage used by the admin
+     * Client tab, but applies a Shift ownership + active-attendance boundary.
+     */
+    val postOrderAcknowledgementRepository =
+        PostOrderAcknowledgementRepository()
+
+    val mobilePostOrderService =
+        MobilePostOrderService(
+            shiftRepository =
+                shiftRepository,
+            postOrderRepository =
+                postOrderRepository,
+            acknowledgementRepository =
+                postOrderAcknowledgementRepository,
+            fileStorage =
+                postOrderFileStorage,
+        )
 
     // Employee self-service schedule API used by GuardCommand Mobile.
     val mobileScheduleService =
@@ -811,6 +870,13 @@ fun Application.configureRouting() {
                 authorizationService,
         )
 
+        postOrderRoutes(
+            service =
+                postOrderService,
+            authorizationService =
+                authorizationService,
+        )
+
         siteRoutes(
             service =
                 siteService,
@@ -876,6 +942,11 @@ fun Application.configureRouting() {
 
         mobileScheduleRoutes(
             service = mobileScheduleService,
+        )
+
+        mobilePostOrderRoutes(
+            service =
+                mobilePostOrderService,
         )
 
         shiftRoutes(
