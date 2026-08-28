@@ -17,6 +17,8 @@ import { ApiError } from '../../api/apiError'
 import { useBranches } from '../../branches/hooks/useBranches'
 import { useCreateEmployee } from '../hooks/useCreateEmployee'
 import { useUpdateEmployeeBranchAccess } from '../hooks/useUpdateEmployeeBranchAccess'
+import { useSetEmployeePassword } from '../hooks/useSetEmployeePassword'
+import { useUpdateEmployeeLoginAccess } from '../hooks/useUpdateEmployeeLoginAccess'
 import type {
     EmployeePayFrequency,
     EmployeePayType,
@@ -33,6 +35,12 @@ export function CreateEmployeePage() {
 
     const updateBranchAccess =
         useUpdateEmployeeBranchAccess()
+
+    const setEmployeePassword =
+        useSetEmployeePassword()
+
+    const updateEmployeeLoginAccess =
+        useUpdateEmployeeLoginAccess()
 
     const [
         selectedBranches,
@@ -74,6 +82,21 @@ export function CreateEmployeePage() {
     ] = useState('')
 
     const [
+        mobileLoginEnabled,
+        setMobileLoginEnabled,
+    ] = useState(false)
+
+    const [
+        mobilePassword,
+        setMobilePassword,
+    ] = useState('')
+
+    const [
+        confirmMobilePassword,
+        setConfirmMobilePassword,
+    ] = useState('')
+
+    const [
         validationError,
         setValidationError,
     ] = useState<string | null>(null)
@@ -105,6 +128,40 @@ export function CreateEmployeePage() {
         ) {
             setValidationError(
                 'First name and last name are required.',
+            )
+            return
+        }
+
+        const normalizedPassword =
+            mobilePassword.trim()
+
+        if (
+            mobileLoginEnabled &&
+            !normalizedPassword
+        ) {
+            setValidationError(
+                'A password is required when mobile login access is enabled.',
+            )
+            return
+        }
+
+        if (
+            normalizedPassword &&
+            normalizedPassword.length < 12
+        ) {
+            setValidationError(
+                'Mobile login password must be at least 12 characters.',
+            )
+            return
+        }
+
+        if (
+            normalizedPassword &&
+            normalizedPassword !==
+                confirmMobilePassword
+        ) {
+            setValidationError(
+                'Mobile login passwords do not match.',
             )
             return
         }
@@ -200,6 +257,27 @@ export function CreateEmployeePage() {
                 },
             })
 
+            if (normalizedPassword) {
+                await setEmployeePassword.mutateAsync({
+                    employeeId:
+                        employee.id,
+
+                    password:
+                        normalizedPassword,
+                })
+            }
+
+            if (mobileLoginEnabled) {
+                await updateEmployeeLoginAccess
+                    .mutateAsync({
+                        employeeId:
+                            employee.id,
+
+                        enabled:
+                            true,
+                    })
+            }
+
             navigate(
                 `/employees/${employee.id}`,
                 {
@@ -242,9 +320,21 @@ export function CreateEmployeePage() {
             ? updateBranchAccess.error
             : null
 
+    const passwordApiError =
+        setEmployeePassword.error instanceof ApiError
+            ? setEmployeePassword.error
+            : null
+
+    const loginAccessApiError =
+        updateEmployeeLoginAccess.error instanceof ApiError
+            ? updateEmployeeLoginAccess.error
+            : null
+
     const apiError =
         createApiError ??
-        branchAccessApiError
+        branchAccessApiError ??
+        passwordApiError ??
+        loginAccessApiError
 
     return (
         <section className="mx-auto max-w-3xl">
@@ -272,7 +362,9 @@ export function CreateEmployeePage() {
 
             {(validationError ||
                 createEmployee.isError ||
-                updateBranchAccess.isError) && (
+                updateBranchAccess.isError ||
+                setEmployeePassword.isError ||
+                updateEmployeeLoginAccess.isError) && (
                     <div
                         role="alert"
                         className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3"
@@ -584,6 +676,100 @@ export function CreateEmployeePage() {
                 </FormCard>
 
                 <FormCard
+                    title="Login access"
+                    description="Configure the employee's GuardCommand mobile login."
+                >
+                    <FormField
+                        label="Mobile login access"
+                        description="Allow this employee to sign in with tenant code, employee number, and password."
+                    >
+                        <label className="inline-flex cursor-pointer items-center gap-3">
+                            <input
+                                type="checkbox"
+                                checked={mobileLoginEnabled}
+                                onChange={(event) => {
+                                    setMobileLoginEnabled(
+                                        event.target.checked,
+                                    )
+                                    setValidationError(null)
+                                }}
+                                className="size-4 rounded border-gray-300"
+                            />
+
+                            <span className="text-sm font-medium text-gray-700">
+                                Enable mobile login access
+                            </span>
+                        </label>
+                    </FormField>
+
+                    <FormField
+                        label="Employee number"
+                        description="This will be used as the employee's login identifier."
+                    >
+                        <div className="flex h-10 items-center rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700">
+                            {employeeNumber.trim() ||
+                                'Enter an employee number above'}
+                        </div>
+                    </FormField>
+
+                    <FormField
+                        label="Password"
+                        description={
+                            mobileLoginEnabled
+                                ? 'Required. Minimum 12 characters.'
+                                : 'Optional. Set it now to prepare mobile access for later.'
+                        }
+                    >
+                        <input
+                            type="password"
+                            value={mobilePassword}
+                            onChange={(event) => {
+                                setMobilePassword(
+                                    event.target.value,
+                                )
+                                setValidationError(null)
+                            }}
+                            placeholder="Minimum 12 characters"
+                            autoComplete="new-password"
+                            required={mobileLoginEnabled}
+                            className={inputClasses}
+                        />
+                    </FormField>
+
+                    <FormField
+                        label="Confirm password"
+                    >
+                        <input
+                            type="password"
+                            value={confirmMobilePassword}
+                            onChange={(event) => {
+                                setConfirmMobilePassword(
+                                    event.target.value,
+                                )
+                                setValidationError(null)
+                            }}
+                            placeholder="Enter password again"
+                            autoComplete="new-password"
+                            required={
+                                mobileLoginEnabled ||
+                                Boolean(
+                                    mobilePassword,
+                                )
+                            }
+                            className={inputClasses}
+                        />
+                    </FormField>
+
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                        <p className="text-sm text-gray-600">
+                            The employee will sign in using the company tenant code,
+                            employee number, and this password. The current password
+                            cannot be viewed after the employee is created.
+                        </p>
+                    </div>
+                </FormCard>
+
+                <FormCard
                     title="Sensitive information"
                     description="Sensitive employee information is encrypted before storage."
                 >
@@ -626,6 +812,8 @@ export function CreateEmployeePage() {
                         disabled={
                             createEmployee.isPending ||
                             updateBranchAccess.isPending ||
+                            setEmployeePassword.isPending ||
+                            updateEmployeeLoginAccess.isPending ||
                             branchesQuery.isLoading ||
                             branchesQuery.isError ||
                             selectedBranches.size === 0
@@ -633,7 +821,9 @@ export function CreateEmployeePage() {
                         className="inline-flex h-10 items-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {createEmployee.isPending ||
-                        updateBranchAccess.isPending
+                        updateBranchAccess.isPending ||
+                        setEmployeePassword.isPending ||
+                        updateEmployeeLoginAccess.isPending
                             ? 'Creating...'
                             : 'Create employee'}
                     </button>
