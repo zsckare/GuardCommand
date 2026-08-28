@@ -1,7 +1,7 @@
 import '../../../core/api/api_client.dart';
 import '../models/employee_shift.dart';
 
-/// Repository responsible for employee schedule data.
+/// Repository responsible for employee schedule and attendance data.
 ///
 /// Kotlin analogy: this sits between a ViewModel and a Retrofit/Ktor API layer.
 /// Swift analogy: a service/repository consumed by an ObservableObject.
@@ -50,9 +50,29 @@ class ScheduleRepository {
     return EmployeeShift.fromJson(response);
   }
 
+  /// Records Clock In using the authoritative server time.
+  Future<EmployeeShift> clockIn(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/clock-in',
+    );
+
+    return EmployeeShift.fromJson(response);
+  }
+
+  /// Records Clock Out using the authoritative server time.
+  Future<EmployeeShift> clockOut(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/clock-out',
+    );
+
+    return EmployeeShift.fromJson(response);
+  }
+
   /// LocalDateTime on the backend intentionally has no timezone suffix.
-  /// Dart's default DateTime.toIso8601String() is suitable after removing the
-  /// optional trailing Z for a UTC DateTime.
   String _toBackendLocalDateTime(DateTime value) {
     final local = value.toLocal();
     return local.toIso8601String();

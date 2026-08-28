@@ -79,5 +79,7 @@ enum class ShiftPublicationStatus {
 
 enum class ShiftLifecycleStatus {
     ACTIVE,
+    IN_PROGRESS,
+    COMPLETED,
     CANCELLED,
 }

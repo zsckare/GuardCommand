@@ -125,6 +125,8 @@ export type ShiftFormOverview = {
 
     lifecycleStatus:
         'ACTIVE' |
+        'IN_PROGRESS' |
+        'COMPLETED' |
         'CANCELLED'
 }
 

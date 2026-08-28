@@ -20,6 +20,8 @@ export type ShiftPublicationStatus =
 
 export type ShiftLifecycleStatus =
     | 'ACTIVE'
+    | 'IN_PROGRESS'
+    | 'COMPLETED'
     | 'CANCELLED'
 
 export type ShiftBreak = {

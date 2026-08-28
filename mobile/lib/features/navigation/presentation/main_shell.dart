@@ -9,6 +9,14 @@ import '../../schedule/presentation/schedule_page.dart';
 import '../../schedule/state/schedule_controller.dart';
 
 /// Main authenticated application container.
+///
+/// Comparable to:
+/// - SwiftUI TabView
+/// - Android NavigationBar/BottomNavigation
+///
+/// Home, Schedule, and My Shift receive the same [ScheduleController].
+/// This keeps employee shift data in one source of truth and avoids duplicate
+/// requests between tabs.
 class MainShell extends StatefulWidget {
   const MainShell({
     required this.authController,
@@ -20,22 +28,39 @@ class MainShell extends StatefulWidget {
   final ScheduleController scheduleController;
 
   @override
-  State<MainShell> createState() => _MainShellState();
+  State<MainShell> createState() =>
+      _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
   int _selectedIndex = 0;
 
   late final List<Widget> _pages = [
-    const HomePage(),
-    SchedulePage(
-      scheduleController: widget.scheduleController,
+    HomePage(
+      scheduleController:
+          widget.scheduleController,
     ),
-    const MyShiftPage(),
+    SchedulePage(
+      scheduleController:
+          widget.scheduleController,
+    ),
+    MyShiftPage(
+      scheduleController:
+          widget.scheduleController,
+    ),
     MorePage(
       authController: widget.authController,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Load the employee schedule once when the authenticated app starts.
+    // All tabs observe this same controller instance.
+    widget.scheduleController.load();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,8 +92,12 @@ class _MainShellState extends State<MainShell> {
               label: 'Home',
             ),
             NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month),
+              icon: Icon(
+                Icons.calendar_month_outlined,
+              ),
+              selectedIcon: Icon(
+                Icons.calendar_month,
+              ),
               label: 'Schedule',
             ),
             NavigationDestination(
@@ -78,7 +107,8 @@ class _MainShellState extends State<MainShell> {
             ),
             NavigationDestination(
               icon: Icon(Icons.more_horiz),
-              selectedIcon: Icon(Icons.more_horiz),
+              selectedIcon:
+                  Icon(Icons.more_horiz),
               label: 'More',
             ),
           ],

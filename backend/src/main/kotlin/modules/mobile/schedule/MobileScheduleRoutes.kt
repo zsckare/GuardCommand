@@ -3,16 +3,18 @@ package com.modules.mobile.schedule
 import com.common.ValidationException
 import com.security.authenticatedUser
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
-/** Mobile employee schedule endpoints. */
+/** Mobile employee schedule and attendance endpoints. */
 fun Route.mobileScheduleRoutes(
     service: MobileScheduleService,
 ) {
@@ -54,15 +56,41 @@ fun Route.mobileScheduleRoutes(
             /** GET /api/v1/mobile/me/shifts/{shiftId} */
             get("/{shiftId}") {
                 val user = call.authenticatedUser()
-
-                val shiftId = call.parameters["shiftId"]
-                    ?.toUuidOrNull()
-                    ?: throw ValidationException(
-                        message = "Invalid shift ID.",
-                        details = mapOf("shiftId" to "invalid"),
-                    )
+                val shiftId = call.requireShiftId()
 
                 val shift = service.findMyShiftById(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.respond(HttpStatusCode.OK, shift)
+            }
+
+            /**
+             * POST /api/v1/mobile/me/shifts/{shiftId}/clock-in
+             *
+             * No timestamp is accepted from the device. Server UTC is used.
+             */
+            post("/{shiftId}/clock-in") {
+                val user = call.authenticatedUser()
+                val shiftId = call.requireShiftId()
+
+                val shift = service.clockIn(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.respond(HttpStatusCode.OK, shift)
+            }
+
+            /** POST /api/v1/mobile/me/shifts/{shiftId}/clock-out */
+            post("/{shiftId}/clock-out") {
+                val user = call.authenticatedUser()
+                val shiftId = call.requireShiftId()
+
+                val shift = service.clockOut(
                     companyId = user.companyId,
                     employeeId = user.employeeId,
                     shiftId = shiftId,
@@ -73,6 +101,14 @@ fun Route.mobileScheduleRoutes(
         }
     }
 }
+
+private fun ApplicationCall.requireShiftId(): UUID =
+    parameters["shiftId"]
+        ?.toUuidOrNull()
+        ?: throw ValidationException(
+            message = "Invalid shift ID.",
+            details = mapOf("shiftId" to "invalid"),
+        )
 
 private fun String.toLocalDateTime(field: String): LocalDateTime =
     try {

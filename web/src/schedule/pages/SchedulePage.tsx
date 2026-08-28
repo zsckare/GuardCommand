@@ -454,8 +454,8 @@ export function SchedulePage() {
     const activeShiftCount =
         shifts.filter(
             (shift) =>
-                shift.lifecycleStatus ===
-                'ACTIVE',
+                shift.lifecycleStatus !==
+                'CANCELLED',
         ).length
 
     /*
@@ -532,8 +532,8 @@ export function SchedulePage() {
 
         if (
             !latestShift ||
-            latestShift.lifecycleStatus !==
-                'ACTIVE'
+            latestShift.lifecycleStatus ===
+                'CANCELLED'
         ) {
             updateShift.reset()
             cancelShift.reset()

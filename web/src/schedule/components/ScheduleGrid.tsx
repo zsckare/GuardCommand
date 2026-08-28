@@ -170,8 +170,8 @@ export function ScheduleGrid({
     const activeShifts =
         shifts.filter(
             (shift) =>
-                shift.lifecycleStatus ===
-                'ACTIVE',
+                shift.lifecycleStatus !==
+                'CANCELLED',
         )
 
     const visibleEmployees =
@@ -1253,12 +1253,27 @@ function WeekShiftCard({
 
             className={[
                 'w-full rounded-lg border px-2.5 py-2 text-left shadow-xs transition',
-                'hover:border-gray-400 hover:bg-gray-50',
+                'hover:border-gray-400',
                 'focus:outline-none focus:ring-2 focus:ring-gray-200',
-                shift.publicationStatus ===
-                'PUBLISHED'
-                    ? 'border-gray-300 bg-white'
-                    : 'border-dashed border-gray-300 bg-gray-50',
+
+                /*
+                 * Operational status controls the card background.
+                 *
+                 * IN_PROGRESS uses the same amber background as the
+                 * Open badge. COMPLETED uses the same green
+                 * background as the Published badge.
+                 */
+                shift.lifecycleStatus ===
+                'IN_PROGRESS'
+                    ? 'border-amber-200 bg-amber-50 hover:bg-amber-50'
+                    : shift.lifecycleStatus ===
+                        'COMPLETED'
+                        ? 'border-green-200 bg-green-50 hover:bg-green-50'
+                        : shift.publicationStatus ===
+                            'PUBLISHED'
+                            ? 'border-gray-300 bg-white hover:bg-gray-50'
+                            : 'border-dashed border-gray-300 bg-gray-50 hover:bg-gray-50',
+
                 isDragging
                     ? 'opacity-50 ring-2 ring-gray-300'
                     : '',
@@ -1323,20 +1338,39 @@ function WeekShiftCard({
                     />
                 )}
 
-                <ShiftBadge
-                    label={
-                        shift.publicationStatus ===
-                        'PUBLISHED'
-                            ? 'Published'
-                            : 'Draft'
-                    }
-                    tone={
-                        shift.publicationStatus ===
-                        'PUBLISHED'
-                            ? 'success'
-                            : 'neutral'
-                    }
-                />
+                {shift.lifecycleStatus ===
+                    'IN_PROGRESS' && (
+                    <ShiftBadge
+                        label="In progress"
+                        tone="brand"
+                    />
+                )}
+
+                {shift.lifecycleStatus ===
+                    'COMPLETED' && (
+                    <ShiftBadge
+                        label="Completed"
+                        tone="neutral"
+                    />
+                )}
+
+                {shift.lifecycleStatus !==
+                    'COMPLETED' && (
+                    <ShiftBadge
+                        label={
+                            shift.publicationStatus ===
+                            'PUBLISHED'
+                                ? 'Published'
+                                : 'Draft'
+                        }
+                        tone={
+                            shift.publicationStatus ===
+                            'PUBLISHED'
+                                ? 'success'
+                                : 'neutral'
+                        }
+                    />
+                )}
 
                 {shift.billableOt && (
                     <ShiftBadge
@@ -1475,12 +1509,24 @@ function DayShiftCard({
 
             className={[
                 'w-full rounded-lg border px-4 py-3 text-left shadow-xs transition',
-                'hover:border-gray-400 hover:bg-gray-50',
+                'hover:border-gray-400',
                 'focus:outline-none focus:ring-2 focus:ring-gray-200',
-                shift.publicationStatus ===
-                'PUBLISHED'
-                    ? 'border-gray-300 bg-white'
-                    : 'border-dashed border-gray-300 bg-gray-50',
+
+                /*
+                 * Keep the operational color language identical in
+                 * day and week views.
+                 */
+                shift.lifecycleStatus ===
+                'IN_PROGRESS'
+                    ? 'border-amber-200 bg-amber-50 hover:bg-amber-50'
+                    : shift.lifecycleStatus ===
+                        'COMPLETED'
+                        ? 'border-green-200 bg-green-50 hover:bg-green-50'
+                        : shift.publicationStatus ===
+                            'PUBLISHED'
+                            ? 'border-gray-300 bg-white hover:bg-gray-50'
+                            : 'border-dashed border-gray-300 bg-gray-50 hover:bg-gray-50',
+
                 isDragging
                     ? 'opacity-50 ring-2 ring-gray-300'
                     : '',
@@ -1601,21 +1647,42 @@ function DayShiftCard({
                         />
                     )}
 
-                    <ShiftBadge
-                        label={
-                            shift.publicationStatus ===
-                            'PUBLISHED'
-                                ? 'Published'
-                                : 'Draft'
-                        }
-                        tone={
-                            shift.publicationStatus ===
-                            'PUBLISHED'
-                                ? 'success'
-                                : 'neutral'
-                        }
-                        size="md"
-                    />
+                    {shift.lifecycleStatus ===
+                        'IN_PROGRESS' && (
+                        <ShiftBadge
+                            label="In progress"
+                            tone="brand"
+                            size="md"
+                        />
+                    )}
+
+                    {shift.lifecycleStatus ===
+                        'COMPLETED' && (
+                        <ShiftBadge
+                            label="Completed"
+                            tone="neutral"
+                            size="md"
+                        />
+                    )}
+
+                    {shift.lifecycleStatus !==
+                        'COMPLETED' && (
+                        <ShiftBadge
+                            label={
+                                shift.publicationStatus ===
+                                'PUBLISHED'
+                                    ? 'Published'
+                                    : 'Draft'
+                            }
+                            tone={
+                                shift.publicationStatus ===
+                                'PUBLISHED'
+                                    ? 'success'
+                                    : 'neutral'
+                            }
+                            size="md"
+                        />
+                    )}
 
                 </div>
 

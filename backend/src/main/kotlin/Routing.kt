@@ -636,6 +636,13 @@ fun Application.configureRouting() {
                 scheduleWeekStateService,
         )
 
+    /*
+     * One realtime hub is shared by admin scheduling routes and mobile
+     * attendance actions so both surfaces observe the same Shift changes.
+     */
+    val scheduleRealtimeHub =
+        ScheduleRealtimeHub()
+
     // Employee self-service schedule API used by GuardCommand Mobile.
     val mobileScheduleService =
         MobileScheduleService(
@@ -644,6 +651,7 @@ fun Application.configureRouting() {
             clientRepository = clientRepository,
             locationRepository = locationRepository,
             siteRepository = siteRepository,
+            realtimeHub = scheduleRealtimeHub,
         )
 
     val shiftSeriesRepository =
@@ -684,9 +692,6 @@ fun Application.configureRouting() {
             weekStateService =
                 scheduleWeekStateService,
         )
-
-    val scheduleRealtimeHub =
-        ScheduleRealtimeHub()
 
     val scheduleRealtimeAuthenticator =
         ScheduleRealtimeAuthenticator(

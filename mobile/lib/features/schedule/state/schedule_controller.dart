@@ -4,11 +4,11 @@ import '../../../core/api/api_exception.dart';
 import '../data/schedule_repository.dart';
 import '../models/employee_shift.dart';
 
-/// Observable state for the Schedule feature.
+/// Observable state shared by Home, Schedule and My Shift.
 ///
-/// This is intentionally similar to a Kotlin ViewModel or Swift ObservableObject.
-/// The presentation layer asks the controller to load/refresh and only renders
-/// the resulting state.
+/// Comparable concepts:
+/// - Android/Kotlin: a shared ViewModel.
+/// - SwiftUI: an ObservableObject shared by several screens.
 class ScheduleController extends ChangeNotifier {
   ScheduleController({
     required ScheduleRepository scheduleRepository,
@@ -21,14 +21,18 @@ class ScheduleController extends ChangeNotifier {
   String? _errorMessage;
   List<EmployeeShift> _shifts = const [];
 
+  bool _isClockActionLoading = false;
+  String? _clockActionErrorMessage;
+
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
   List<EmployeeShift> get shifts => _shifts;
 
-  /// Loads a useful mobile window: the previous 14 days plus the next 60 days.
-  /// This supports the Upcoming/Previous tabs without requesting an unbounded
-  /// employee history.
+  bool get isClockActionLoading => _isClockActionLoading;
+  String? get clockActionErrorMessage => _clockActionErrorMessage;
+
+  /// Loads the previous 14 days plus the next 60 days.
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -58,6 +62,7 @@ class ScheduleController extends ChangeNotifier {
             b.startLocalDateTime,
           ),
         );
+
       _hasLoaded = true;
     } on ApiException catch (error) {
       _errorMessage = error.message;
@@ -72,20 +77,94 @@ class ScheduleController extends ChangeNotifier {
 
   Future<void> refresh() => load();
 
+  /// Sends Clock In to the backend and replaces the local Shift with the
+  /// authoritative response returned by the server.
+  Future<bool> clockIn(
+    EmployeeShift shift,
+  ) async {
+    return _performClockAction(
+      action: () => _scheduleRepository.clockIn(
+        shift.id,
+      ),
+    );
+  }
+
+  Future<bool> clockOut(
+    EmployeeShift shift,
+  ) async {
+    return _performClockAction(
+      action: () => _scheduleRepository.clockOut(
+        shift.id,
+      ),
+    );
+  }
+
+  Future<bool> _performClockAction({
+    required Future<EmployeeShift> Function() action,
+  }) async {
+    if (_isClockActionLoading) {
+      return false;
+    }
+
+    _isClockActionLoading = true;
+    _clockActionErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final updatedShift = await action();
+      _replaceShift(updatedShift);
+      return true;
+    } on ApiException catch (error) {
+      _clockActionErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _clockActionErrorMessage =
+          'Unable to update your clock status. Please try again.';
+      return false;
+    } finally {
+      _isClockActionLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// One shared update automatically refreshes Home, Schedule and My Shift.
+  void _replaceShift(
+    EmployeeShift updatedShift,
+  ) {
+    _shifts = _shifts
+        .map(
+          (shift) => shift.id == updatedShift.id
+              ? updatedShift
+              : shift,
+        )
+        .toList()
+      ..sort(
+        (a, b) => a.startLocalDateTime.compareTo(
+          b.startLocalDateTime,
+        ),
+      );
+  }
+
   List<EmployeeShift> get upcomingShifts {
     final now = DateTime.now();
+
     return _shifts
         .where(
-          (shift) => shift.endLocalDateTime.isAfter(now),
+          (shift) =>
+              shift.employeeClockOutUtc == null &&
+              shift.endLocalDateTime.isAfter(now),
         )
         .toList(growable: false);
   }
 
   List<EmployeeShift> get previousShifts {
     final now = DateTime.now();
+
     return _shifts
         .where(
-          (shift) => !shift.endLocalDateTime.isAfter(now),
+          (shift) =>
+              shift.employeeClockOutUtc != null ||
+              !shift.endLocalDateTime.isAfter(now),
         )
         .toList(growable: false)
         .reversed
