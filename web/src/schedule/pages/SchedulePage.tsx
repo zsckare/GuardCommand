@@ -107,7 +107,16 @@ import {
     employeesApi,
 } from '../../employees/api/employeesApi'
 
+import {
+    useFeedback,
+} from '../../components/ui/FeedbackProvider'
+
 export function SchedulePage() {
+
+    const {
+        notify,
+        confirm,
+    } = useFeedback()
 
     const schedule =
         useScheduleView()
@@ -763,18 +772,16 @@ export function SchedulePage() {
             ) {
 
                 const confirmed =
-                    window.confirm(
-                        [
+                    await confirm({
+                        title:
                             'Move this shift anyway?',
-                            '',
-                            ...warnings.map(
-                                (warning) =>
-                                    `• ${warning}`,
-                            ),
-                        ].join(
-                            '\n',
-                        ),
-                    )
+                        description:
+                            'This move has scheduling warnings.',
+                        confirmLabel:
+                            'Move shift',
+                        details:
+                            warnings,
+                    })
 
                 if (!confirmed) {
                     return
@@ -850,12 +857,17 @@ export function SchedulePage() {
 
         } catch (error) {
 
-            window.alert(
-                getApiErrorMessage(
-                    error,
-                    'Unable to move shift.',
-                ),
-            )
+            notify({
+                tone:
+                    'error',
+                title:
+                    'Unable to move shift',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'Unable to move shift.',
+                    ),
+            })
         }
     }
 
@@ -872,9 +884,16 @@ export function SchedulePage() {
         }
 
         const confirmed =
-            window.confirm(
-                'Are you sure you want to cancel this shift?',
-            )
+            await confirm({
+                title:
+                    'Cancel this shift?',
+                description:
+                    'The shift will remain in history but will no longer be active.',
+                confirmLabel:
+                    'Cancel shift',
+                tone:
+                    'danger',
+            })
 
         if (!confirmed) {
             return
@@ -928,9 +947,14 @@ export function SchedulePage() {
         }
 
         const confirmed =
-            window.confirm(
-                'Are you sure you want to publish this week?',
-            )
+            await confirm({
+                title:
+                    'Publish this week?',
+                description:
+                    'All draft shifts in this schedule week will become published.',
+                confirmLabel:
+                    'Publish week',
+            })
 
         if (!confirmed) {
             return
@@ -953,25 +977,38 @@ export function SchedulePage() {
                 result.alreadyPublished
             ) {
 
-                window.alert(
-                    'This week is already published.',
-                )
+                notify({
+                    tone:
+                        'info',
+                    title:
+                        'Week already published',
+                    message:
+                        'No schedule changes were required.',
+                })
 
                 return
             }
 
-            window.alert(
-                `Week published successfully. ${result.publishedShifts} ${result.publishedShifts === 1
-                    ? 'shift'
-                    : 'shifts'
-                } published.`,
-            )
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Week published',
+                message:
+                    `${result.publishedShifts} ${result.publishedShifts === 1
+                        ? 'shift'
+                        : 'shifts'
+                    } published successfully.`,
+            })
 
         } catch {
 
-            window.alert(
-                'Unable to publish week.',
-            )
+            notify({
+                tone:
+                    'error',
+                title:
+                    'Unable to publish week',
+            })
         }
     }
 
@@ -990,9 +1027,16 @@ export function SchedulePage() {
         }
 
         const confirmed =
-            window.confirm(
-                'Are you sure you want to unpublish this week? Published shifts will return to draft.',
-            )
+            await confirm({
+                title:
+                    'Unpublish this week?',
+                description:
+                    'Published shifts in this schedule week will return to draft.',
+                confirmLabel:
+                    'Unpublish week',
+                tone:
+                    'danger',
+            })
 
         if (!confirmed) {
             return
@@ -1015,25 +1059,38 @@ export function SchedulePage() {
                 result.alreadyUnpublished
             ) {
 
-                window.alert(
-                    'This week is already unpublished.',
-                )
+                notify({
+                    tone:
+                        'info',
+                    title:
+                        'Week already unpublished',
+                    message:
+                        'No schedule changes were required.',
+                })
 
                 return
             }
 
-            window.alert(
-                `Week unpublished successfully. ${result.unpublishedShifts} ${result.unpublishedShifts === 1
-                    ? 'shift'
-                    : 'shifts'
-                } returned to draft.`,
-            )
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Week unpublished',
+                message:
+                    `${result.unpublishedShifts} ${result.unpublishedShifts === 1
+                        ? 'shift'
+                        : 'shifts'
+                    } returned to draft.`,
+            })
 
         } catch {
 
-            window.alert(
-                'Unable to unpublish week.',
-            )
+            notify({
+                tone:
+                    'error',
+                title:
+                    'Unable to unpublish week',
+            })
         }
     }
 

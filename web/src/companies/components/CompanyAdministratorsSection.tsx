@@ -6,6 +6,10 @@ import {
     useState,
     type FormEvent,
 } from 'react'
+import {
+    useFeedback,
+} from '../../components/ui/FeedbackProvider'
+
 
 import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
@@ -20,6 +24,11 @@ type Props = {
 export function CompanyAdministratorsSection({
     companyId,
 }: Props) {
+
+    const {
+        confirm,
+    } = useFeedback()
+
     const { hasPermission } = useAuth()
 
     const {
@@ -88,9 +97,16 @@ export function CompanyAdministratorsSection({
         employeeId: string,
     ) {
         const confirmed =
-            window.confirm(
-                'Remove administrator access for this user?',
-            )
+            await confirm({
+                title:
+                    'Remove administrator access?',
+                description:
+                    'This user will lose administrative access to the company.',
+                confirmLabel:
+                    'Remove access',
+                tone:
+                    'danger',
+            })
 
         if (!confirmed) {
             return
