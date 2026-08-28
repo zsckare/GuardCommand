@@ -60,6 +60,15 @@ data class ShiftBreakResponse(
     val endLocalDateTime: String?,
 
     val durationMinutes: Int,
+
+    /*
+     * Actual break clocks recorded by the employee.
+     *
+     * The web panel uses these values to derive:
+     * Scheduled -> On break -> Completed.
+     */
+    val employeeClockInUtc: String?,
+    val employeeClockOutUtc: String?,
 )
 
 @Serializable
@@ -273,4 +282,12 @@ private fun ShiftBreak.toResponse():
 
         durationMinutes =
             durationMinutes,
+
+        employeeClockInUtc =
+            employeeClockInUtc
+                ?.toString(),
+
+        employeeClockOutUtc =
+            employeeClockOutUtc
+                ?.toString(),
     )

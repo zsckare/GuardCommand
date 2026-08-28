@@ -35,6 +35,18 @@ export type ShiftBreak = {
         string | null
 
     durationMinutes: number
+
+    /*
+     * Actual employee break clocks.
+     *
+     * These are different from the scheduled local break times above.
+     * They are populated by the mobile Start Break / End Break actions.
+     */
+    employeeClockInUtc:
+        string | null
+
+    employeeClockOutUtc:
+        string | null
 }
 
 export type Shift = {

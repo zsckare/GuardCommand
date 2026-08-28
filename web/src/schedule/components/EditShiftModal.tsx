@@ -246,6 +246,10 @@ export function EditShiftModal({
                     shift.lifecycleStatus,
             }}
 
+            operationalBreaks={
+                shift.breaks
+            }
+
             allowRepeat={
                 editScope ===
                 'THIS_AND_FUTURE'

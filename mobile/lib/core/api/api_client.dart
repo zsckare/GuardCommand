@@ -108,6 +108,9 @@ class ApiClient {
       '${AppConfig.apiBaseUrl}$path',
     );
 
+    print('API request: $method $uri');
+    print('Headers: $headers');
+    print('Body: ${body == null ? 'null' : jsonEncode(body)}');
     late http.Response response;
 
     try {

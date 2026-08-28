@@ -648,6 +648,7 @@ fun Application.configureRouting() {
         MobileScheduleService(
             shiftRepository = shiftRepository,
             shiftBreakRepository = shiftBreakRepository,
+            breakTypeRepository = breakTypeRepository,
             clientRepository = clientRepository,
             locationRepository = locationRepository,
             siteRepository = siteRepository,

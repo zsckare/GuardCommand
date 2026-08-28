@@ -207,27 +207,64 @@ class EmployeeShiftSite {
 class EmployeeShiftBreak {
   const EmployeeShiftBreak({
     required this.id,
+    required this.breakTypeName,
+    required this.payrollTreatment,
     required this.durationMinutes,
     this.startLocalDateTime,
     this.endLocalDateTime,
+    this.employeeClockInUtc,
+    this.employeeClockOutUtc,
   });
 
   final String id;
+
+  /// Display name configured by the company, e.g. Lunch or Rest Break.
+  final String breakTypeName;
+
+  /// Backend BreakTreatment value: NONE, BASE or WORK.
+  ///
+  /// We keep it in the mobile model because payroll behavior belongs to the
+  /// configured Break Type, not to hard-coded mobile assumptions.
+  final String payrollTreatment;
+
   final int durationMinutes;
   final DateTime? startLocalDateTime;
   final DateTime? endLocalDateTime;
+
+  /// Actual server-recorded break timestamps.
+  final DateTime? employeeClockInUtc;
+  final DateTime? employeeClockOutUtc;
+
+  bool get isClockedIn =>
+      employeeClockInUtc != null &&
+      employeeClockOutUtc == null;
+
+  bool get isCompleted =>
+      employeeClockInUtc != null &&
+      employeeClockOutUtc != null;
 
   factory EmployeeShiftBreak.fromJson(
     Map<String, dynamic> json,
   ) {
     return EmployeeShiftBreak(
       id: json['id'] as String,
-      durationMinutes: json['durationMinutes'] as int,
+      breakTypeName:
+          json['breakTypeName'] as String,
+      payrollTreatment:
+          json['payrollTreatment'] as String,
+      durationMinutes:
+          json['durationMinutes'] as int,
       startLocalDateTime: _parse(
         json['startLocalDateTime'],
       ),
       endLocalDateTime: _parse(
         json['endLocalDateTime'],
+      ),
+      employeeClockInUtc: _parse(
+        json['employeeClockInUtc'],
+      ),
+      employeeClockOutUtc: _parse(
+        json['employeeClockOutUtc'],
       ),
     );
   }

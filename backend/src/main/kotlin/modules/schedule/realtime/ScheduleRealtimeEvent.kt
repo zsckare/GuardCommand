@@ -62,6 +62,22 @@ data class ScheduleRealtimeEvent(
                     actorEmployeeId,
             )
 
+        fun shiftBreakUpdated(
+            branchId: UUID,
+            shiftId: UUID,
+            actorEmployeeId: UUID,
+        ): ScheduleRealtimeEvent =
+            create(
+                type =
+                    "SHIFT_BREAK_UPDATED",
+                branchId =
+                    branchId,
+                shiftId =
+                    shiftId,
+                actorEmployeeId =
+                    actorEmployeeId,
+            )
+
         fun shiftCancelled(
             branchId: UUID,
             shiftId: UUID,

@@ -54,7 +54,11 @@ data class MobileShiftSiteResponse(
 @Serializable
 data class MobileShiftBreakResponse(
     val id: String,
+    val breakTypeName: String,
+    val payrollTreatment: String,
     val startLocalDateTime: String?,
     val endLocalDateTime: String?,
     val durationMinutes: Int,
+    val employeeClockInUtc: String?,
+    val employeeClockOutUtc: String?,
 )

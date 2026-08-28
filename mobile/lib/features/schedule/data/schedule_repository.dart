@@ -61,6 +61,30 @@ class ScheduleRepository {
     return EmployeeShift.fromJson(response);
   }
 
+  /// Starts one scheduled break using authoritative server time.
+  Future<EmployeeShift> clockInBreak({
+    required String shiftId,
+    required String breakId,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/breaks/$breakId/clock-in',
+    );
+
+    return EmployeeShift.fromJson(response);
+  }
+
+  /// Ends one active break using authoritative server time.
+  Future<EmployeeShift> clockOutBreak({
+    required String shiftId,
+    required String breakId,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/breaks/$breakId/clock-out',
+    );
+
+    return EmployeeShift.fromJson(response);
+  }
+
   /// Records Clock Out using the authoritative server time.
   Future<EmployeeShift> clockOut(
     String shiftId,

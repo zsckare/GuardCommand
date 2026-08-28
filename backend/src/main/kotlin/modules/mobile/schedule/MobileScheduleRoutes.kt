@@ -85,6 +85,43 @@ fun Route.mobileScheduleRoutes(
                 call.respond(HttpStatusCode.OK, shift)
             }
 
+
+            /**
+             * POST /api/v1/mobile/me/shifts/{shiftId}/breaks/{breakId}/clock-in
+             */
+            post("/{shiftId}/breaks/{breakId}/clock-in") {
+                val user = call.authenticatedUser()
+                val shiftId = call.requireShiftId()
+                val breakId = call.requireBreakId()
+
+                val shift = service.clockInBreak(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    shiftId = shiftId,
+                    breakId = breakId,
+                )
+
+                call.respond(HttpStatusCode.OK, shift)
+            }
+
+            /**
+             * POST /api/v1/mobile/me/shifts/{shiftId}/breaks/{breakId}/clock-out
+             */
+            post("/{shiftId}/breaks/{breakId}/clock-out") {
+                val user = call.authenticatedUser()
+                val shiftId = call.requireShiftId()
+                val breakId = call.requireBreakId()
+
+                val shift = service.clockOutBreak(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    shiftId = shiftId,
+                    breakId = breakId,
+                )
+
+                call.respond(HttpStatusCode.OK, shift)
+            }
+
             /** POST /api/v1/mobile/me/shifts/{shiftId}/clock-out */
             post("/{shiftId}/clock-out") {
                 val user = call.authenticatedUser()
@@ -108,6 +145,14 @@ private fun ApplicationCall.requireShiftId(): UUID =
         ?: throw ValidationException(
             message = "Invalid shift ID.",
             details = mapOf("shiftId" to "invalid"),
+        )
+
+private fun ApplicationCall.requireBreakId(): UUID =
+    parameters["breakId"]
+        ?.toUuidOrNull()
+        ?: throw ValidationException(
+            message = "Invalid break ID.",
+            details = mapOf("breakId" to "invalid"),
         )
 
 private fun String.toLocalDateTime(field: String): LocalDateTime =

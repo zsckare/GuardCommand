@@ -511,6 +511,56 @@ export function SchedulePage() {
         ],
     )
 
+    /*
+     * ------------------------------------------------
+     * Realtime Break Activity Sync
+     * ------------------------------------------------
+     *
+     * Break clocks are operational activity, not a form edit.
+     * When mobile starts/ends a break, the shifts query refreshes.
+     * If the editor is open, replace its snapshot with the refreshed
+     * Shift so Break Activity updates immediately without showing the
+     * concurrent-edit warning.
+     */
+    useEffect(
+        () => {
+            const event =
+                realtime.lastEvent
+
+            if (
+                !editShift ||
+                !event ||
+                event.type !==
+                    'SHIFT_BREAK_UPDATED' ||
+                event.shiftId !==
+                    editShift.id
+            ) {
+                return
+            }
+
+            const latestShift =
+                shifts.find(
+                    (shift) =>
+                        shift.id ===
+                        editShift.id,
+                )
+
+            if (!latestShift) {
+                return
+            }
+
+            setEditShift(
+                latestShift,
+            )
+        },
+        [
+            shifts,
+            realtime.eventSequence,
+            realtime.lastEvent,
+            editShift,
+        ],
+    )
+
     function handleReloadEditShift() {
 
         if (!editShift) {

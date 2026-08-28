@@ -11,6 +11,10 @@ import type {
     Employee,
 } from '../../employees/types'
 
+import type {
+    ShiftBreak,
+} from '../types'
+
 import {
     useEmployeeAvailabilityCheck,
 } from '../../employees/hooks/useEmployeeAvailabilityCheck'
@@ -175,6 +179,15 @@ type ShiftFormModalProps = {
     overview?:
         ShiftFormOverview
 
+    /*
+     * Server-backed break execution data.
+     *
+     * The normal `breaks` form state represents editable scheduled values.
+     * `operationalBreaks` represents actual Clock In / Clock Out activity.
+     */
+    operationalBreaks?:
+        ShiftBreak[]
+
     allowRepeat?: boolean
 }
 
@@ -195,6 +208,7 @@ export function ShiftFormModal({
     submitDisabled = false,
     excludeShiftId,
     overview,
+    operationalBreaks = [],
     allowRepeat = false,
 }: ShiftFormModalProps) {
 
@@ -1227,16 +1241,14 @@ export function ShiftFormModal({
 
                                 <StatusBadge
                                     label={
-                                        overview.lifecycleStatus ===
-                                        'CANCELLED'
-                                            ? 'Cancelled'
-                                            : 'Active'
+                                        lifecycleStatusLabel(
+                                            overview.lifecycleStatus,
+                                        )
                                     }
                                     tone={
-                                        overview.lifecycleStatus ===
-                                        'CANCELLED'
-                                            ? 'danger'
-                                            : 'success'
+                                        lifecycleStatusTone(
+                                            overview.lifecycleStatus,
+                                        )
                                     }
                                 />
                             </div>
@@ -1331,6 +1343,93 @@ export function ShiftFormModal({
                                     </span>
                                 )}
                         </div>
+
+                        {operationalBreaks.length > 0 && (
+                            <div className="mt-5 border-t border-gray-200 pt-4">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                            Break activity
+                                        </p>
+
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Actual break activity reported by the employee.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="mt-3 space-y-2">
+                                    {operationalBreaks.map(
+                                        (
+                                            breakItem,
+                                            index,
+                                        ) => {
+                                            const breakType =
+                                                breakTypes.find(
+                                                    (
+                                                        item,
+                                                    ) =>
+                                                        item.id ===
+                                                        breakItem.breakTypeId,
+                                                )
+
+                                            const breakStatus =
+                                                getBreakOperationalStatus(
+                                                    breakItem,
+                                                )
+
+                                            return (
+                                                <div
+                                                    key={
+                                                        breakItem.id
+                                                    }
+                                                    className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                                                >
+                                                    <div>
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <p className="text-sm font-medium text-gray-900">
+                                                                {breakType?.name ??
+                                                                    `Break ${index + 1}`}
+                                                            </p>
+
+                                                            <StatusBadge
+                                                                label={
+                                                                    breakStatus.label
+                                                                }
+                                                                tone={
+                                                                    breakStatus.tone
+                                                                }
+                                                            />
+                                                        </div>
+
+                                                        <p className="mt-1 text-xs text-gray-500">
+                                                            {formatScheduledBreak(
+                                                                breakItem,
+                                                            )}
+                                                            {' · '}
+                                                            {breakItem.durationMinutes}
+                                                            {' min'}
+                                                        </p>
+                                                    </div>
+
+                                                    <div className="text-left sm:text-right">
+                                                        <p className="text-xs font-medium text-gray-700">
+                                                            {formatActualBreakActivity(
+                                                                breakItem,
+                                                            )}
+                                                        </p>
+
+                                                        <p className="mt-1 text-[11px] text-gray-500">
+                                                            Actual time
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )
+                                        },
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -2432,8 +2531,171 @@ type StatusBadgeProps = {
     tone:
         | 'neutral'
         | 'success'
+        | 'warning'
         | 'danger'
         | 'brand'
+}
+
+
+type LifecycleTone =
+    | 'neutral'
+    | 'success'
+    | 'warning'
+    | 'danger'
+    | 'brand'
+
+function lifecycleStatusLabel(
+    status:
+        ShiftFormOverview['lifecycleStatus'],
+) {
+    switch (status) {
+        case 'IN_PROGRESS':
+            return 'In progress'
+
+        case 'COMPLETED':
+            return 'Completed'
+
+        case 'CANCELLED':
+            return 'Cancelled'
+
+        case 'ACTIVE':
+        default:
+            return 'Active'
+    }
+}
+
+function lifecycleStatusTone(
+    status:
+        ShiftFormOverview['lifecycleStatus'],
+): LifecycleTone {
+    switch (status) {
+        case 'IN_PROGRESS':
+            return 'warning'
+
+        case 'COMPLETED':
+            return 'success'
+
+        case 'CANCELLED':
+            return 'danger'
+
+        case 'ACTIVE':
+        default:
+            return 'neutral'
+    }
+}
+
+function getBreakOperationalStatus(
+    breakItem: ShiftBreak,
+): {
+    label: string
+    tone: LifecycleTone
+} {
+    if (
+        breakItem.employeeClockInUtc &&
+        breakItem.employeeClockOutUtc
+    ) {
+        return {
+            label: 'Completed',
+            tone: 'success',
+        }
+    }
+
+    if (
+        breakItem.employeeClockInUtc &&
+        !breakItem.employeeClockOutUtc
+    ) {
+        return {
+            label: 'On break',
+            tone: 'warning',
+        }
+    }
+
+    return {
+        label: 'Scheduled',
+        tone: 'neutral',
+    }
+}
+
+function formatScheduledBreak(
+    breakItem: ShiftBreak,
+) {
+    if (!breakItem.startLocalDateTime) {
+        return 'Flexible time'
+    }
+
+    const start =
+        new Date(
+            breakItem.startLocalDateTime,
+        )
+
+    const end =
+        breakItem.endLocalDateTime
+            ? new Date(
+                breakItem.endLocalDateTime,
+            )
+            : null
+
+    const startLabel =
+        start.toLocaleTimeString(
+            [],
+            {
+                hour: 'numeric',
+                minute: '2-digit',
+            },
+        )
+
+    if (!end) {
+        return startLabel
+    }
+
+    const endLabel =
+        end.toLocaleTimeString(
+            [],
+            {
+                hour: 'numeric',
+                minute: '2-digit',
+            },
+        )
+
+    return `${startLabel}–${endLabel}`
+}
+
+function formatActualBreakActivity(
+    breakItem: ShiftBreak,
+) {
+    if (!breakItem.employeeClockInUtc) {
+        return 'Not started'
+    }
+
+    const start =
+        new Date(
+            breakItem.employeeClockInUtc,
+        )
+            .toLocaleTimeString(
+                [],
+                {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                },
+            )
+
+    if (!breakItem.employeeClockOutUtc) {
+        return `Started ${start}`
+    }
+
+    const end =
+        new Date(
+            breakItem.employeeClockOutUtc,
+        )
+            .toLocaleTimeString(
+                [],
+                {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                },
+            )
+
+    return `${start}–${end}`
 }
 
 function StatusBadge({
@@ -2443,11 +2705,13 @@ function StatusBadge({
     const toneClass =
         tone === 'success'
             ? 'border-green-200 bg-green-50 text-green-700'
-            : tone === 'danger'
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : tone === 'brand'
-                    ? 'border-blue-200 bg-blue-50 text-blue-700'
-                    : 'border-gray-200 bg-white text-gray-700'
+            : tone === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-700'
+                : tone === 'danger'
+                    ? 'border-red-200 bg-red-50 text-red-700'
+                    : tone === 'brand'
+                        ? 'border-blue-200 bg-blue-50 text-blue-700'
+                        : 'border-gray-200 bg-white text-gray-700'
 
     return (
         <span

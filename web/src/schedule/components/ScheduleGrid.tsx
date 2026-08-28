@@ -1294,6 +1294,21 @@ function WeekShiftCard({
                     shift.endLocalDateTime,
                 )}
 
+                {shift.lifecycleStatus ===
+                    'COMPLETED' &&
+                    shift.payrollClockInUtc &&
+                    shift.payrollClockOutUtc && (
+                        <span className="mt-0.5 block text-[11px] font-medium text-green-700">
+                            {formatUtcTime(
+                                shift.payrollClockInUtc,
+                            )}
+                            {'–'}
+                            {formatUtcTime(
+                                shift.payrollClockOutUtc,
+                            )}
+                        </span>
+                    )}
+
             </div>
 
             {showAssignmentContext && (
@@ -1541,19 +1556,37 @@ function DayShiftCard({
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 
-                        <span className="text-sm font-semibold text-gray-900">
+                        <div>
+                            <span className="text-sm font-semibold text-gray-900">
 
-                            {formatTime(
-                                shift.startLocalDateTime,
-                            )}
+                                {formatTime(
+                                    shift.startLocalDateTime,
+                                )}
 
-                            {' – '}
+                                {' – '}
 
-                            {formatTime(
-                                shift.endLocalDateTime,
-                            )}
+                                {formatTime(
+                                    shift.endLocalDateTime,
+                                )}
 
-                        </span>
+                            </span>
+
+                            {shift.lifecycleStatus ===
+                                'COMPLETED' &&
+                                shift.payrollClockInUtc &&
+                                shift.payrollClockOutUtc && (
+                                    <div className="mt-0.5 text-xs font-medium text-green-700">
+                                        Payroll{' '}
+                                        {formatUtcTime(
+                                            shift.payrollClockInUtc,
+                                        )}
+                                        {' – '}
+                                        {formatUtcTime(
+                                            shift.payrollClockOutUtc,
+                                        )}
+                                    </div>
+                                )}
+                        </div>
 
                         <span className="text-xs text-gray-500">
                             {formatDuration(
@@ -2577,6 +2610,36 @@ function shiftDateKey(
  * ------------------------------------------------
  */
 
+function formatUtcTime(
+    value: string,
+): string {
+
+    const date =
+        new Date(
+            value,
+        )
+
+    if (
+        Number.isNaN(
+            date.getTime(),
+        )
+    ) {
+        return value
+    }
+
+    return date.toLocaleTimeString(
+        [],
+        {
+            hour: 'numeric',
+            minute: '2-digit',
+        },
+    )
+}
+
+/*
+ * Scheduled shift times are already local date/time values,
+ * so they intentionally use a different formatter.
+ */
 function formatTime(
     value: string,
 ): string {

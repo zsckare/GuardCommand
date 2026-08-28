@@ -34,6 +34,21 @@ object ShiftBreaksTable :
             "duration_minutes"
         )
 
+    /*
+     * Actual UTC break clocks recorded by the employee.
+     */
+    val employeeClockInUtc =
+        timestampWithTimeZone(
+            "employee_clock_in_utc"
+        )
+            .nullable()
+
+    val employeeClockOutUtc =
+        timestampWithTimeZone(
+            "employee_clock_out_utc"
+        )
+            .nullable()
+
     val createdAt =
         timestampWithTimeZone(
             "created_at"

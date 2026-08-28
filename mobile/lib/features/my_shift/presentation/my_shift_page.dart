@@ -180,6 +180,14 @@ class _ClockedInShiftView extends StatelessWidget {
         ),
         const SizedBox(height: GcTokens.spaceLg),
 
+        if (shift.breaks.isNotEmpty) ...[
+          _ScheduledBreaksCard(
+            shift: shift,
+            controller: controller,
+          ),
+          const SizedBox(height: GcTokens.spaceLg),
+        ],
+
         // These modules deliberately do not exist in the pre-clock-in UI.
         const _OperationalPlaceholder(
           icon: Icons.menu_book_outlined,
@@ -487,6 +495,255 @@ class _OpenDetailsButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+/// Shows the breaks that were scheduled for the active Shift.
+///
+/// At this point the mobile API exposes timing and duration, but not the
+/// Break Type display name. Until that DTO is enriched, the UI labels them
+/// sequentially as Break 1, Break 2, etc.
+class _ScheduledBreaksCard extends StatelessWidget {
+  const _ScheduledBreaksCard({
+    required this.shift,
+    required this.controller,
+  });
+
+  final EmployeeShift shift;
+  final ScheduleController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final breaks = shift.breaks;
+
+    return GcCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: GcColors.backgroundTertiary,
+                  borderRadius: BorderRadius.circular(
+                    GcTokens.radiusLg,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.coffee_outlined,
+                  size: 20,
+                  color: GcColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: GcTokens.spaceMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Breaks',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: GcTokens.spaceXs),
+                    Text(
+                      '${breaks.length} ${breaks.length == 1 ? 'break' : 'breaks'} scheduled',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: GcColors.textTertiary,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: GcTokens.spaceLg),
+          for (var index = 0; index < breaks.length; index++) ...[
+            _ScheduledBreakRow(
+              shift: shift,
+              breakItem: breaks[index],
+              controller: controller,
+            ),
+            if (index < breaks.length - 1)
+              const Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: GcTokens.spaceMd,
+                ),
+                child: Divider(
+                  height: 1,
+                  color: GcColors.borderPrimary,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ScheduledBreakRow extends StatelessWidget {
+  const _ScheduledBreakRow({
+    required this.shift,
+    required this.breakItem,
+    required this.controller,
+  });
+
+  final EmployeeShift shift;
+  final EmployeeShiftBreak breakItem;
+  final ScheduleController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheduledStart = breakItem.startLocalDateTime;
+    final scheduledEnd = breakItem.endLocalDateTime;
+
+    final scheduledTimeLabel = scheduledStart == null
+        ? 'Flexible time'
+        : scheduledEnd == null
+            ? _formatTime(scheduledStart)
+            : '${_formatTime(scheduledStart)} – ${_formatTime(scheduledEnd)}';
+
+    final statusLabel = breakItem.isCompleted
+        ? 'Completed'
+        : breakItem.isClockedIn
+            ? 'On break'
+            : 'Scheduled';
+
+    final statusTone = breakItem.isCompleted
+        ? GcBadgeTone.success
+        : breakItem.isClockedIn
+            ? GcBadgeTone.warning
+            : GcBadgeTone.neutral;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    breakItem.breakTypeName,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: GcColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(height: GcTokens.spaceXs),
+                  Text(
+                    '$scheduledTimeLabel · ${breakItem.durationMinutes} min',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: GcColors.textTertiary,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: GcTokens.spaceMd),
+            GcBadge(
+              label: statusLabel,
+              tone: statusTone,
+            ),
+          ],
+        ),
+        if (breakItem.employeeClockInUtc != null) ...[
+          const SizedBox(height: GcTokens.spaceSm),
+          Text(
+            breakItem.employeeClockOutUtc == null
+                ? 'Started ${_formatClockTimestamp(breakItem.employeeClockInUtc!)}'
+                : '${_formatClockTimestamp(breakItem.employeeClockInUtc!)} – '
+                    '${_formatClockTimestamp(breakItem.employeeClockOutUtc!)}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: GcColors.textSecondary,
+                ),
+          ),
+        ],
+        const SizedBox(height: GcTokens.spaceMd),
+        SizedBox(
+          width: double.infinity,
+          child: breakItem.isCompleted
+              ? OutlinedButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Break completed'),
+                )
+              : breakItem.isClockedIn
+                  ? FilledButton.icon(
+                      onPressed: controller.isClockActionLoading
+                          ? null
+                          : () => _endBreak(context),
+                      icon: const Icon(Icons.play_arrow_outlined),
+                      label: Text(
+                        controller.isClockActionLoading
+                            ? 'Saving...'
+                            : 'End Break',
+                      ),
+                    )
+                  : OutlinedButton.icon(
+                      onPressed: controller.isClockActionLoading
+                          ? null
+                          : () => _startBreak(context),
+                      icon: const Icon(Icons.coffee_outlined),
+                      label: Text(
+                        controller.isClockActionLoading
+                            ? 'Saving...'
+                            : 'Start Break',
+                      ),
+                    ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _startBreak(
+    BuildContext context,
+  ) async {
+    final success = await controller.clockInBreak(
+      shift: shift,
+      breakItem: breakItem,
+    );
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${breakItem.breakTypeName} started.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _endBreak(
+    BuildContext context,
+  ) async {
+    final success = await controller.clockOutBreak(
+      shift: shift,
+      breakItem: breakItem,
+    );
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${breakItem.breakTypeName} completed.',
+          ),
+        ),
+      );
+    }
   }
 }
 

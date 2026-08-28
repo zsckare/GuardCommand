@@ -99,6 +99,30 @@ class ScheduleController extends ChangeNotifier {
     );
   }
 
+  Future<bool> clockInBreak({
+    required EmployeeShift shift,
+    required EmployeeShiftBreak breakItem,
+  }) async {
+    return _performClockAction(
+      action: () => _scheduleRepository.clockInBreak(
+        shiftId: shift.id,
+        breakId: breakItem.id,
+      ),
+    );
+  }
+
+  Future<bool> clockOutBreak({
+    required EmployeeShift shift,
+    required EmployeeShiftBreak breakItem,
+  }) async {
+    return _performClockAction(
+      action: () => _scheduleRepository.clockOutBreak(
+        shiftId: shift.id,
+        breakId: breakItem.id,
+      ),
+    );
+  }
+
   Future<bool> _performClockAction({
     required Future<EmployeeShift> Function() action,
   }) async {
