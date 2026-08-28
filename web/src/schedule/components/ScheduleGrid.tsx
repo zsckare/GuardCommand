@@ -1313,30 +1313,57 @@ function WeekShiftCard({
 
             )}
 
-            {shift.breaks.length >
-                0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1">
 
-                <div className="mt-1 text-[11px] text-gray-500">
+                {shift.employeeId ==
+                    null && (
+                    <ShiftBadge
+                        label="Open"
+                        tone="warning"
+                    />
+                )}
 
-                    {shift.breaks.length}{' '}
+                <ShiftBadge
+                    label={
+                        shift.publicationStatus ===
+                        'PUBLISHED'
+                            ? 'Published'
+                            : 'Draft'
+                    }
+                    tone={
+                        shift.publicationStatus ===
+                        'PUBLISHED'
+                            ? 'success'
+                            : 'neutral'
+                    }
+                />
 
-                    {shift.breaks.length ===
-                        1
-                        ? 'break'
-                        : 'breaks'}
+                {shift.billableOt && (
+                    <ShiftBadge
+                        label="OT"
+                        tone="brand"
+                    />
+                )}
 
-                </div>
+                {shift.billableOnly && (
+                    <ShiftBadge
+                        label="Billing"
+                        tone="brand"
+                    />
+                )}
 
-            )}
+                {shift.breaks.length >
+                    0 && (
+                    <span className="text-[10px] font-medium text-gray-500">
+                        {shift.breaks.length}{' '}
+                        {shift.breaks.length ===
+                            1
+                            ? 'break'
+                            : 'breaks'}
+                    </span>
+                )}
 
-            {shift.publicationStatus ===
-                'DRAFT' && (
-
-                <div className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-                    Draft
-                </div>
-
-            )}
+            </div>
 
         </button>
     )
@@ -1535,36 +1562,111 @@ function DayShiftCard({
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
 
-                    {shift.breaks.length >
-                        0 && (
-
-                        <span className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-600">
-
-                            {shift.breaks.length}{' '}
-
-                            {shift.breaks.length ===
-                                1
-                                ? 'break'
-                                : 'breaks'}
-
-                        </span>
-
+                    {shift.employeeId ==
+                        null && (
+                        <ShiftBadge
+                            label="Open Shift"
+                            tone="warning"
+                            size="md"
+                        />
                     )}
 
-                    <span className="rounded-md bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-600">
+                    {shift.breaks.length >
+                        0 && (
+                        <ShiftBadge
+                            label={`${shift.breaks.length} ${
+                                shift.breaks.length ===
+                                1
+                                    ? 'break'
+                                    : 'breaks'
+                            }`}
+                            tone="neutral"
+                            size="md"
+                        />
+                    )}
 
-                        {shift.publicationStatus ===
-                        'PUBLISHED'
-                            ? 'Published'
-                            : 'Draft'}
+                    {shift.billableOt && (
+                        <ShiftBadge
+                            label="Billable OT"
+                            tone="brand"
+                            size="md"
+                        />
+                    )}
 
-                    </span>
+                    {shift.billableOnly && (
+                        <ShiftBadge
+                            label="Billable Only"
+                            tone="brand"
+                            size="md"
+                        />
+                    )}
+
+                    <ShiftBadge
+                        label={
+                            shift.publicationStatus ===
+                            'PUBLISHED'
+                                ? 'Published'
+                                : 'Draft'
+                        }
+                        tone={
+                            shift.publicationStatus ===
+                            'PUBLISHED'
+                                ? 'success'
+                                : 'neutral'
+                        }
+                        size="md"
+                    />
 
                 </div>
 
             </div>
 
         </button>
+    )
+}
+
+type ShiftBadgeProps = {
+    label: string
+    tone:
+        | 'neutral'
+        | 'success'
+        | 'warning'
+        | 'brand'
+    size?: 'sm' | 'md'
+}
+
+function ShiftBadge({
+    label,
+    tone,
+    size = 'sm',
+}: ShiftBadgeProps) {
+
+    const toneClass =
+        tone === 'success'
+            ? 'border-green-200 bg-green-50 text-green-700'
+            : tone === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-700'
+                : tone === 'brand'
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 bg-gray-50 text-gray-600'
+
+    const sizeClass =
+        size === 'md'
+            ? 'px-2 py-1 text-xs'
+            : 'px-1.5 py-0.5 text-[10px]'
+
+    return (
+        <span
+            className={[
+                'inline-flex items-center rounded-md border font-semibold',
+                toneClass,
+                sizeClass,
+            ].join(
+                ' ',
+            )}
+        >
+            {label}
+        </span>
     )
 }
 
