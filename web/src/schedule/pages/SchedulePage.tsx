@@ -637,6 +637,15 @@ export function SchedulePage() {
                 null,
             )
 
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Shift updated',
+                message:
+                    'The shift was updated successfully.',
+            })
+
         } catch {
 
             /*
@@ -923,6 +932,15 @@ export function SchedulePage() {
                 null,
             )
 
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Shift cancelled',
+                message:
+                    'The shift was cancelled successfully.',
+            })
+
         } catch {
 
             /*
@@ -1208,6 +1226,15 @@ export function SchedulePage() {
             setCreateShiftContext(
                 null,
             )
+
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Shift created',
+                message:
+                    'The shift was created successfully.',
+            })
 
         } catch {
 
