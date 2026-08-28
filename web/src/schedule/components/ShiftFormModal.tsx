@@ -125,6 +125,12 @@ type ShiftFormModalProps = {
     secondaryAction?:
         ReactNode
 
+    notice?:
+        ReactNode
+
+    submitDisabled?:
+        boolean
+
     excludeShiftId?:
         string
 }
@@ -142,6 +148,8 @@ export function ShiftFormModal({
     isSubmitting = false,
     errorMessage = null,
     secondaryAction,
+    notice,
+    submitDisabled = false,
     excludeShiftId,
 }: ShiftFormModalProps) {
 
@@ -906,6 +914,12 @@ export function ShiftFormModal({
                     </button>
 
                 </div>
+
+                {notice && (
+                    <div className="border-b border-gray-200 px-6 py-4">
+                        {notice}
+                    </div>
+                )}
 
                 <form
                     onSubmit={
@@ -1723,8 +1737,9 @@ export function ShiftFormModal({
                                 type="submit"
 
                                 disabled={
-                                    isSubmitting
-                                }
+                                isSubmitting ||
+                                submitDisabled
+                            }
 
                                 className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >

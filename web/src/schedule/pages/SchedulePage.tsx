@@ -287,6 +287,24 @@ export function SchedulePage() {
         null,
     )
 
+    const [
+        concurrentEditChange,
+        setConcurrentEditChange,
+    ] = useState<
+        'UPDATED' |
+        'CANCELLED' |
+        null
+    >(
+        null,
+    )
+
+    const [
+        editOpenedAtRealtimeSequence,
+        setEditOpenedAtRealtimeSequence,
+    ] = useState(
+        0,
+    )
+
     /*
      * ------------------------------------------------
      * Visible Schedule Range
@@ -394,6 +412,113 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
+     * Concurrent Edit Detection
+     * ------------------------------------------------
+     *
+     * The grid is refreshed normally by realtime.
+     * The open form intentionally keeps its original
+     * snapshot until the user chooses to reload.
+     */
+
+    useEffect(
+        () => {
+
+            const event =
+                realtime.lastEvent
+
+            if (
+                !editShift ||
+                !event ||
+                realtime.eventSequence <=
+                    editOpenedAtRealtimeSequence ||
+                event.shiftId !==
+                    editShift.id
+            ) {
+                return
+            }
+
+            if (
+                event.type ===
+                    'SHIFT_UPDATED'
+            ) {
+                setConcurrentEditChange(
+                    'UPDATED',
+                )
+            }
+
+            if (
+                event.type ===
+                    'SHIFT_CANCELLED'
+            ) {
+                setConcurrentEditChange(
+                    'CANCELLED',
+                )
+            }
+        },
+        [
+            realtime.eventSequence,
+            realtime.lastEvent,
+            editShift,
+            editOpenedAtRealtimeSequence,
+        ],
+    )
+
+    function handleReloadEditShift() {
+
+        if (!editShift) {
+            return
+        }
+
+        const latestShift =
+            shifts.find(
+                (shift) =>
+                    shift.id ===
+                    editShift.id,
+            )
+
+        /*
+         * A cancelled shift may no longer be part of
+         * the visible query result. In that case the
+         * safest action is to close the stale editor.
+         */
+
+        if (
+            !latestShift ||
+            latestShift.lifecycleStatus !==
+                'ACTIVE'
+        ) {
+            updateShift.reset()
+            cancelShift.reset()
+
+            setConcurrentEditChange(
+                null,
+            )
+
+            setEditShift(
+                null,
+            )
+
+            return
+        }
+
+        updateShift.reset()
+        cancelShift.reset()
+
+        setEditShift(
+            latestShift,
+        )
+
+        setConcurrentEditChange(
+            null,
+        )
+
+        setEditOpenedAtRealtimeSequence(
+            realtime.eventSequence,
+        )
+    }
+
+    /*
+     * ------------------------------------------------
      * Edit Shift
      * ------------------------------------------------
      */
@@ -488,6 +613,10 @@ export function SchedulePage() {
 
             updateShift.reset()
             cancelShift.reset()
+
+            setConcurrentEditChange(
+                null,
+            )
 
             setEditShift(
                 null,
@@ -754,6 +883,10 @@ export function SchedulePage() {
 
             updateShift.reset()
             cancelShift.reset()
+
+            setConcurrentEditChange(
+                null,
+            )
 
             setEditShift(
                 null,
@@ -1307,6 +1440,14 @@ export function SchedulePage() {
                                     updateShift.reset()
                                     cancelShift.reset()
 
+                                    setConcurrentEditChange(
+                                        null,
+                                    )
+
+                                    setEditOpenedAtRealtimeSequence(
+                                        realtime.eventSequence,
+                                    )
+
                                     setEditShift(
                                         shift,
                                     )
@@ -1416,6 +1557,10 @@ export function SchedulePage() {
                         updateShift.reset()
                         cancelShift.reset()
 
+                        setConcurrentEditChange(
+                            null,
+                        )
+
                         setEditShift(
                             null,
                         )
@@ -1427,6 +1572,14 @@ export function SchedulePage() {
 
                     onCancelShift={
                         handleCancelShift
+                    }
+
+                    concurrentChangeType={
+                        concurrentEditChange
+                    }
+
+                    onReloadLatest={
+                        handleReloadEditShift
                     }
 
                     isSubmitting={

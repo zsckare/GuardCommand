@@ -42,6 +42,14 @@ type EditShiftModalProps = {
 
     errorMessage?:
         string | null
+
+    concurrentChangeType?:
+        'UPDATED' |
+        'CANCELLED' |
+        null
+
+    onReloadLatest?:
+        () => void
 }
 
 export function EditShiftModal({
@@ -53,6 +61,8 @@ export function EditShiftModal({
     isSubmitting = false,
     isCancelling = false,
     errorMessage = null,
+    concurrentChangeType = null,
+    onReloadLatest,
 }: EditShiftModalProps) {
 
     /*
@@ -200,6 +210,40 @@ export function EditShiftModal({
                 errorMessage
             }
 
+            submitDisabled={
+                concurrentChangeType !=
+                null
+            }
+
+            notice={
+                concurrentChangeType ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+                        <p className="text-sm font-semibold text-amber-800">
+                            {concurrentChangeType ===
+                            'CANCELLED'
+                                ? 'This shift was cancelled in another session.'
+                                : 'This shift was modified in another session.'}
+                        </p>
+
+                        <p className="mt-1 text-sm text-amber-700">
+                            Your open form is based on an older version. Reload the latest version before making more changes.
+                        </p>
+
+                        {onReloadLatest && (
+                            <button
+                                type="button"
+                                onClick={
+                                    onReloadLatest
+                                }
+                                className="mt-3 rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-800 shadow-xs hover:bg-amber-100"
+                            >
+                                Reload latest version
+                            </button>
+                        )}
+                    </div>
+                ) : null
+            }
+
             secondaryAction={
 
                 <button
@@ -209,7 +253,9 @@ export function EditShiftModal({
                     }
                     disabled={
                         isSubmitting ||
-                        isCancelling
+                        isCancelling ||
+                        concurrentChangeType !=
+                            null
                     }
                     className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 shadow-xs hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >

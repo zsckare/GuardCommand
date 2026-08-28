@@ -27,7 +27,7 @@ export type ScheduleRealtimeStatus =
     | 'RECONNECTING'
     | 'OFFLINE'
 
-type ScheduleRealtimeEvent = {
+export type ScheduleRealtimeEvent = {
     type:
         | 'CONNECTED'
         | 'SHIFT_CREATED'
@@ -71,6 +71,25 @@ export function useScheduleRealtime(
             branchId
                 ? 'CONNECTING'
                 : 'DISCONNECTED',
+        )
+
+    const [
+        lastEvent,
+        setLastEvent,
+    ] =
+        useState<
+            ScheduleRealtimeEvent |
+            null
+        >(
+            null,
+        )
+
+    const [
+        eventSequence,
+        setEventSequence,
+    ] =
+        useState(
+            0,
         )
 
     const reconnectAttemptRef =
@@ -244,6 +263,15 @@ export function useScheduleRealtime(
                             case 'SHIFT_CREATED':
                             case 'SHIFT_UPDATED':
                             case 'SHIFT_CANCELLED':
+                                setLastEvent(
+                                    event,
+                                )
+
+                                setEventSequence(
+                                    (current) =>
+                                        current + 1,
+                                )
+
                                 void queryClient
                                     .invalidateQueries({
                                         queryKey:
@@ -386,6 +414,8 @@ export function useScheduleRealtime(
 
     return {
         status,
+        lastEvent,
+        eventSequence,
     }
 }
 
