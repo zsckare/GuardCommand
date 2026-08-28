@@ -41,6 +41,9 @@ export type CreateShiftRequest = {
 
     endLocalDateTime: string
 
+    billableOt: boolean
+    billableOnly: boolean
+
     notes:
         string | null
 
@@ -101,6 +104,9 @@ export type UpdateShiftRequest = {
 
     startLocalDateTime: string
     endLocalDateTime: string
+
+    billableOt: boolean
+    billableOnly: boolean
 
     notes:
         string | null

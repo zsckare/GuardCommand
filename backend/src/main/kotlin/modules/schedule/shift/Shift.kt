@@ -39,6 +39,12 @@ data class Shift(
     val billingClockInUtc: Instant?,
     val billingClockOutUtc: Instant?,
 
+    /*
+     * Billing behavior flags.
+     */
+    val billableOt: Boolean,
+    val billableOnly: Boolean,
+
     val publicationStatus:
     ShiftPublicationStatus,
 

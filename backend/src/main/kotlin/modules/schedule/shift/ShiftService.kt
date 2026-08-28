@@ -13,7 +13,7 @@ import com.modules.site.SiteRepository
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
-
+import com.modules.schedule.shift.ShiftBreakRepository
 class ShiftService(
     private val shiftRepository:
     ShiftRepository,
@@ -385,6 +385,12 @@ class ShiftService(
                         publicationStatus =
                             publicationStatus,
 
+                        billableOt =
+                            request.billableOt,
+
+                        billableOnly =
+                            request.billableOnly,
+
                         notes =
                             normalizeNotes(
                                 request.notes,
@@ -673,6 +679,12 @@ class ShiftService(
 
                         publishNow =
                             publishNow,
+
+                        billableOt =
+                            request.billableOt,
+
+                        billableOnly =
+                            request.billableOnly,
 
                         notes =
                             normalizeNotes(

@@ -70,6 +70,9 @@ export type Shift = {
     billingClockOutUtc:
         string | null
 
+    billableOt: boolean
+    billableOnly: boolean
+
     publicationStatus:
         ShiftPublicationStatus
 

@@ -210,6 +210,9 @@ class ShiftRepository {
         ShiftLifecycleStatus =
             ShiftLifecycleStatus.ACTIVE,
 
+        billableOt: Boolean,
+        billableOnly: Boolean,
+
         notes: String?,
 
         createdByEmployeeId: UUID,
@@ -297,6 +300,16 @@ class ShiftRepository {
                         .billingClockOutUtc
                 ] =
                     null
+
+                it[
+                    ShiftsTable.billableOt
+                ] =
+                    billableOt
+
+                it[
+                    ShiftsTable.billableOnly
+                ] =
+                    billableOnly
 
                 it[
                     ShiftsTable
@@ -412,6 +425,9 @@ class ShiftRepository {
          */
         publishNow: Boolean,
 
+        billableOt: Boolean,
+        billableOnly: Boolean,
+
         notes: String?,
 
         updatedByEmployeeId: UUID,
@@ -502,6 +518,16 @@ class ShiftRepository {
                         ] =
                             now
                     }
+
+                    it[
+                        ShiftsTable.billableOt
+                    ] =
+                        billableOt
+
+                    it[
+                        ShiftsTable.billableOnly
+                    ] =
+                        billableOnly
 
                     it[ShiftsTable.notes] =
                         notes
@@ -889,6 +915,16 @@ class ShiftRepository {
                         .billingClockOutUtc
                 ]
                     ?.toInstant(),
+
+            billableOt =
+                this[
+                    ShiftsTable.billableOt
+                ],
+
+            billableOnly =
+                this[
+                    ShiftsTable.billableOnly
+                ],
 
             publicationStatus =
                 ShiftPublicationStatus

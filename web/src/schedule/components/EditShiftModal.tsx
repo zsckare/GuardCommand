@@ -107,6 +107,12 @@ export function EditShiftModal({
                     siteId:
                         shift.siteId,
 
+                    billableOt:
+                        shift.billableOt,
+
+                    billableOnly:
+                        shift.billableOnly,
+
                     notes:
                         shift.notes,
 

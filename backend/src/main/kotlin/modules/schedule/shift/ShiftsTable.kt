@@ -92,6 +92,16 @@ object ShiftsTable :
         )
             .nullable()
 
+    val billableOt =
+        bool(
+            "billable_ot"
+        )
+
+    val billableOnly =
+        bool(
+            "billable_only"
+        )
+
     val publicationStatus =
         varchar(
             "publication_status",

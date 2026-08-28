@@ -35,6 +35,14 @@ import {
     useShiftConflictCheck,
 } from '../hooks/useShiftConflictCheck'
 
+import {
+    DatePicker,
+} from '../../components/ui/DatePicker'
+
+import {
+    TimePicker,
+} from '../../components/ui/TimePicker'
+
 export type ShiftBreakFormValue = {
     id: string
     breakTypeId: string
@@ -61,6 +69,9 @@ export type ShiftFormValue = {
     siteId:
         string | null
 
+    billableOt: boolean
+    billableOnly: boolean
+
     notes:
         string | null
 
@@ -84,6 +95,9 @@ export type ShiftFormInitialValues = {
 
     siteId:
         string | null
+
+    billableOt: boolean
+    billableOnly: boolean
 
     notes:
         string | null
@@ -228,6 +242,20 @@ export function ShiftFormModal({
     ] = useState(
         initialValues.siteId ??
         '',
+    )
+
+    const [
+        billableOt,
+        setBillableOt,
+    ] = useState(
+        initialValues.billableOt,
+    )
+
+    const [
+        billableOnly,
+        setBillableOnly,
+    ] = useState(
+        initialValues.billableOnly,
     )
 
     const [
@@ -448,6 +476,14 @@ export function ShiftFormModal({
             setSiteId(
                 initialValues.siteId ??
                 '',
+            )
+
+            setBillableOt(
+                initialValues.billableOt,
+            )
+
+            setBillableOnly(
+                initialValues.billableOnly,
             )
 
             setNotes(
@@ -840,6 +876,10 @@ export function ShiftFormModal({
                 siteId ||
                 null,
 
+            billableOt,
+
+            billableOnly,
+
             notes:
                 notes.trim() ||
                 null,
@@ -1065,29 +1105,15 @@ export function ShiftFormModal({
                                 required
                             >
 
-                                <input
-                                    type="date"
-
+                                <DatePicker
                                     value={
                                         date
                                     }
-
-                                    onChange={(
-                                        event,
-                                    ) =>
-                                        setDate(
-                                            event
-                                                .target
-                                                .value,
-                                        )
+                                    onChange={
+                                        setDate
                                     }
-
                                     disabled={
                                         isSubmitting
-                                    }
-
-                                    className={
-                                        inputClass
                                     }
                                 />
 
@@ -1098,29 +1124,15 @@ export function ShiftFormModal({
                                 required
                             >
 
-                                <input
-                                    type="time"
-
+                                <TimePicker
                                     value={
                                         startTime
                                     }
-
-                                    onChange={(
-                                        event,
-                                    ) =>
-                                        setStartTime(
-                                            event
-                                                .target
-                                                .value,
-                                        )
+                                    onChange={
+                                        setStartTime
                                     }
-
                                     disabled={
                                         isSubmitting
-                                    }
-
-                                    className={
-                                        inputClass
                                     }
                                 />
 
@@ -1131,29 +1143,15 @@ export function ShiftFormModal({
                                 required
                             >
 
-                                <input
-                                    type="time"
-
+                                <TimePicker
                                     value={
                                         endTime
                                     }
-
-                                    onChange={(
-                                        event,
-                                    ) =>
-                                        setEndTime(
-                                            event
-                                                .target
-                                                .value,
-                                        )
+                                    onChange={
+                                        setEndTime
                                     }
-
                                     disabled={
                                         isSubmitting
-                                    }
-
-                                    className={
-                                        inputClass
                                     }
                                 />
 
@@ -1362,6 +1360,90 @@ export function ShiftFormModal({
 
                         </Field>
 
+                        {/* Billing */}
+
+                        <div className="border-t border-gray-200 pt-6">
+
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-900">
+                                    Billing
+                                </h3>
+
+                                <p className="mt-1 text-xs text-gray-500">
+                                    Configure how this shift should be handled for client billing.
+                                </p>
+                            </div>
+
+                            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+
+                                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs transition hover:bg-gray-50">
+
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            billableOt
+                                        }
+                                        onChange={(
+                                            event,
+                                        ) =>
+                                            setBillableOt(
+                                                event.target.checked,
+                                            )
+                                        }
+                                        disabled={
+                                            isSubmitting
+                                        }
+                                        className="mt-0.5 size-4 rounded border-gray-300"
+                                    />
+
+                                    <span>
+                                        <span className="block text-sm font-semibold text-gray-900">
+                                            Billable OT
+                                        </span>
+
+                                        <span className="mt-1 block text-xs text-gray-500">
+                                            Allow overtime associated with this shift to be billed to the client.
+                                        </span>
+                                    </span>
+
+                                </label>
+
+                                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs transition hover:bg-gray-50">
+
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            billableOnly
+                                        }
+                                        onChange={(
+                                            event,
+                                        ) =>
+                                            setBillableOnly(
+                                                event.target.checked,
+                                            )
+                                        }
+                                        disabled={
+                                            isSubmitting
+                                        }
+                                        className="mt-0.5 size-4 rounded border-gray-300"
+                                    />
+
+                                    <span>
+                                        <span className="block text-sm font-semibold text-gray-900">
+                                            Billable Only
+                                        </span>
+
+                                        <span className="mt-1 block text-xs text-gray-500">
+                                            Mark this shift for billing-only handling.
+                                        </span>
+                                    </span>
+
+                                </label>
+
+                            </div>
+
+                        </div>
+
                         {/* Breaks */}
 
                         <div className="border-t border-gray-200 pt-6">
@@ -1530,30 +1612,20 @@ export function ShiftFormModal({
                                                         required
                                                     >
 
-                                                        <input
-                                                            type="time"
-
+                                                        <TimePicker
                                                             value={
                                                                 breakItem.startTime
                                                             }
-
                                                             onChange={(
-                                                                event,
+                                                                value,
                                                             ) =>
                                                                 handleBreakStartTimeChange(
                                                                     breakItem.id,
-                                                                    event
-                                                                        .target
-                                                                        .value,
+                                                                    value,
                                                                 )
                                                             }
-
                                                             disabled={
                                                                 isSubmitting
-                                                            }
-
-                                                            className={
-                                                                inputClass
                                                             }
                                                         />
 

@@ -25,6 +25,9 @@ data class ShiftResponse(
     val billingClockInUtc: String?,
     val billingClockOutUtc: String?,
 
+    val billableOt: Boolean,
+    val billableOnly: Boolean,
+
     val publicationStatus: String,
     val lifecycleStatus: String,
 
@@ -73,6 +76,9 @@ data class CreateShiftRequest(
     val startLocalDateTime: String,
     val endLocalDateTime: String,
 
+    val billableOt: Boolean = false,
+    val billableOnly: Boolean = false,
+
     val notes: String? = null,
 
     val breaks:
@@ -106,6 +112,9 @@ data class UpdateShiftRequest(
 
     val startLocalDateTime: String,
     val endLocalDateTime: String,
+
+    val billableOt: Boolean = false,
+    val billableOnly: Boolean = false,
 
     val notes: String? = null,
 
@@ -187,6 +196,12 @@ fun ShiftDetails.toResponse():
         billingClockOutUtc =
             shift.billingClockOutUtc
                 ?.toString(),
+
+        billableOt =
+            shift.billableOt,
+
+        billableOnly =
+            shift.billableOnly,
 
         publicationStatus =
             shift.publicationStatus.name,

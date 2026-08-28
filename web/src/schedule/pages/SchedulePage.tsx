@@ -604,6 +604,12 @@ export function SchedulePage() {
 
                         endLocalDateTime,
 
+                        billableOt:
+                            value.billableOt,
+
+                        billableOnly:
+                            value.billableOnly,
+
                         notes:
                             value.notes,
 
@@ -807,6 +813,12 @@ export function SchedulePage() {
                         startLocalDateTime,
 
                         endLocalDateTime,
+
+                        billableOt:
+                            shift.billableOt,
+
+                        billableOnly:
+                            shift.billableOnly,
 
                         notes:
                             shift.notes,
@@ -1121,6 +1133,12 @@ export function SchedulePage() {
                     startLocalDateTime,
 
                     endLocalDateTime,
+
+                    billableOt:
+                        value.billableOt,
+
+                    billableOnly:
+                        value.billableOnly,
 
                     notes:
                         value.notes,

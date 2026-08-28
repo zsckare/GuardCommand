@@ -87,6 +87,12 @@ export function CreateShiftModal({
                 siteId:
                     null,
 
+                billableOt:
+                    false,
+
+                billableOnly:
+                    false,
+
                 notes:
                     null,
 
