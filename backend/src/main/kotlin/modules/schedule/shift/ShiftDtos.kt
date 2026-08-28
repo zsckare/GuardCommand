@@ -45,6 +45,9 @@ data class ShiftResponse(
     val publishedByEmployeeId: String?,
     val publishedAt: String?,
 
+    val employeeConfirmedAt: String?,
+    val employeeConfirmedVersion: Long?,
+
     val cancelledAt: String?,
 
     val createdAt: String,
@@ -249,6 +252,13 @@ fun ShiftDetails.toResponse():
         publishedAt =
             shift.publishedAt
                 ?.toString(),
+
+        employeeConfirmedAt =
+            shift.employeeConfirmedAt
+                ?.toString(),
+
+        employeeConfirmedVersion =
+            shift.employeeConfirmedVersion,
 
         cancelledAt =
             shift.cancelledAt

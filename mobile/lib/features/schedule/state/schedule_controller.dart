@@ -24,6 +24,9 @@ class ScheduleController extends ChangeNotifier {
   bool _isClockActionLoading = false;
   String? _clockActionErrorMessage;
 
+  bool _isConfirmationLoading = false;
+  String? _confirmationErrorMessage;
+
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
@@ -31,6 +34,12 @@ class ScheduleController extends ChangeNotifier {
 
   bool get isClockActionLoading => _isClockActionLoading;
   String? get clockActionErrorMessage => _clockActionErrorMessage;
+
+  bool get isConfirmationLoading =>
+      _isConfirmationLoading;
+
+  String? get confirmationErrorMessage =>
+      _confirmationErrorMessage;
 
   /// Loads the previous 14 days plus the next 60 days.
   Future<void> load() async {
@@ -76,6 +85,39 @@ class ScheduleController extends ChangeNotifier {
   }
 
   Future<void> refresh() => load();
+
+  /// Confirms the exact current Shift revision.
+  Future<bool> confirmShift(
+    EmployeeShift shift,
+  ) async {
+    if (_isConfirmationLoading || shift.isConfirmed) {
+      return false;
+    }
+
+    _isConfirmationLoading = true;
+    _confirmationErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final updatedShift =
+          await _scheduleRepository.confirmShift(
+        shift.id,
+      );
+
+      _replaceShift(updatedShift);
+      return true;
+    } on ApiException catch (error) {
+      _confirmationErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _confirmationErrorMessage =
+          'Unable to confirm this shift. Please try again.';
+      return false;
+    } finally {
+      _isConfirmationLoading = false;
+      notifyListeners();
+    }
+  }
 
   /// Sends Clock In to the backend and replaces the local Shift with the
   /// authoritative response returned by the server.

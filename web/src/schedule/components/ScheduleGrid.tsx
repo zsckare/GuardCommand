@@ -1299,10 +1299,11 @@ function WeekShiftCard({
                     shift.payrollClockInUtc &&
                     shift.payrollClockOutUtc && (
                         <span className="mt-0.5 block text-[11px] font-medium text-green-700">
+                            Payroll{' '}
                             {formatUtcTime(
                                 shift.payrollClockInUtc,
                             )}
-                            {'–'}
+                            {' – '}
                             {formatUtcTime(
                                 shift.payrollClockOutUtc,
                             )}
@@ -1373,14 +1374,21 @@ function WeekShiftCard({
                     'COMPLETED' && (
                     <ShiftBadge
                         label={
-                            shift.publicationStatus ===
-                            'PUBLISHED'
-                                ? 'Published'
-                                : 'Draft'
+                            isShiftConfirmed(
+                                shift,
+                            )
+                                ? 'Confirmed'
+                                : shift.publicationStatus ===
+                                    'PUBLISHED'
+                                    ? 'Published'
+                                    : 'Draft'
                         }
                         tone={
+                            isShiftConfirmed(
+                                shift,
+                            ) ||
                             shift.publicationStatus ===
-                            'PUBLISHED'
+                                'PUBLISHED'
                                 ? 'success'
                                 : 'neutral'
                         }
@@ -1722,6 +1730,21 @@ function DayShiftCard({
             </div>
 
         </button>
+    )
+}
+
+/**
+ * A confirmation is valid only for the exact current Shift revision.
+ * Admin edits increment version, so the card automatically falls back to
+ * Published until the employee confirms again.
+ */
+function isShiftConfirmed(
+    shift: Shift,
+): boolean {
+    return (
+        shift.employeeConfirmedAt != null &&
+        shift.employeeConfirmedVersion ===
+            shift.version
     )
 }
 

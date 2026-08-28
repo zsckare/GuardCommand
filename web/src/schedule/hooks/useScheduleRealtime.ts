@@ -33,6 +33,7 @@ export type ScheduleRealtimeEvent = {
         | 'SHIFT_CREATED'
         | 'SHIFT_UPDATED'
         | 'SHIFT_BREAK_UPDATED'
+        | 'SHIFT_CONFIRMATION_UPDATED'
         | 'SHIFT_CANCELLED'
         | 'SCHEDULE_WEEK_PUBLISHED'
         | 'SCHEDULE_WEEK_UNPUBLISHED'
@@ -264,6 +265,7 @@ export function useScheduleRealtime(
                             case 'SHIFT_CREATED':
                             case 'SHIFT_UPDATED':
                             case 'SHIFT_BREAK_UPDATED':
+                            case 'SHIFT_CONFIRMATION_UPDATED':
                             case 'SHIFT_CANCELLED':
                                 setLastEvent(
                                     event,

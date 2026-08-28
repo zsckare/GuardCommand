@@ -170,6 +170,65 @@ class ShiftRepository {
 
 
     /**
+     * Confirms the exact current revision of one published Shift.
+     *
+     * Confirmation does not increment Shift.version because the employee is
+     * acknowledging the revision, not editing it.
+     */
+    suspend fun confirmPublishedEmployeeShift(
+        companyId: UUID,
+        employeeId: UUID,
+        shiftId: UUID,
+    ): Shift? =
+        dbQuery {
+            val now =
+                OffsetDateTime.now(
+                    ZoneOffset.UTC
+                )
+
+            val updatedRows =
+                ShiftsTable
+                    .update(
+                        where = {
+                            (ShiftsTable.companyId eq companyId) and
+                                    (ShiftsTable.employeeId eq employeeId) and
+                                    (ShiftsTable.id eq shiftId) and
+                                    (ShiftsTable.publicationStatus eq
+                                            ShiftPublicationStatus.PUBLISHED.name) and
+                                    (ShiftsTable.lifecycleStatus eq
+                                            ShiftLifecycleStatus.ACTIVE.name)
+                        }
+                    ) {
+                        it[ShiftsTable.employeeConfirmedAt] =
+                            now
+
+                        /*
+                         * Copy the revision being confirmed. Any later admin
+                         * edit increments Shift.version and invalidates this.
+                         */
+                        it[ShiftsTable.employeeConfirmedVersion] =
+                            ShiftsTable.version
+
+                        it[ShiftsTable.updatedAt] =
+                            now
+                    }
+
+            if (updatedRows == 0) {
+                return@dbQuery null
+            }
+
+            ShiftsTable
+                .selectAll()
+                .where {
+                    (ShiftsTable.companyId eq companyId) and
+                            (ShiftsTable.employeeId eq employeeId) and
+                            (ShiftsTable.id eq shiftId)
+                }
+                .singleOrNull()
+                ?.toShift()
+        }
+
+    /**
      * Records the employee's actual Clock In for one published/active Shift.
      *
      * The UPDATE itself contains the ownership and state predicates so two
@@ -689,6 +748,16 @@ class ShiftRepository {
                 }
 
                 it[
+                    ShiftsTable.employeeConfirmedAt
+                ] =
+                    null
+
+                it[
+                    ShiftsTable.employeeConfirmedVersion
+                ] =
+                    null
+
+                it[
                     ShiftsTable.cancelledAt
                 ] =
                     null
@@ -914,18 +983,10 @@ class ShiftRepository {
                                                 expectedVersion
                                         ) and
                                 (
-                                        (
-                                                ShiftsTable.lifecycleStatus eq
-                                                        ShiftLifecycleStatus
-                                                            .ACTIVE
-                                                            .name
-                                                ) or
-                                                (
-                                                        ShiftsTable.lifecycleStatus eq
-                                                                ShiftLifecycleStatus
-                                                                    .COMPLETED
-                                                                    .name
-                                                        )
+                                        ShiftsTable.lifecycleStatus eq
+                                                ShiftLifecycleStatus
+                                                    .ACTIVE
+                                                    .name
                                         )
                     }
                 ) {
@@ -1305,6 +1366,17 @@ class ShiftRepository {
                     ShiftsTable.publishedAt
                 ]
                     ?.toInstant(),
+
+            employeeConfirmedAt =
+                this[
+                    ShiftsTable.employeeConfirmedAt
+                ]
+                    ?.toInstant(),
+
+            employeeConfirmedVersion =
+                this[
+                    ShiftsTable.employeeConfirmedVersion
+                ],
 
             cancelledAt =
                 this[

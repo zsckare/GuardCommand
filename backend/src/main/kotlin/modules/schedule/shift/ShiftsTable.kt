@@ -150,6 +150,18 @@ object ShiftsTable :
         )
             .nullable()
 
+    val employeeConfirmedAt =
+        timestampWithTimeZone(
+            "employee_confirmed_at"
+        )
+            .nullable()
+
+    val employeeConfirmedVersion =
+        long(
+            "employee_confirmed_version"
+        )
+            .nullable()
+
     val cancelledAt =
         timestampWithTimeZone(
             "cancelled_at"

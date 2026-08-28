@@ -66,6 +66,12 @@ data class Shift(
     val publishedByEmployeeId: UUID?,
     val publishedAt: Instant?,
 
+    /*
+     * Employee acknowledgement of one exact Shift revision.
+     */
+    val employeeConfirmedAt: Instant?,
+    val employeeConfirmedVersion: Long?,
+
     val cancelledAt: Instant?,
 
     val createdAt: Instant,

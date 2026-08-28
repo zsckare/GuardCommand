@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../../shared/theme/gc_colors.dart';
 import '../../../shared/theme/gc_tokens.dart';
 import '../../../shared/widgets/gc_badge.dart';
@@ -9,34 +8,28 @@ import '../../../shared/widgets/gc_page_header.dart';
 import '../models/employee_shift.dart';
 import '../state/schedule_controller.dart';
 import 'shift_details_page.dart';
-
-/// Employee Schedule screen connected to the real mobile API.
+import 'widgets/shift_confirmation_action.dart';
+/// Employee Schedule screen connected to the real mobile API.*
 class SchedulePage extends StatefulWidget {
   const SchedulePage({
     required this.scheduleController,
-    super.key,
+super.key,
   });
-
   final ScheduleController scheduleController;
-
   @override
   State<SchedulePage> createState() => _SchedulePageState();
 }
-
 class _SchedulePageState extends State<SchedulePage> {
   bool _showUpcoming = true;
-
   @override
   void initState() {
-    super.initState();
-
-    // IndexedStack creates this tab when MainShell starts, so the schedule is
-    // ready by the time the employee opens it.
+super.initState();
+// IndexedStack creates this tab when MainShell starts, so the schedule is*
+// ready by the time the employee opens it.*
     if (!widget.scheduleController.hasLoaded) {
       widget.scheduleController.load();
     }
   }
-
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -47,7 +40,6 @@ class _SchedulePageState extends State<SchedulePage> {
           final shifts = _showUpcoming
               ? controller.upcomingShifts
               : controller.previousShifts;
-
           return RefreshIndicator(
             onRefresh: controller.refresh,
             child: ListView(
@@ -102,21 +94,18 @@ class _SchedulePageState extends State<SchedulePage> {
       ),
     );
   }
-
   List<Widget> _buildShiftCards(
     BuildContext context,
     List<EmployeeShift> shifts,
   ) {
     final widgets = <Widget>[];
     DateTime? previousDate;
-
     for (final shift in shifts) {
       final date = DateTime(
         shift.startLocalDateTime.year,
         shift.startLocalDateTime.month,
         shift.startLocalDateTime.day,
       );
-
       if (previousDate == null || date != previousDate) {
         if (widgets.isNotEmpty) {
           widgets.add(
@@ -133,10 +122,10 @@ class _SchedulePageState extends State<SchedulePage> {
           const SizedBox(height: GcTokens.spaceMd),
         );
       }
-
       widgets.add(
         _ShiftCard(
           shift: shift,
+          controller: widget.scheduleController,
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -149,20 +138,16 @@ class _SchedulePageState extends State<SchedulePage> {
         ),
       );
     }
-
     return widgets;
   }
 }
-
 class _ScheduleFilter extends StatelessWidget {
   const _ScheduleFilter({
     required this.showUpcoming,
     required this.onChanged,
   });
-
   final bool showUpcoming;
   final ValueChanged<bool> onChanged;
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -194,18 +179,15 @@ class _ScheduleFilter extends StatelessWidget {
     );
   }
 }
-
 class _FilterOption extends StatelessWidget {
   const _FilterOption({
     required this.label,
     required this.selected,
     required this.onTap,
   });
-
   final String label;
   final bool selected;
   final VoidCallback onTap;
-
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -247,18 +229,14 @@ class _FilterOption extends StatelessWidget {
     );
   }
 }
-
 class _DateHeader extends StatelessWidget {
   const _DateHeader({required this.date});
-
   final DateTime date;
-
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
-
     String prefix;
     if (date == today) {
       prefix = 'Today';
@@ -267,7 +245,6 @@ class _DateHeader extends StatelessWidget {
     } else {
       prefix = _weekdayName(date.weekday);
     }
-
     return Text(
       '$prefix · ${_shortDate(date)}',
       style: const TextStyle(
@@ -278,16 +255,16 @@ class _DateHeader extends StatelessWidget {
     );
   }
 }
-
 class _ShiftCard extends StatelessWidget {
   const _ShiftCard({
     required this.shift,
+    required this.controller,
     required this.onTap,
   });
 
   final EmployeeShift shift;
+  final ScheduleController controller;
   final VoidCallback onTap;
-
   @override
   Widget build(BuildContext context) {
     return GcCard(
@@ -370,6 +347,15 @@ class _ShiftCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (shift.lifecycleStatus == 'ACTIVE') ...[
+                  const SizedBox(height: GcTokens.spaceMd),
+                  const Divider(height: 1),
+                  const SizedBox(height: GcTokens.spaceMd),
+                  ShiftConfirmationAction(
+                    shift: shift,
+                    controller: controller,
+                  ),
+                ],
               ],
             ),
           ),
@@ -378,10 +364,8 @@ class _ShiftCard extends StatelessWidget {
     );
   }
 }
-
 class _ScheduleLoading extends StatelessWidget {
   const _ScheduleLoading();
-
   @override
   Widget build(BuildContext context) {
     return const Padding(
@@ -392,20 +376,17 @@ class _ScheduleLoading extends StatelessWidget {
     );
   }
 }
-
 bool _isToday(DateTime value) {
   final now = DateTime.now();
   return value.year == now.year &&
       value.month == now.month &&
       value.day == now.day;
 }
-
 String _time(BuildContext context, DateTime value) {
   return MaterialLocalizations.of(context).formatTimeOfDay(
     TimeOfDay.fromDateTime(value),
   );
 }
-
 String _weekdayName(int weekday) {
   const names = [
     'Monday',
@@ -418,7 +399,6 @@ String _weekdayName(int weekday) {
   ];
   return names[weekday - 1];
 }
-
 String _shortDate(DateTime date) {
   const months = [
     'Jan',

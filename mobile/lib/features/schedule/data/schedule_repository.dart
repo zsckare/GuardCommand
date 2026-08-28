@@ -50,6 +50,17 @@ class ScheduleRepository {
     return EmployeeShift.fromJson(response);
   }
 
+  /// Confirms the exact currently-published Shift revision.
+  Future<EmployeeShift> confirmShift(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/confirm',
+    );
+
+    return EmployeeShift.fromJson(response);
+  }
+
   /// Records Clock In using the authoritative server time.
   Future<EmployeeShift> clockIn(
     String shiftId,

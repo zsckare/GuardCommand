@@ -17,6 +17,10 @@ data class MobileShiftResponse(
     val endLocalDateTime: String,
     val employeeClockInUtc: String?,
     val employeeClockOutUtc: String?,
+
+    val employeeConfirmedAt: String?,
+    val employeeConfirmedVersion: Long?,
+
     val publicationStatus: String,
     val lifecycleStatus: String,
     val notes: String?,

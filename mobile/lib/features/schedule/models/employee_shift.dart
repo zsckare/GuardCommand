@@ -17,6 +17,8 @@ class EmployeeShift {
     this.notes,
     this.employeeClockInUtc,
     this.employeeClockOutUtc,
+    this.employeeConfirmedAt,
+    this.employeeConfirmedVersion,
   });
 
   final String id;
@@ -32,6 +34,9 @@ class EmployeeShift {
   final String? notes;
   final DateTime? employeeClockInUtc;
   final DateTime? employeeClockOutUtc;
+
+  final DateTime? employeeConfirmedAt;
+  final int? employeeConfirmedVersion;
 
   factory EmployeeShift.fromJson(
     Map<String, dynamic> json,
@@ -76,6 +81,12 @@ class EmployeeShift {
           _parseOptionalDateTime(
         json['employeeClockOutUtc'],
       ),
+      employeeConfirmedAt:
+          _parseOptionalDateTime(
+        json['employeeConfirmedAt'],
+      ),
+      employeeConfirmedVersion:
+          json['employeeConfirmedVersion'] as int?,
     );
   }
 
@@ -83,6 +94,11 @@ class EmployeeShift {
   bool get isClockedIn =>
       employeeClockInUtc != null &&
       employeeClockOutUtc == null;
+
+  /// True only if the employee confirmed this exact Shift revision.
+  bool get isConfirmed =>
+      employeeConfirmedAt != null &&
+      employeeConfirmedVersion == version;
 
   int get totalBreakMinutes => breaks.fold(
         0,

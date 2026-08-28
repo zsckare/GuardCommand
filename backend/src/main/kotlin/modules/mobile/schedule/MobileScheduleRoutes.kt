@@ -68,6 +68,22 @@ fun Route.mobileScheduleRoutes(
             }
 
             /**
+             * POST /api/v1/mobile/me/shifts/{shiftId}/confirm
+             */
+            post("/{shiftId}/confirm") {
+                val user = call.authenticatedUser()
+                val shiftId = call.requireShiftId()
+
+                val shift = service.confirmShift(
+                    companyId = user.companyId,
+                    employeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.respond(HttpStatusCode.OK, shift)
+            }
+
+            /**
              * POST /api/v1/mobile/me/shifts/{shiftId}/clock-in
              *
              * No timestamp is accepted from the device. Server UTC is used.
