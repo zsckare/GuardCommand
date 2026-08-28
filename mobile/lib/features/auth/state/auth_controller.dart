@@ -3,12 +3,20 @@ import 'package:flutter/foundation.dart';
 import '../../../core/api/api_exception.dart';
 import '../data/auth_repository.dart';
 
+/// High-level authentication states the UI understands.
 enum AuthStatus {
   checking,
   authenticated,
   unauthenticated,
 }
 
+/// Holds and publishes authentication state.
+///
+/// ChangeNotifier is a lightweight observable object:
+/// - Kotlin analogy: a simple ViewModel exposing observable state.
+/// - Swift analogy: ObservableObject.
+///
+/// Widgets using ListenableBuilder rebuild when notifyListeners() is called.
 class AuthController extends ChangeNotifier {
   AuthController({
     required AuthRepository authRepository,
@@ -24,6 +32,7 @@ class AuthController extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
+  /// Restores the authentication state when the application launches.
   Future<void> initialize() async {
     final hasSession =
         await _authRepository.hasSession();
@@ -35,6 +44,7 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Runs the login flow and updates observable UI state.
   Future<bool> login({
     required String tenantCode,
     required String employeeNumber,
@@ -66,13 +76,17 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Clears the local session and returns the UI to Login.
   Future<void> logout() async {
     await _authRepository.logout();
+
     _status = AuthStatus.unauthenticated;
     _errorMessage = null;
+
     notifyListeners();
   }
 
+  /// Removes the previous login error as soon as the user edits the form.
   void clearError() {
     if (_errorMessage == null) return;
 

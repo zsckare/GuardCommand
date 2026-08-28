@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../home/presentation/home_page.dart';
+import '../../navigation/presentation/main_shell.dart';
 import '../state/auth_controller.dart';
 import 'login_page.dart';
 
+/// Chooses the root screen according to authentication state.
+///
+/// Instead of manually pushing Login/Home routes, this widget reacts to the
+/// AuthController. When authentication state changes, the correct root view
+/// is rendered automatically.
 class AuthGate extends StatelessWidget {
   const AuthGate({
     required this.authController,
@@ -14,6 +19,7 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ListenableBuilder subscribes to ChangeNotifier updates.
     return ListenableBuilder(
       listenable: authController,
       builder: (context, _) {
@@ -22,7 +28,7 @@ class AuthGate extends StatelessWidget {
             return const _LoadingScreen();
 
           case AuthStatus.authenticated:
-            return HomePage(
+            return MainShell(
               authController: authController,
             );
 

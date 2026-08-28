@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/gc_colors.dart';
+import '../../../shared/theme/gc_tokens.dart';
+import '../../../shared/widgets/gc_button.dart';
 import '../state/auth_controller.dart';
 
+/// Employee login screen.
+///
+/// The layout follows the same GuardCommand identity used by the web panel:
+/// compact GC mark, neutral colors, clear form hierarchy, subtle borders,
+/// and a dark primary action.
 class LoginPage extends StatefulWidget {
   const LoginPage({
     required this.authController,
@@ -17,6 +25,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
+
   final _tenantCodeController =
       TextEditingController();
   final _employeeNumberController =
@@ -34,6 +43,8 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  /// Validates the local form and then delegates authentication to the
+  /// AuthController. The UI does not communicate with the API directly.
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
 
@@ -51,13 +62,15 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
+      backgroundColor:
+          GcColors.backgroundPrimary,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(
+              GcTokens.space2xl,
+            ),
             child: ConstrainedBox(
               constraints:
                   const BoxConstraints(maxWidth: 420),
@@ -69,45 +82,14 @@ class _LoginPageState extends State<LoginPage> {
                   crossAxisAlignment:
                       CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF111827),
-                        borderRadius:
-                            BorderRadius.circular(16),
-                      ),
-                      child: const Icon(
-                        Icons.shield_outlined,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'GuardCommand',
-                      style: theme.textTheme
-                          .headlineMedium
-                          ?.copyWith(
-                            fontWeight:
-                                FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Sign in to view your schedule and manage your shifts.',
-                      style: theme.textTheme.bodyLarge
-                          ?.copyWith(
-                            color: const Color(
-                              0xFF6B7280,
-                            ),
-                          ),
-                    ),
-                    const SizedBox(height: 32),
+                    const _BrandHeader(),
+                    const SizedBox(height: 36),
                     _FieldLabel(
                       text: 'Tenant code',
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(
+                      height: GcTokens.spaceSm,
+                    ),
                     TextFormField(
                       controller:
                           _tenantCodeController,
@@ -117,40 +99,50 @@ class _LoginPageState extends State<LoginPage> {
                       autocorrect: false,
                       decoration:
                           const InputDecoration(
-                            hintText: 'GUARDCO',
-                          ),
+                        hintText: 'GUARDCO',
+                      ),
                       validator: (value) {
                         if (value == null ||
                             value.trim().isEmpty) {
                           return 'Tenant code is required.';
                         }
+
                         return null;
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(
+                      height: GcTokens.spaceXl,
+                    ),
                     _FieldLabel(
                       text: 'Employee number',
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(
+                      height: GcTokens.spaceSm,
+                    ),
                     TextFormField(
                       controller:
                           _employeeNumberController,
                       autocorrect: false,
                       decoration:
                           const InputDecoration(
-                            hintText: '1048',
-                          ),
+                        hintText: '1048',
+                      ),
                       validator: (value) {
                         if (value == null ||
                             value.trim().isEmpty) {
                           return 'Employee number is required.';
                         }
+
                         return null;
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(
+                      height: GcTokens.spaceXl,
+                    ),
                     _FieldLabel(text: 'Password'),
-                    const SizedBox(height: 8),
+                    const SizedBox(
+                      height: GcTokens.spaceSm,
+                    ),
                     TextFormField(
                       controller:
                           _passwordController,
@@ -177,6 +169,9 @@ class _LoginPageState extends State<LoginPage> {
                                     .visibility_outlined
                                 : Icons
                                     .visibility_off_outlined,
+                            size: 20,
+                            color:
+                                GcColors.textTertiary,
                           ),
                         ),
                       ),
@@ -185,10 +180,16 @@ class _LoginPageState extends State<LoginPage> {
                             value.isEmpty) {
                           return 'Password is required.';
                         }
+
                         return null;
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(
+                      height: GcTokens.spaceXl,
+                    ),
+
+                    // Only this small section rebuilds when login status/error
+                    // changes instead of recreating the entire page manually.
                     ListenableBuilder(
                       listenable:
                           widget.authController,
@@ -197,82 +198,28 @@ class _LoginPageState extends State<LoginPage> {
                             .authController
                             .errorMessage;
 
-                        if (error == null) {
-                          return const SizedBox
-                              .shrink();
-                        }
-
-                        return Container(
-                          margin: const EdgeInsets.only(
-                            bottom: 20,
-                          ),
-                          padding:
-                              const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFFFEF2F2,
-                            ),
-                            border: Border.all(
-                              color: const Color(
-                                0xFFFECACA,
+                        return Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment
+                                  .stretch,
+                          children: [
+                            if (error != null) ...[
+                              _ErrorMessage(
+                                message: error,
                               ),
-                            ),
-                            borderRadius:
-                                BorderRadius.circular(
-                              12,
-                            ),
-                          ),
-                          child: Text(
-                            error,
-                            style: const TextStyle(
-                              color: Color(
-                                0xFFB91C1C,
+                              const SizedBox(
+                                height:
+                                    GcTokens.spaceLg,
                               ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    ListenableBuilder(
-                      listenable:
-                          widget.authController,
-                      builder: (context, _) {
-                        return FilledButton(
-                          onPressed: widget
+                            ],
+                            GcButton(
+                              label: 'Sign in',
+                              onPressed: _submit,
+                              isLoading: widget
                                   .authController
-                                  .isSubmitting
-                              ? null
-                              : _submit,
-                          style:
-                              FilledButton.styleFrom(
-                            minimumSize:
-                                const Size.fromHeight(
-                              52,
+                                  .isSubmitting,
                             ),
-                            backgroundColor:
-                                const Color(
-                              0xFF111827,
-                            ),
-                          ),
-                          child: widget
-                                  .authController
-                                  .isSubmitting
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child:
-                                      CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(
-                                  'Sign in',
-                                  style: TextStyle(
-                                    fontWeight:
-                                        FontWeight.w600,
-                                  ),
-                                ),
+                          ],
                         );
                       },
                     ),
@@ -283,6 +230,61 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _BrandHeader extends StatelessWidget {
+  const _BrandHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment:
+          CrossAxisAlignment.start,
+      children: [
+        // Same compact "GC" brand mark used by the web sidebar.
+        Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: GcColors.brandPrimary,
+            borderRadius: BorderRadius.circular(
+              GcTokens.radiusLg,
+            ),
+          ),
+          child: const Text(
+            'GC',
+            style: TextStyle(
+              color: GcColors.textOnDark,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(
+          height: GcTokens.spaceXl,
+        ),
+        Text(
+          'Welcome back',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall,
+        ),
+        const SizedBox(
+          height: GcTokens.spaceSm,
+        ),
+        Text(
+          'Sign in to GuardCommand to view your schedule and manage your shifts.',
+          style: Theme.of(context)
+              .textTheme
+              .bodyMedium
+              ?.copyWith(
+                color: GcColors.textTertiary,
+              ),
+        ),
+      ],
     );
   }
 }
@@ -298,12 +300,60 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: Theme.of(context)
-          .textTheme
-          .labelLarge
-          ?.copyWith(
-            fontWeight: FontWeight.w600,
+      style: const TextStyle(
+        color: GcColors.textSecondary,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+  }
+}
+
+class _ErrorMessage extends StatelessWidget {
+  const _ErrorMessage({
+    required this.message,
+  });
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(
+        GcTokens.spaceMd,
+      ),
+      decoration: BoxDecoration(
+        color: GcColors.errorSoft,
+        border: Border.all(
+          color: const Color(0xFFFDA29B),
+        ),
+        borderRadius: BorderRadius.circular(
+          GcTokens.radiusLg,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment:
+            CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.error_outline,
+            color: GcColors.errorPrimary,
+            size: 20,
           ),
+          const SizedBox(
+            width: GcTokens.spaceSm,
+          ),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: GcColors.errorPrimary,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,3 +1,6 @@
+/// Authentication tokens returned by the employee login endpoint.
+///
+/// This is a plain data model, similar to a Kotlin data class or Swift struct.
 class AuthSession {
   const AuthSession({
     required this.accessToken,
@@ -11,6 +14,7 @@ class AuthSession {
   final String tokenType;
   final int expiresIn;
 
+  /// Creates an AuthSession from backend JSON.
   factory AuthSession.fromJson(
     Map<String, dynamic> json,
   ) {

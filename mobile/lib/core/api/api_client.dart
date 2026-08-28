@@ -6,6 +6,17 @@ import '../config/app_config.dart';
 import '../storage/secure_storage.dart';
 import 'api_exception.dart';
 
+/// Small HTTP abstraction used by GuardCommand repositories.
+///
+/// Responsibilities:
+/// - Build the full backend URL.
+/// - Add common JSON headers.
+/// - Add the Bearer token for authenticated requests.
+/// - Decode JSON responses.
+/// - Convert backend failures into ApiException.
+///
+/// This plays a role similar to a small Retrofit/Ktor client wrapper in Kotlin
+/// or a URLSession service layer in Swift.
 class ApiClient {
   ApiClient({
     required SecureStorage secureStorage,
@@ -40,6 +51,7 @@ class ApiClient {
     );
   }
 
+  /// Central request implementation shared by GET/POST.
   Future<Map<String, dynamic>> _request(
     String method,
     String path, {
@@ -51,6 +63,7 @@ class ApiClient {
       'Content-Type': 'application/json',
     };
 
+    // Public endpoints such as login pass authenticated: false.
     if (authenticated) {
       final accessToken =
           await _secureStorage.getAccessToken();
@@ -88,6 +101,8 @@ class ApiClient {
           );
       }
     } on Exception {
+      // Network failures are normalized so presentation code gets a
+      // user-friendly message instead of low-level SocketException details.
       throw const ApiException(
         statusCode: 0,
         message:
@@ -100,11 +115,13 @@ class ApiClient {
     if (response.body.isNotEmpty) {
       try {
         final decoded = jsonDecode(response.body);
+
         if (decoded is Map<String, dynamic>) {
           payload = decoded;
         }
       } on FormatException {
-        // The status code below still determines success/failure.
+        // Some endpoints may return an empty/non-JSON body.
+        // The HTTP status code still determines whether the request failed.
       }
     }
 
