@@ -130,6 +130,15 @@ import {
     useFeedback,
 } from '../../components/ui/FeedbackProvider'
 
+import {
+    assignShiftTaskGroup,
+} from '../api/shiftTaskGroups'
+
+import {
+    createShiftTask,
+} from '../api/shiftTasks'
+
+
 export function SchedulePage() {
 
     const {
@@ -1705,8 +1714,9 @@ export function SchedulePage() {
 
         try {
 
-            await createShift
-                .mutateAsync({
+            const createdShift =
+                await createShift
+                    .mutateAsync({
                     branchId:
                         value.branchId,
 
@@ -1737,6 +1747,47 @@ export function SchedulePage() {
 
                     breaks,
                 })
+
+            /*
+             * The Shift must exist before Task Groups can materialize their
+             * snapshot tasks. Assign groups first, then append one-off tasks.
+             */
+            for (
+                const groupId of
+                value.taskGroupIds
+            ) {
+                await assignShiftTaskGroup(
+                    createdShift.id,
+                    groupId,
+                )
+            }
+
+            for (
+                const [
+                    index,
+                    task,
+                ] of
+                value.individualTasks.entries()
+            ) {
+                await createShiftTask(
+                    createdShift.id,
+                    {
+                        title:
+                            task.title.trim(),
+                        instructions:
+                            task.instructions
+                                .trim() ||
+                            null,
+                        sortOrder:
+                            10000 +
+                            index,
+                        dueAt:
+                            null,
+                        required:
+                            task.required,
+                    },
+                )
+            }
 
             createShift.reset()
             createShiftSeries.reset()

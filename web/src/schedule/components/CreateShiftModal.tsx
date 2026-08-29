@@ -1,5 +1,7 @@
 import {
+    useCallback,
     useMemo,
+    useState,
 } from 'react'
 
 import type {
@@ -13,14 +15,24 @@ import type {
 import {
     ShiftFormModal,
     type ShiftBreakFormValue,
+    type ShiftFormContextValue,
     type ShiftFormValue,
 } from './ShiftFormModal'
+
+import {
+    CreateShiftTasksPanel,
+    type CreateShiftIndividualTaskDraft,
+} from './CreateShiftTasksPanel'
 
 export type CreateShiftBreakFormValue =
     ShiftBreakFormValue
 
 export type CreateShiftFormValue =
-    ShiftFormValue
+    ShiftFormValue & {
+        taskGroupIds: string[]
+        individualTasks:
+            CreateShiftIndividualTaskDraft[]
+    }
 
 type CreateShiftModalProps = {
     branchId: string
@@ -54,6 +66,72 @@ export function CreateShiftModal({
     isSubmitting = false,
     errorMessage = null,
 }: CreateShiftModalProps) {
+
+    const [
+        formContext,
+        setFormContext,
+    ] = useState<
+        ShiftFormContextValue
+    >({
+        clientId: '',
+        locationId: '',
+        siteId: null,
+        repeatEnabled: false,
+    })
+
+    const [
+        selectedTaskGroupIds,
+        setSelectedTaskGroupIds,
+    ] = useState<string[]>([])
+
+    const [
+        individualTasks,
+        setIndividualTasks,
+    ] = useState<
+        CreateShiftIndividualTaskDraft[]
+    >([])
+
+    /*
+     * Keep this callback stable. ShiftFormModal publishes its current scope
+     * through an effect, so a stable callback avoids unnecessary effect runs.
+     */
+    const handleFormContextChange =
+        useCallback(
+            (
+                value:
+                    ShiftFormContextValue,
+            ) => {
+                setFormContext(
+                    value,
+                )
+            },
+            [],
+        )
+
+    async function handleSubmit(
+        value: ShiftFormValue,
+    ) {
+        await onSubmit({
+            ...value,
+            taskGroupIds:
+                value.recurrence
+                    ?.enabled
+                    ? []
+                    : selectedTaskGroupIds,
+            individualTasks:
+                value.recurrence
+                    ?.enabled
+                    ? []
+                    : individualTasks
+                        .filter(
+                            (task) =>
+                                task.title
+                                    .trim()
+                                    .length >
+                                0,
+                        ),
+        })
+    }
 
     /*
      * Memoizing the initial values prevents
@@ -132,7 +210,40 @@ export function CreateShiftModal({
             }
 
             onSubmit={
-                onSubmit
+                handleSubmit
+            }
+
+            onFormContextChange={
+                handleFormContextChange
+            }
+
+            operationalContent={
+                <CreateShiftTasksPanel
+                    clientId={
+                        formContext.clientId
+                    }
+                    locationId={
+                        formContext.locationId
+                    }
+                    siteId={
+                        formContext.siteId
+                    }
+                    repeatEnabled={
+                        formContext.repeatEnabled
+                    }
+                    selectedGroupIds={
+                        selectedTaskGroupIds
+                    }
+                    individualTasks={
+                        individualTasks
+                    }
+                    onSelectedGroupIdsChange={
+                        setSelectedTaskGroupIds
+                    }
+                    onIndividualTasksChange={
+                        setIndividualTasks
+                    }
+                />
             }
 
             isSubmitting={

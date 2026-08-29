@@ -122,6 +122,14 @@ export type ShiftFormInitialValues = {
         ShiftRecurrenceFormValue | null
 }
 
+
+export type ShiftFormContextValue = {
+    clientId: string
+    locationId: string
+    siteId: string | null
+    repeatEnabled: boolean
+}
+
 export type ShiftFormOverview = {
     publicationStatus:
         'DRAFT' |
@@ -170,6 +178,23 @@ type ShiftFormModalProps = {
     notice?:
         ReactNode
 
+    /*
+     * Optional operational modules rendered outside the Shift form state.
+     * Tasks use this slot so their CRUD lifecycle remains independent from
+     * Shift optimistic-concurrency/version updates.
+     */
+    operationalContent?:
+        ReactNode
+
+    /*
+     * Lets wrapper modals react to the current Client / Location / Site
+     * selection without moving the whole Shift form state upward.
+     * CreateShiftModal uses this to preview applicable Task Groups.
+     */
+    onFormContextChange?: (
+        value: ShiftFormContextValue,
+    ) => void
+
     submitDisabled?:
         boolean
 
@@ -205,6 +230,8 @@ export function ShiftFormModal({
     errorMessage = null,
     secondaryAction,
     notice,
+    operationalContent,
+    onFormContextChange,
     submitDisabled = false,
     excludeShiftId,
     overview,
@@ -516,6 +543,37 @@ export function ShiftFormModal({
                         b.name,
                     ),
             )
+
+    /*
+     * ------------------------------------------------
+     * Parent Form Context
+     * ------------------------------------------------
+     *
+     * CreateShiftModal needs the current scope before a Shift exists so it
+     * can show Task Groups that apply to the selected Location / Site.
+     */
+    useEffect(
+        () => {
+            onFormContextChange?.({
+                clientId,
+                locationId,
+                siteId:
+                    siteId ||
+                    null,
+                repeatEnabled:
+                    allowRepeat &&
+                    repeatEnabled,
+            })
+        },
+        [
+            clientId,
+            locationId,
+            siteId,
+            repeatEnabled,
+            allowRepeat,
+            onFormContextChange,
+        ],
+    )
 
     /*
      * ------------------------------------------------
@@ -1211,16 +1269,13 @@ export function ShiftFormModal({
                 )}
 
                 {overview && (
-                    <div className="border-b border-gray-200 bg-gray-50/70 px-6 py-5">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="border-b border-gray-200 bg-gray-50/70 px-6 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <p className="text-sm font-semibold text-gray-900">
                                     Shift overview
                                 </p>
 
-                                <p className="mt-1 text-xs text-gray-500">
-                                    Current details for this shift.
-                                </p>
                             </div>
 
                             <div className="flex flex-wrap gap-2">
@@ -1254,7 +1309,7 @@ export function ShiftFormModal({
                             </div>
                         </div>
 
-                        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="mt-2 grid gap-x-5 gap-y-2 sm:grid-cols-3 lg:grid-cols-6">
                             <OverviewItem
                                 label="Employee"
                                 value={
@@ -1321,7 +1376,7 @@ export function ShiftFormModal({
                             />
                         </div>
 
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className="mt-2 flex flex-wrap gap-2">
                             {billableOt && (
                                 <StatusBadge
                                     label="Billable OT"
@@ -1433,15 +1488,24 @@ export function ShiftFormModal({
                     </div>
                 )}
 
-                <form
-                    onSubmit={
-                        handleSubmit
-                    }
+                {/*
+                 * Shift fields and operational modules share one scroll area.
+                 *
+                 * Tasks stay outside the Shift form because ShiftTasksPanel
+                 * owns its own forms. Rendering it after the Shift form also
+                 * keeps it from blocking the normal editing workflow.
+                 */}
+                <div className="min-h-0 flex-1 overflow-y-auto">
 
-                    className="flex min-h-0 flex-1 flex-col"
-                >
+                    <form
+                        id="shift-form-modal-form"
 
-                    <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
+                        onSubmit={
+                            handleSubmit
+                        }
+
+                        className="space-y-6 px-6 py-5"
+                    >
 
                         {/* Employee */}
 
@@ -2363,11 +2427,53 @@ export function ShiftFormModal({
 
                         )}
 
-                    </div>
+                    </form>
 
-                    {/* Footer */}
+                    {operationalContent && (
+                        <div className="border-t border-gray-200 px-6 py-4">
 
-                    <div className="flex items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+                            {/*
+                             * Tasks are deliberately the last section and
+                             * collapsed by default. A large task list therefore
+                             * never consumes the modal's editing viewport.
+                             */}
+                            <details className="group rounded-lg border border-gray-200 bg-white">
+
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+
+                                    <div>
+                                        <p className="text-sm font-semibold text-gray-900">
+                                            Tasks / Checklists
+                                        </p>
+
+                                        <p className="mt-0.5 text-xs text-gray-500">
+                                            Manage Task Groups and individual Shift tasks.
+                                        </p>
+                                    </div>
+
+                                    <span
+                                        aria-hidden="true"
+                                        className="text-sm text-gray-400 transition-transform group-open:rotate-180"
+                                    >
+                                        ▾
+                                    </span>
+
+                                </summary>
+
+                                <div className="border-t border-gray-200">
+                                    {operationalContent}
+                                </div>
+
+                            </details>
+
+                        </div>
+                    )}
+
+                </div>
+
+                {/* Footer */}
+
+                <div className="flex items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
 
                         {/* Secondary Action */}
 
@@ -2398,6 +2504,8 @@ export function ShiftFormModal({
                             <button
                                 type="submit"
 
+                                form="shift-form-modal-form"
+
                                 disabled={
                                 isSubmitting ||
                                 submitDisabled
@@ -2412,9 +2520,7 @@ export function ShiftFormModal({
 
                         </div>
 
-                    </div>
-
-                </form>
+                </div>
 
             </div>
 
@@ -2514,12 +2620,12 @@ function OverviewItem({
     value,
 }: OverviewItemProps) {
     return (
-        <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 shadow-xs">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">
+        <div className="min-w-0">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">
                 {label}
             </p>
 
-            <p className="mt-1 truncate text-sm font-semibold text-gray-900">
+            <p className="truncate text-xs font-semibold text-gray-900">
                 {value}
             </p>
         </div>

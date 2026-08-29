@@ -16,6 +16,10 @@ import {
     type ShiftFormValue,
 } from './ShiftFormModal'
 
+import {
+    ShiftTasksPanel,
+} from './ShiftTasksPanel'
+
 import type {
     ShiftSeries,
 } from '../api/shiftSeries'
@@ -248,6 +252,20 @@ export function EditShiftModal({
 
             operationalBreaks={
                 shift.breaks
+            }
+
+            operationalContent={
+                <ShiftTasksPanel
+                    shiftId={
+                        shift.id
+                    }
+                    readOnly={
+                        shift.lifecycleStatus ===
+                            'COMPLETED' ||
+                        shift.lifecycleStatus ===
+                            'CANCELLED'
+                    }
+                />
             }
 
             allowRepeat={
