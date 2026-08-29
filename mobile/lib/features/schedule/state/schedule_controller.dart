@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import '../../../core/api/api_exception.dart';
 import '../../dar/models/dar_entry.dart';
 import '../../incidents/models/incident_report.dart';
+import '../../patrols/models/shift_patrol.dart';
 import '../../tasks/models/shift_task.dart';
 import '../data/schedule_repository.dart';
 import '../models/employee_post_order.dart';
@@ -101,6 +102,12 @@ class ScheduleController extends ChangeNotifier {
   final Map<String, String>
       _shiftTaskErrors = {};
 
+  /// Shift-scoped Patrol execution state, kept separate from EmployeeShift.
+  final Map<String, List<ShiftPatrol>> _shiftPatrolsByShift = {};
+  final Set<String> _shiftPatrolsLoading = <String>{};
+  final Set<String> _shiftPatrolActionsLoading = <String>{};
+  final Map<String, String> _shiftPatrolErrors = {};
+
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
@@ -114,6 +121,18 @@ class ScheduleController extends ChangeNotifier {
 
   String? get confirmationErrorMessage =>
       _confirmationErrorMessage;
+
+  List<ShiftPatrol> shiftPatrolsFor(String shiftId) =>
+      _shiftPatrolsByShift[shiftId] ?? const [];
+
+  bool isShiftPatrolsLoading(String shiftId) =>
+      _shiftPatrolsLoading.contains(shiftId);
+
+  bool isShiftPatrolActionLoading(String patrolId) =>
+      _shiftPatrolActionsLoading.contains(patrolId);
+
+  String? shiftPatrolsError(String shiftId) =>
+      _shiftPatrolErrors[shiftId];
 
   List<EmployeePostOrder> postOrdersFor(
     String shiftId,
@@ -882,6 +901,120 @@ class ScheduleController extends ChangeNotifier {
   }
 
 
+
+  /// Loads Patrols for this employee-owned Shift.
+  Future<void> loadShiftPatrols(
+    EmployeeShift shift, {
+    bool force = false,
+  }) async {
+    if (_shiftPatrolsLoading.contains(shift.id) ||
+        (!force && _shiftPatrolsByShift.containsKey(shift.id))) {
+      return;
+    }
+
+    _shiftPatrolsLoading.add(shift.id);
+    _shiftPatrolErrors.remove(shift.id);
+    notifyListeners();
+
+    try {
+      final patrols = await _scheduleRepository.getShiftPatrols(shift.id);
+      _shiftPatrolsByShift[shift.id] = _sortShiftPatrols(patrols);
+    } on ApiException catch (error) {
+      _shiftPatrolErrors[shift.id] = error.message;
+    } catch (_) {
+      _shiftPatrolErrors[shift.id] = 'Unable to load Shift patrols.';
+    } finally {
+      _shiftPatrolsLoading.remove(shift.id);
+      notifyListeners();
+    }
+  }
+
+  Future<bool> startShiftPatrol({
+    required EmployeeShift shift,
+    required ShiftPatrol patrol,
+  }) => _runShiftPatrolAction(
+    shift: shift,
+    patrol: patrol,
+    action: () => _scheduleRepository.startShiftPatrol(
+      shiftId: shift.id, patrolId: patrol.id,
+    ),
+    fallbackError: 'Unable to start this Patrol.',
+  );
+
+  Future<bool> completeShiftPatrolCheckpoint({
+    required EmployeeShift shift,
+    required ShiftPatrol patrol,
+    required ShiftPatrolCheckpoint checkpoint,
+  }) => _runShiftPatrolAction(
+    shift: shift,
+    patrol: patrol,
+    action: () => _scheduleRepository.completeShiftPatrolCheckpoint(
+      shiftId: shift.id,
+      patrolId: patrol.id,
+      checkpointId: checkpoint.id,
+    ),
+    fallbackError: 'Unable to complete this checkpoint.',
+  );
+
+  Future<bool> completeShiftPatrol({
+    required EmployeeShift shift,
+    required ShiftPatrol patrol,
+  }) => _runShiftPatrolAction(
+    shift: shift,
+    patrol: patrol,
+    action: () => _scheduleRepository.completeShiftPatrol(
+      shiftId: shift.id, patrolId: patrol.id,
+    ),
+    fallbackError: 'Unable to complete this Patrol.',
+  );
+
+  /// Replaces the full Patrol with the server response after each transition.
+  Future<bool> _runShiftPatrolAction({
+    required EmployeeShift shift,
+    required ShiftPatrol patrol,
+    required Future<ShiftPatrol> Function() action,
+    required String fallbackError,
+  }) async {
+    if (_shiftPatrolActionsLoading.contains(patrol.id)) return false;
+
+    _shiftPatrolActionsLoading.add(patrol.id);
+    _shiftPatrolErrors.remove(shift.id);
+    notifyListeners();
+
+    try {
+      final updated = await action();
+      final current = shiftPatrolsFor(shift.id);
+      _shiftPatrolsByShift[shift.id] = _sortShiftPatrols(
+        current.map((item) => item.id == updated.id ? updated : item),
+      );
+      return true;
+    } on ApiException catch (error) {
+      _shiftPatrolErrors[shift.id] = error.message;
+      return false;
+    } catch (_) {
+      _shiftPatrolErrors[shift.id] = fallbackError;
+      return false;
+    } finally {
+      _shiftPatrolActionsLoading.remove(patrol.id);
+      notifyListeners();
+    }
+  }
+
+  List<ShiftPatrol> _sortShiftPatrols(Iterable<ShiftPatrol> values) {
+    final result = [...values];
+    result.sort((a, b) {
+      if (a.scheduledAt != null && b.scheduledAt != null) {
+        final order = a.scheduledAt!.compareTo(b.scheduledAt!);
+        if (order != 0) return order;
+      } else if (a.scheduledAt != null) {
+        return -1;
+      } else if (b.scheduledAt != null) {
+        return 1;
+      }
+      return a.name.compareTo(b.name);
+    });
+    return result;
+  }
 
   /// Loads all checklist items assigned to this Shift.
   ///

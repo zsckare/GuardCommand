@@ -5,6 +5,7 @@ import '../../../shared/theme/gc_tokens.dart';
 import '../../../shared/widgets/gc_badge.dart';
 import '../../../shared/widgets/gc_card.dart';
 import '../../dar/presentation/widgets/dar_history_card.dart';
+import '../../patrols/presentation/widgets/shift_patrols_history_card.dart';
 import '../../tasks/presentation/widgets/shift_tasks_history_card.dart';
 import '../models/employee_shift.dart';
 import '../state/schedule_controller.dart';
@@ -262,6 +263,13 @@ class ShiftDetailsPage extends StatelessWidget {
             const SizedBox(
               height: GcTokens.spaceLg,
             ),
+            ShiftPatrolsHistoryCard(
+              shift: shift,
+              controller: controller,
+            ),
+            const SizedBox(
+              height: GcTokens.spaceLg,
+            ),
             DarHistoryCard(
               shift: shift,
               controller: controller,
@@ -354,25 +362,19 @@ String _statusLabel(
 
   final now = DateTime.now();
 
-  if (
-    now.isAfter(
-      shift.startLocalDateTime,
-    ) &&
-    now.isBefore(
-      shift.endLocalDateTime,
-    )
-  ) {
-    return 'In progress';
+  if (now.isBefore(shift.startLocalDateTime)) {
+    return 'Upcoming';
   }
 
-  if (
-    shift.endLocalDateTime
-        .isBefore(now)
-  ) {
-    return 'Completed';
+  /*
+   * Scheduled time alone never means operationally "In progress".
+   * Without an actual Clock In this remains a scheduled/missed assignment.
+   */
+  if (now.isAfter(shift.endLocalDateTime)) {
+    return 'Missed';
   }
 
-  return 'Upcoming';
+  return 'Scheduled';
 }
 
 String _formatTime(

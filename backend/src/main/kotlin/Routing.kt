@@ -80,8 +80,10 @@ import com.modules.patrols.ClientPatrolRepository
 import com.modules.patrols.ClientPatrolService
 import com.modules.patrols.ShiftPatrolRepository
 import com.modules.patrols.ShiftPatrolService
+import com.modules.patrols.MobileShiftPatrolService
 import com.modules.patrols.clientPatrolRoutes
 import com.modules.patrols.shiftPatrolRoutes
+import com.modules.patrols.mobileShiftPatrolRoutes
 import com.modules.payroll.holiday.HolidayRepository
 import com.modules.payroll.holiday.HolidayService
 import com.modules.payroll.holiday.holidayRoutes
@@ -981,6 +983,18 @@ fun Application.configureRouting() {
         )
 
     /*
+     * Guard-facing Patrol execution reuses the same Shift Patrol repository.
+     * Ownership and active Clock In are enforced by the mobile service.
+     */
+    val mobileShiftPatrolService =
+        MobileShiftPatrolService(
+            shiftRepository =
+                shiftRepository,
+            repository =
+                shiftPatrolRepository,
+        )
+
+    /*
      * Routes.
      */
     routing {
@@ -1194,6 +1208,11 @@ fun Application.configureRouting() {
         mobileShiftTaskRoutes(
             service =
                 shiftTaskService,
+        )
+
+        mobileShiftPatrolRoutes(
+            service =
+                mobileShiftPatrolService,
         )
 
         shiftTaskRoutes(

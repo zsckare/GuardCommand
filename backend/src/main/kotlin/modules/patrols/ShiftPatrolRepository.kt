@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -251,6 +252,153 @@ class ShiftPatrolRepository {
                 }
                 .single()
                 .toShiftPatrol()
+        }
+
+    /**
+     * Starts one Patrol using server UTC.
+     *
+     * The status condition makes this safe against duplicate taps: only a
+     * PENDING Patrol can transition to IN_PROGRESS.
+     */
+    suspend fun start(
+        companyId: UUID,
+        shiftId: UUID,
+        shiftPatrolId: UUID,
+    ): ShiftPatrol? =
+        dbQuery {
+            val now =
+                OffsetDateTime.now(
+                    ZoneOffset.UTC,
+                )
+
+            ShiftPatrolsTable.update({
+                (ShiftPatrolsTable.companyId eq companyId) and
+                        (ShiftPatrolsTable.shiftId eq shiftId) and
+                        (ShiftPatrolsTable.id eq shiftPatrolId) and
+                        (
+                                ShiftPatrolsTable.status eq
+                                        ShiftPatrolStatus.PENDING.name
+                                )
+            }) {
+                it[ShiftPatrolsTable.status] =
+                    ShiftPatrolStatus.IN_PROGRESS.name
+                it[ShiftPatrolsTable.startedAt] =
+                    now
+                it[ShiftPatrolsTable.updatedAt] =
+                    now
+            }
+
+            ShiftPatrolsTable
+                .selectAll()
+                .where {
+                    (ShiftPatrolsTable.companyId eq companyId) and
+                            (ShiftPatrolsTable.shiftId eq shiftId) and
+                            (ShiftPatrolsTable.id eq shiftPatrolId)
+                }
+                .singleOrNull()
+                ?.toShiftPatrol()
+        }
+
+    /**
+     * Completes one checkpoint using server UTC.
+     *
+     * Completion is idempotent at the service layer; this update only touches
+     * PENDING checkpoints and records the authenticated employee as actor.
+     */
+    suspend fun completeCheckpoint(
+        companyId: UUID,
+        shiftPatrolId: UUID,
+        checkpointId: UUID,
+        employeeId: UUID,
+    ): ShiftPatrolCheckpoint? =
+        dbQuery {
+            val now =
+                OffsetDateTime.now(
+                    ZoneOffset.UTC,
+                )
+
+            ShiftPatrolCheckpointsTable.update({
+                (ShiftPatrolCheckpointsTable.companyId eq companyId) and
+                        (
+                                ShiftPatrolCheckpointsTable.shiftPatrolId eq
+                                        shiftPatrolId
+                                ) and
+                        (ShiftPatrolCheckpointsTable.id eq checkpointId) and
+                        (
+                                ShiftPatrolCheckpointsTable.status eq
+                                        ShiftPatrolCheckpointStatus.PENDING.name
+                                )
+            }) {
+                it[ShiftPatrolCheckpointsTable.status] =
+                    ShiftPatrolCheckpointStatus.COMPLETED.name
+                it[ShiftPatrolCheckpointsTable.completedAt] =
+                    now
+                it[
+                    ShiftPatrolCheckpointsTable
+                        .completedByEmployeeId
+                ] = employeeId
+                it[ShiftPatrolCheckpointsTable.updatedAt] =
+                    now
+            }
+
+            ShiftPatrolCheckpointsTable
+                .selectAll()
+                .where {
+                    (ShiftPatrolCheckpointsTable.companyId eq companyId) and
+                            (
+                                    ShiftPatrolCheckpointsTable.shiftPatrolId eq
+                                            shiftPatrolId
+                                    ) and
+                            (
+                                    ShiftPatrolCheckpointsTable.id eq
+                                            checkpointId
+                                    )
+                }
+                .singleOrNull()
+                ?.toShiftPatrolCheckpoint()
+        }
+
+    /**
+     * Final Patrol transition. Required-checkpoint validation is performed by
+     * the service immediately before this repository call.
+     */
+    suspend fun complete(
+        companyId: UUID,
+        shiftId: UUID,
+        shiftPatrolId: UUID,
+    ): ShiftPatrol? =
+        dbQuery {
+            val now =
+                OffsetDateTime.now(
+                    ZoneOffset.UTC,
+                )
+
+            ShiftPatrolsTable.update({
+                (ShiftPatrolsTable.companyId eq companyId) and
+                        (ShiftPatrolsTable.shiftId eq shiftId) and
+                        (ShiftPatrolsTable.id eq shiftPatrolId) and
+                        (
+                                ShiftPatrolsTable.status eq
+                                        ShiftPatrolStatus.IN_PROGRESS.name
+                                )
+            }) {
+                it[ShiftPatrolsTable.status] =
+                    ShiftPatrolStatus.COMPLETED.name
+                it[ShiftPatrolsTable.completedAt] =
+                    now
+                it[ShiftPatrolsTable.updatedAt] =
+                    now
+            }
+
+            ShiftPatrolsTable
+                .selectAll()
+                .where {
+                    (ShiftPatrolsTable.companyId eq companyId) and
+                            (ShiftPatrolsTable.shiftId eq shiftId) and
+                            (ShiftPatrolsTable.id eq shiftPatrolId)
+                }
+                .singleOrNull()
+                ?.toShiftPatrol()
         }
 
     /**
