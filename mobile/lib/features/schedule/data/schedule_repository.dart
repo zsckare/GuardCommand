@@ -1,4 +1,5 @@
 import '../../../core/api/api_client.dart';
+import '../../dar/models/dar_entry.dart';
 import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
 
@@ -100,6 +101,104 @@ class ScheduleRepository {
   }) async {
     return _apiClient.getBytes(
       '/api/v1/mobile/me/shifts/$shiftId/post-orders/$versionId/file',
+    );
+  }
+
+  /// Loads the complete DAR history for one owned Shift.
+  Future<List<DarEntry>> getDarEntries(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.getList(
+      '/api/v1/mobile/me/shifts/$shiftId/dar',
+    );
+
+    return response
+        .map(
+          (item) => DarEntry.fromJson(
+            item as Map<String, dynamic>,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<DarEntry> createDarEntry({
+    required String shiftId,
+    required DarActivityType activityType,
+    required DarPriority priority,
+    required DateTime occurredAt,
+    required String notes,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/dar',
+      body: {
+        'activityType': activityType.apiValue,
+        'priority': priority.apiValue,
+        'occurredAt':
+            occurredAt.toUtc().toIso8601String(),
+        'notes': notes.trim(),
+      },
+    );
+
+    return DarEntry.fromJson(response);
+  }
+
+  Future<DarEntry> updateDarEntry({
+    required String shiftId,
+    required String entryId,
+    required DarActivityType activityType,
+    required DarPriority priority,
+    required DateTime occurredAt,
+    required String notes,
+  }) async {
+    final response = await _apiClient.put(
+      '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId',
+      body: {
+        'activityType': activityType.apiValue,
+        'priority': priority.apiValue,
+        'occurredAt':
+            occurredAt.toUtc().toIso8601String(),
+        'notes': notes.trim(),
+      },
+    );
+
+    return DarEntry.fromJson(response);
+  }
+
+  Future<DarAttachment> uploadDarAttachment({
+    required String shiftId,
+    required String entryId,
+    required DarPendingAttachment attachment,
+  }) async {
+    final response = await _apiClient.uploadFile(
+      '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments',
+      filePath: attachment.path,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+    );
+
+    return DarAttachment.fromJson(
+      response,
+    );
+  }
+
+  Future<void> deleteDarAttachment({
+    required String shiftId,
+    required String entryId,
+    required String attachmentId,
+  }) {
+    return _apiClient.delete(
+      '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments/$attachmentId',
+    );
+  }
+
+  Future<List<int>> downloadDarAttachment({
+    required String shiftId,
+    required String entryId,
+    required String attachmentId,
+  }) {
+    return _apiClient.getBytes(
+      '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments/$attachmentId/file',
+      accept: '*/*',
     );
   }
 

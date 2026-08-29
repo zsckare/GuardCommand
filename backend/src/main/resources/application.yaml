@@ -39,3 +39,6 @@ postOrders:
     # Development default. Production can swap LocalPostOrderFileStorage for
     # S3/R2 while keeping the same PostOrderFileStorage interface.
     localDirectory: "./data/post-orders"
+dar:
+  storage:
+    localDirectory: "./data/dar"

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../dar/models/dar_entry.dart';
 import '../data/schedule_repository.dart';
 import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
@@ -47,6 +48,23 @@ class ScheduleController extends ChangeNotifier {
   final Map<String, String>
       _postOrdersErrors = {};
 
+
+  /*
+   * DAR is cached per Shift just like Post Orders. It stays separate from the
+   * Shift DTO because it is a potentially large operational timeline.
+   */
+  final Map<String, List<DarEntry>>
+      _darEntriesByShift = {};
+
+  final Set<String> _darLoading =
+      <String>{};
+
+  final Set<String> _darActionsLoading =
+      <String>{};
+
+  final Map<String, String>
+      _darErrors = {};
+
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
@@ -85,6 +103,32 @@ class ScheduleController extends ChangeNotifier {
     String shiftId,
   ) =>
       _postOrdersErrors[shiftId];
+
+
+  List<DarEntry> darEntriesFor(
+    String shiftId,
+  ) =>
+      _darEntriesByShift[shiftId] ??
+      const [];
+
+  bool isDarLoading(
+    String shiftId,
+  ) =>
+      _darLoading.contains(
+        shiftId,
+      );
+
+  bool isDarActionLoading(
+    String key,
+  ) =>
+      _darActionsLoading.contains(
+        key,
+      );
+
+  String? darError(
+    String shiftId,
+  ) =>
+      _darErrors[shiftId];
 
   /// Loads the previous 14 days plus the next 60 days.
   Future<void> load() async {
@@ -354,6 +398,401 @@ class ScheduleController extends ChangeNotifier {
       );
       notifyListeners();
     }
+  }
+
+  Future<void> loadDar(
+    EmployeeShift shift, {
+    bool force = false,
+  }) async {
+    if (
+      _darLoading.contains(shift.id) ||
+      (!force &&
+          _darEntriesByShift.containsKey(
+            shift.id,
+          ))
+    ) {
+      return;
+    }
+
+    _darLoading.add(
+      shift.id,
+    );
+    _darErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final result =
+          await _scheduleRepository
+              .getDarEntries(
+        shift.id,
+      );
+
+      _darEntriesByShift[shift.id] =
+          _sortDar(
+        result,
+      );
+    } on ApiException catch (error) {
+      _darErrors[shift.id] =
+          error.message;
+    } catch (_) {
+      _darErrors[shift.id] =
+          'Unable to load Daily Activity Report.';
+    } finally {
+      _darLoading.remove(
+        shift.id,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<DarEntry?> saveDarEntry({
+    required EmployeeShift shift,
+    DarEntry? existing,
+    required DarActivityType activityType,
+    required DarPriority priority,
+    required DateTime occurredAt,
+    required String notes,
+  }) async {
+    final actionKey =
+        existing == null
+            ? 'dar-create-${shift.id}'
+            : 'dar-entry-${existing.id}';
+
+    if (
+      _darActionsLoading.contains(
+        actionKey,
+      )
+    ) {
+      return null;
+    }
+
+    _darActionsLoading.add(
+      actionKey,
+    );
+    _darErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final saved =
+          existing == null
+              ? await _scheduleRepository
+                  .createDarEntry(
+                  shiftId: shift.id,
+                  activityType:
+                      activityType,
+                  priority: priority,
+                  occurredAt: occurredAt,
+                  notes: notes,
+                )
+              : await _scheduleRepository
+                  .updateDarEntry(
+                  shiftId: shift.id,
+                  entryId: existing.id,
+                  activityType:
+                      activityType,
+                  priority: priority,
+                  occurredAt: occurredAt,
+                  notes: notes,
+                );
+
+      final current =
+          darEntriesFor(
+            shift.id,
+          );
+
+      final next =
+          existing == null
+              ? [
+                  saved,
+                  ...current,
+                ]
+              : current
+                  .map(
+                    (item) =>
+                        item.id == saved.id
+                            ? saved
+                            : item,
+                  )
+                  .toList(
+                    growable: false,
+                  );
+
+      _darEntriesByShift[shift.id] =
+          _sortDar(
+        next,
+      );
+
+      return saved;
+    } on ApiException catch (error) {
+      _darErrors[shift.id] =
+          error.message;
+      return null;
+    } catch (_) {
+      _darErrors[shift.id] =
+          'Unable to save this DAR entry.';
+      return null;
+    } finally {
+      _darActionsLoading.remove(
+        actionKey,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<bool> uploadDarAttachment({
+    required EmployeeShift shift,
+    required DarEntry entry,
+    required DarPendingAttachment attachment,
+  }) async {
+    final key =
+        'dar-upload-${entry.id}-${attachment.fileName}';
+
+    if (
+      _darActionsLoading.contains(
+        key,
+      )
+    ) {
+      return false;
+    }
+
+    _darActionsLoading.add(
+      key,
+    );
+    _darErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final uploaded =
+          await _scheduleRepository
+              .uploadDarAttachment(
+        shiftId: shift.id,
+        entryId: entry.id,
+        attachment: attachment,
+      );
+
+      _replaceDarEntry(
+        shiftId: shift.id,
+        entry: entry.copyWith(
+          attachments: [
+            ...entry.attachments,
+            uploaded,
+          ],
+        ),
+      );
+
+      return true;
+    } on ApiException catch (error) {
+      _darErrors[shift.id] =
+          error.message;
+      return false;
+    } catch (_) {
+      _darErrors[shift.id] =
+          'Unable to upload ${attachment.fileName}.';
+      return false;
+    } finally {
+      _darActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteDarAttachment({
+    required EmployeeShift shift,
+    required DarEntry entry,
+    required DarAttachment attachment,
+  }) async {
+    final key =
+        'dar-delete-${attachment.id}';
+
+    if (
+      _darActionsLoading.contains(
+        key,
+      )
+    ) {
+      return false;
+    }
+
+    _darActionsLoading.add(
+      key,
+    );
+    _darErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      await _scheduleRepository
+          .deleteDarAttachment(
+        shiftId: shift.id,
+        entryId: entry.id,
+        attachmentId:
+            attachment.id,
+      );
+
+      _replaceDarEntry(
+        shiftId: shift.id,
+        entry: entry.copyWith(
+          attachments: entry.attachments
+              .where(
+                (item) =>
+                    item.id !=
+                    attachment.id,
+              )
+              .toList(
+                growable: false,
+              ),
+        ),
+      );
+
+      return true;
+    } on ApiException catch (error) {
+      _darErrors[shift.id] =
+          error.message;
+      return false;
+    } catch (_) {
+      _darErrors[shift.id] =
+          'Unable to remove this attachment.';
+      return false;
+    } finally {
+      _darActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<bool> openDarAttachment({
+    required EmployeeShift shift,
+    required DarEntry entry,
+    required DarAttachment attachment,
+  }) async {
+    final key =
+        'dar-open-${attachment.id}';
+
+    if (
+      _darActionsLoading.contains(
+        key,
+      )
+    ) {
+      return false;
+    }
+
+    _darActionsLoading.add(
+      key,
+    );
+    _darErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final bytes =
+          await _scheduleRepository
+              .downloadDarAttachment(
+        shiftId: shift.id,
+        entryId: entry.id,
+        attachmentId:
+            attachment.id,
+      );
+
+      final safeName =
+          attachment.originalFileName
+              .replaceAll(
+                RegExp(
+                  r'[^A-Za-z0-9._-]',
+                ),
+                '_',
+              );
+
+      final file =
+          File(
+        '${Directory.systemTemp.path}/gc_dar_${attachment.id}_$safeName',
+      );
+
+      await file.writeAsBytes(
+        bytes,
+        flush: true,
+      );
+
+      final result =
+          await OpenFilex.open(
+        file.path,
+        type: attachment.mimeType,
+      );
+
+      if (
+        result.type !=
+        ResultType.done
+      ) {
+        _darErrors[shift.id] =
+            result.message.isNotEmpty
+                ? result.message
+                : 'Unable to open the attachment.';
+        return false;
+      }
+
+      return true;
+    } on ApiException catch (error) {
+      _darErrors[shift.id] =
+          error.message;
+      return false;
+    } catch (_) {
+      _darErrors[shift.id] =
+          'Unable to open this attachment.';
+      return false;
+    } finally {
+      _darActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  List<DarEntry> _sortDar(
+    Iterable<DarEntry> values,
+  ) {
+    final result = [
+      ...values,
+    ];
+
+    result.sort(
+      (a, b) => b.occurredAt.compareTo(
+        a.occurredAt,
+      ),
+    );
+
+    return result;
+  }
+
+  void _replaceDarEntry({
+    required String shiftId,
+    required DarEntry entry,
+  }) {
+    final current =
+        darEntriesFor(
+          shiftId,
+        )
+            .map(
+              (item) =>
+                  item.id == entry.id
+                      ? entry
+                      : item,
+            )
+            .toList(
+              growable: false,
+            );
+
+    _darEntriesByShift[shiftId] =
+        _sortDar(
+      current,
+    );
   }
 
   /// Sends Clock In to the backend and replaces the local Shift with the

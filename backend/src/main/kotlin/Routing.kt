@@ -2,7 +2,6 @@ package com
 
 import com.modules.auth.AuthService
 import com.modules.auth.CredentialsRepository
-import com.modules.auth.CredentialsService
 import com.modules.auth.EmailVerificationRepository
 import com.modules.auth.EmailVerificationService
 import com.modules.auth.RefreshTokenRepository
@@ -33,6 +32,7 @@ import com.modules.company.companyRoutes
 import com.modules.contract.ContractRepository
 import com.modules.contract.ContractService
 import com.modules.contract.contractRoutes
+import com.modules.dar.DarRepository
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
@@ -46,10 +46,13 @@ import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
+import com.modules.mobile.dar.MobileDarService
+import com.modules.mobile.dar.mobileDarRoutes
 import com.modules.mobile.postorders.MobilePostOrderService
 import com.modules.mobile.postorders.mobilePostOrderRoutes
 import com.modules.mobile.schedule.MobileScheduleService
 import com.modules.mobile.schedule.mobileScheduleRoutes
+import com.modules.dar.LocalDarFileStorage
 import com.modules.postorders.LocalPostOrderFileStorage
 import com.modules.postorders.PostOrderAcknowledgementRepository
 import com.modules.postorders.PostOrderRepository
@@ -702,6 +705,34 @@ fun Application.configureRouting() {
                 postOrderFileStorage,
         )
 
+    /*
+     * Daily Activity Report.
+     *
+     * Evidence uses its own storage namespace, while mobile access remains
+     * strictly Shift-owned and attendance-aware.
+     */
+    val darRepository =
+        DarRepository()
+
+    val darFileStorage =
+        LocalDarFileStorage(
+            environment.config
+                .property(
+                    "dar.storage.localDirectory"
+                )
+                .getString()
+        )
+
+    val mobileDarService =
+        MobileDarService(
+            shiftRepository =
+                shiftRepository,
+            repository =
+                darRepository,
+            fileStorage =
+                darFileStorage,
+        )
+
     // Employee self-service schedule API used by GuardCommand Mobile.
     val mobileScheduleService =
         MobileScheduleService(
@@ -947,6 +978,11 @@ fun Application.configureRouting() {
         mobilePostOrderRoutes(
             service =
                 mobilePostOrderService,
+        )
+
+        mobileDarRoutes(
+            service =
+                mobileDarService,
         )
 
         shiftRoutes(

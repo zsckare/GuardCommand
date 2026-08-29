@@ -6,6 +6,7 @@ import '../../../shared/widgets/gc_badge.dart';
 import '../../../shared/widgets/gc_button.dart';
 import '../../../shared/widgets/gc_card.dart';
 import '../../../shared/widgets/gc_page_header.dart';
+import '../../dar/presentation/widgets/dar_card.dart';
 import '../../schedule/models/employee_shift.dart';
 import '../../schedule/presentation/shift_details_page.dart';
 import '../../schedule/state/schedule_controller.dart';
@@ -201,11 +202,9 @@ class _ClockedInShiftView extends StatelessWidget {
           message: 'Assigned shift tasks and checklists will appear here.',
         ),
         const SizedBox(height: GcTokens.spaceLg),
-        const _OperationalPlaceholder(
-          icon: Icons.history_edu_outlined,
-          title: 'Activity',
-          message:
-              'Daily activity entries and incident reporting will appear here.',
+        DarCard(
+          shift: shift,
+          controller: controller,
         ),
         const SizedBox(height: GcTokens.spaceXl),
 

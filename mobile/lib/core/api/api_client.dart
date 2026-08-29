@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/app_config.dart';
 import '../storage/secure_storage.dart';
@@ -83,6 +84,108 @@ class ApiClient {
     return _decodeObject(response);
   }
 
+  /// Sends a JSON PUT request.
+  Future<Map<String, dynamic>> put(
+    String path, {
+    Map<String, dynamic>? body,
+    bool authenticated = true,
+  }) async {
+    final response = await _send(
+      'PUT',
+      path,
+      body: body,
+      authenticated: authenticated,
+    );
+
+    return _decodeObject(response);
+  }
+
+  /// Sends DELETE and accepts a successful empty body.
+  Future<void> delete(
+    String path, {
+    bool authenticated = true,
+  }) async {
+    await _send(
+      'DELETE',
+      path,
+      authenticated: authenticated,
+    );
+  }
+
+  /// Uploads one authenticated multipart file.
+  ///
+  /// DAR uses a separate upload endpoint after the entry exists. That lets an
+  /// individual photo/file retry without having to recreate the whole entry.
+  Future<Map<String, dynamic>> uploadFile(
+    String path, {
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+    String fieldName = 'file',
+  }) async {
+    final accessToken =
+        await _secureStorage.getAccessToken();
+
+    final uri = Uri.parse(
+      '${AppConfig.apiBaseUrl}$path',
+    );
+
+    final request = http.MultipartRequest(
+      'POST',
+      uri,
+    );
+
+    request.headers['Accept'] =
+        'application/json';
+
+    if (accessToken != null) {
+      request.headers['Authorization'] =
+          'Bearer $accessToken';
+    }
+
+    final parts = mimeType.split('/');
+
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        fieldName,
+        filePath,
+        filename: fileName,
+        contentType: parts.length == 2
+            ? MediaType(
+                parts[0],
+                parts[1],
+              )
+            : null,
+      ),
+    );
+
+    http.StreamedResponse streamed;
+
+    try {
+      streamed = await _httpClient.send(
+        request,
+      );
+    } on Exception {
+      throw const ApiException(
+        statusCode: 0,
+        message:
+            'Unable to connect to GuardCommand. Check your connection and try again.',
+      );
+    }
+
+    final response =
+        await http.Response.fromStream(
+      streamed,
+    );
+
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300) {
+      throw _decodeError(response);
+    }
+
+    return _decodeObject(response);
+  }
+
   /// Downloads authenticated binary content.
   ///
   /// Post Order PDFs use this instead of a public URL so the Bearer token is
@@ -90,12 +193,13 @@ class ApiClient {
   Future<Uint8List> getBytes(
     String path, {
     bool authenticated = true,
+    String accept = 'application/pdf',
   }) async {
     final response = await _send(
       'GET',
       path,
       authenticated: authenticated,
-      accept: 'application/pdf',
+      accept: accept,
     );
 
     return response.bodyBytes;
@@ -127,7 +231,6 @@ class ApiClient {
       '${AppConfig.apiBaseUrl}$path',
     );
 
-print('ApiClient: $method $uri');
     late http.Response response;
 
     try {
@@ -144,6 +247,19 @@ print('ApiClient: $method $uri');
             body: body == null
                 ? null
                 : jsonEncode(body),
+          );
+        case 'PUT':
+          response = await _httpClient.put(
+            uri,
+            headers: headers,
+            body: body == null
+                ? null
+                : jsonEncode(body),
+          );
+        case 'DELETE':
+          response = await _httpClient.delete(
+            uri,
+            headers: headers,
           );
         default:
           throw UnsupportedError(
@@ -163,7 +279,6 @@ print('ApiClient: $method $uri');
       throw _decodeError(response);
     }
 
-print('ApiClient: ${response.statusCode} ${response.body}');
     return response;
   }
 
