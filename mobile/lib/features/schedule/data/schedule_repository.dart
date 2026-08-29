@@ -1,5 +1,6 @@
 import '../../../core/api/api_client.dart';
 import '../../dar/models/dar_entry.dart';
+import '../../incidents/models/incident_report.dart';
 import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
 
@@ -198,6 +199,134 @@ class ScheduleRepository {
   }) {
     return _apiClient.getBytes(
       '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments/$attachmentId/file',
+      accept: '*/*',
+    );
+  }
+
+
+  /// Loads Incident Reports for one owned Shift.
+  Future<List<IncidentReport>> getIncidentReports(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.getList(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports',
+    );
+
+    return response
+        .map(
+          (item) => IncidentReport.fromJson(
+            item as Map<String, dynamic>,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<IncidentReport> createIncidentReport({
+    required String shiftId,
+    required IncidentType incidentType,
+    required IncidentSeverity severity,
+    required DateTime occurredAt,
+    required String? locationDetails,
+    required String? personsInvolved,
+    required String description,
+    required String? actionTaken,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports',
+      body: {
+        'incidentType': incidentType.apiValue,
+        'severity': severity.apiValue,
+        'occurredAt':
+            occurredAt.toUtc().toIso8601String(),
+        'locationDetails':
+            locationDetails?.trim(),
+        'personsInvolved':
+            personsInvolved?.trim(),
+        'description': description.trim(),
+        'actionTaken':
+            actionTaken?.trim(),
+      },
+    );
+
+    return IncidentReport.fromJson(response);
+  }
+
+  Future<IncidentReport> updateIncidentReport({
+    required String shiftId,
+    required String reportId,
+    required IncidentType incidentType,
+    required IncidentSeverity severity,
+    required DateTime occurredAt,
+    required String? locationDetails,
+    required String? personsInvolved,
+    required String description,
+    required String? actionTaken,
+  }) async {
+    final response = await _apiClient.put(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId',
+      body: {
+        'incidentType': incidentType.apiValue,
+        'severity': severity.apiValue,
+        'occurredAt':
+            occurredAt.toUtc().toIso8601String(),
+        'locationDetails':
+            locationDetails?.trim(),
+        'personsInvolved':
+            personsInvolved?.trim(),
+        'description': description.trim(),
+        'actionTaken':
+            actionTaken?.trim(),
+      },
+    );
+
+    return IncidentReport.fromJson(response);
+  }
+
+  Future<IncidentReport> submitIncidentReport({
+    required String shiftId,
+    required String reportId,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/submit',
+    );
+
+    return IncidentReport.fromJson(response);
+  }
+
+  Future<IncidentAttachment> uploadIncidentAttachment({
+    required String shiftId,
+    required String reportId,
+    required IncidentPendingAttachment attachment,
+  }) async {
+    final response = await _apiClient.uploadFile(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments',
+      filePath: attachment.path,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+    );
+
+    return IncidentAttachment.fromJson(
+      response,
+    );
+  }
+
+  Future<void> deleteIncidentAttachment({
+    required String shiftId,
+    required String reportId,
+    required String attachmentId,
+  }) {
+    return _apiClient.delete(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments/$attachmentId',
+    );
+  }
+
+  Future<List<int>> downloadIncidentAttachment({
+    required String shiftId,
+    required String reportId,
+    required String attachmentId,
+  }) {
+    return _apiClient.getBytes(
+      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments/$attachmentId/file',
       accept: '*/*',
     );
   }

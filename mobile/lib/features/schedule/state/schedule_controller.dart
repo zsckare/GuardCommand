@@ -5,6 +5,7 @@ import 'package:open_filex/open_filex.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../dar/models/dar_entry.dart';
+import '../../incidents/models/incident_report.dart';
 import '../data/schedule_repository.dart';
 import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
@@ -64,6 +65,24 @@ class ScheduleController extends ChangeNotifier {
 
   final Map<String, String>
       _darErrors = {};
+
+  /*
+   * Incident Reports have their own Shift-scoped cache.
+   *
+   * Keeping this separate from EmployeeShift prevents a potentially large
+   * report/evidence history from bloating every schedule refresh.
+   */
+  final Map<String, List<IncidentReport>>
+      _incidentReportsByShift = {};
+
+  final Set<String> _incidentReportsLoading =
+      <String>{};
+
+  final Set<String> _incidentReportActionsLoading =
+      <String>{};
+
+  final Map<String, String>
+      _incidentReportErrors = {};
 
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
@@ -129,6 +148,31 @@ class ScheduleController extends ChangeNotifier {
     String shiftId,
   ) =>
       _darErrors[shiftId];
+
+  List<IncidentReport> incidentReportsFor(
+    String shiftId,
+  ) =>
+      _incidentReportsByShift[shiftId] ??
+      const [];
+
+  bool isIncidentReportsLoading(
+    String shiftId,
+  ) =>
+      _incidentReportsLoading.contains(
+        shiftId,
+      );
+
+  bool isIncidentReportActionLoading(
+    String key,
+  ) =>
+      _incidentReportActionsLoading.contains(
+        key,
+      );
+
+  String? incidentReportsError(
+    String shiftId,
+  ) =>
+      _incidentReportErrors[shiftId];
 
   /// Loads the previous 14 days plus the next 60 days.
   Future<void> load() async {
@@ -791,6 +835,482 @@ class ScheduleController extends ChangeNotifier {
 
     _darEntriesByShift[shiftId] =
         _sortDar(
+      current,
+    );
+  }
+
+
+  /// Loads all Incident Reports associated with this employee-owned Shift.
+  ///
+  /// The backend allows reads after Clock Out, although the first mobile
+  /// surface using this data is the active My Shift screen.
+  Future<void> loadIncidentReports(
+    EmployeeShift shift, {
+    bool force = false,
+  }) async {
+    if (
+      _incidentReportsLoading.contains(
+        shift.id,
+      ) ||
+      (!force &&
+          _incidentReportsByShift.containsKey(
+            shift.id,
+          ))
+    ) {
+      return;
+    }
+
+    _incidentReportsLoading.add(
+      shift.id,
+    );
+    _incidentReportErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final reports =
+          await _scheduleRepository
+              .getIncidentReports(
+        shift.id,
+      );
+
+      _incidentReportsByShift[shift.id] =
+          _sortIncidentReports(
+        reports,
+      );
+    } on ApiException catch (error) {
+      _incidentReportErrors[shift.id] =
+          error.message;
+    } catch (_) {
+      _incidentReportErrors[shift.id] =
+          'Unable to load Incident Reports.';
+    } finally {
+      _incidentReportsLoading.remove(
+        shift.id,
+      );
+      notifyListeners();
+    }
+  }
+
+  /// Creates a new DRAFT or updates an existing DRAFT.
+  ///
+  /// SUBMITTED reports are blocked by the backend and are intentionally not
+  /// editable in the UI.
+  Future<IncidentReport?> saveIncidentReport({
+    required EmployeeShift shift,
+    IncidentReport? existing,
+    required IncidentType incidentType,
+    required IncidentSeverity severity,
+    required DateTime occurredAt,
+    required String? locationDetails,
+    required String? personsInvolved,
+    required String description,
+    required String? actionTaken,
+  }) async {
+    final key =
+        existing == null
+            ? 'incident-create-${shift.id}'
+            : 'incident-save-${existing.id}';
+
+    if (
+      _incidentReportActionsLoading.contains(
+        key,
+      )
+    ) {
+      return null;
+    }
+
+    _incidentReportActionsLoading.add(
+      key,
+    );
+    _incidentReportErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final saved =
+          existing == null
+              ? await _scheduleRepository
+                  .createIncidentReport(
+                  shiftId: shift.id,
+                  incidentType:
+                      incidentType,
+                  severity: severity,
+                  occurredAt: occurredAt,
+                  locationDetails:
+                      locationDetails,
+                  personsInvolved:
+                      personsInvolved,
+                  description: description,
+                  actionTaken:
+                      actionTaken,
+                )
+              : await _scheduleRepository
+                  .updateIncidentReport(
+                  shiftId: shift.id,
+                  reportId: existing.id,
+                  incidentType:
+                      incidentType,
+                  severity: severity,
+                  occurredAt: occurredAt,
+                  locationDetails:
+                      locationDetails,
+                  personsInvolved:
+                      personsInvolved,
+                  description: description,
+                  actionTaken:
+                      actionTaken,
+                );
+
+      final current =
+          incidentReportsFor(
+        shift.id,
+      );
+
+      final next =
+          existing == null
+              ? [
+                  saved,
+                  ...current,
+                ]
+              : current
+                  .map(
+                    (item) =>
+                        item.id == saved.id
+                            ? saved
+                            : item,
+                  )
+                  .toList(
+                    growable: false,
+                  );
+
+      _incidentReportsByShift[shift.id] =
+          _sortIncidentReports(
+        next,
+      );
+
+      return saved;
+    } on ApiException catch (error) {
+      _incidentReportErrors[shift.id] =
+          error.message;
+      return null;
+    } catch (_) {
+      _incidentReportErrors[shift.id] =
+          'Unable to save this Incident Report.';
+      return null;
+    } finally {
+      _incidentReportActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<IncidentReport?> submitIncidentReport({
+    required EmployeeShift shift,
+    required IncidentReport report,
+  }) async {
+    final key =
+        'incident-submit-${report.id}';
+
+    if (
+      _incidentReportActionsLoading.contains(
+        key,
+      )
+    ) {
+      return null;
+    }
+
+    _incidentReportActionsLoading.add(
+      key,
+    );
+    _incidentReportErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final submitted =
+          await _scheduleRepository
+              .submitIncidentReport(
+        shiftId: shift.id,
+        reportId: report.id,
+      );
+
+      _replaceIncidentReport(
+        shiftId: shift.id,
+        report: submitted,
+      );
+
+      return submitted;
+    } on ApiException catch (error) {
+      _incidentReportErrors[shift.id] =
+          error.message;
+      return null;
+    } catch (_) {
+      _incidentReportErrors[shift.id] =
+          'Unable to submit this Incident Report.';
+      return null;
+    } finally {
+      _incidentReportActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<IncidentAttachment?> uploadIncidentAttachment({
+    required EmployeeShift shift,
+    required IncidentReport report,
+    required IncidentPendingAttachment attachment,
+  }) async {
+    final key =
+        'incident-upload-${report.id}-${attachment.fileName}';
+
+    if (
+      _incidentReportActionsLoading.contains(
+        key,
+      )
+    ) {
+      return null;
+    }
+
+    _incidentReportActionsLoading.add(
+      key,
+    );
+    _incidentReportErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final uploaded =
+          await _scheduleRepository
+              .uploadIncidentAttachment(
+        shiftId: shift.id,
+        reportId: report.id,
+        attachment: attachment,
+      );
+
+      _replaceIncidentReport(
+        shiftId: shift.id,
+        report: report.copyWith(
+          attachments: [
+            ...report.attachments,
+            uploaded,
+          ],
+        ),
+      );
+
+      return uploaded;
+    } on ApiException catch (error) {
+      _incidentReportErrors[shift.id] =
+          error.message;
+      return null;
+    } catch (_) {
+      _incidentReportErrors[shift.id] =
+          'Unable to upload ${attachment.fileName}.';
+      return null;
+    } finally {
+      _incidentReportActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteIncidentAttachment({
+    required EmployeeShift shift,
+    required IncidentReport report,
+    required IncidentAttachment attachment,
+  }) async {
+    final key =
+        'incident-delete-${attachment.id}';
+
+    if (
+      _incidentReportActionsLoading.contains(
+        key,
+      )
+    ) {
+      return false;
+    }
+
+    _incidentReportActionsLoading.add(
+      key,
+    );
+    _incidentReportErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      await _scheduleRepository
+          .deleteIncidentAttachment(
+        shiftId: shift.id,
+        reportId: report.id,
+        attachmentId:
+            attachment.id,
+      );
+
+      _replaceIncidentReport(
+        shiftId: shift.id,
+        report: report.copyWith(
+          attachments: report.attachments
+              .where(
+                (item) =>
+                    item.id !=
+                    attachment.id,
+              )
+              .toList(
+                growable: false,
+              ),
+        ),
+      );
+
+      return true;
+    } on ApiException catch (error) {
+      _incidentReportErrors[shift.id] =
+          error.message;
+      return false;
+    } catch (_) {
+      _incidentReportErrors[shift.id] =
+          'Unable to remove this attachment.';
+      return false;
+    } finally {
+      _incidentReportActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  /// Downloads authenticated evidence to a temporary file and delegates opening
+  /// to the native platform, matching the existing DAR/Post Orders behavior.
+  Future<bool> openIncidentAttachment({
+    required EmployeeShift shift,
+    required IncidentReport report,
+    required IncidentAttachment attachment,
+  }) async {
+    final key =
+        'incident-open-${attachment.id}';
+
+    if (
+      _incidentReportActionsLoading.contains(
+        key,
+      )
+    ) {
+      return false;
+    }
+
+    _incidentReportActionsLoading.add(
+      key,
+    );
+    _incidentReportErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final bytes =
+          await _scheduleRepository
+              .downloadIncidentAttachment(
+        shiftId: shift.id,
+        reportId: report.id,
+        attachmentId:
+            attachment.id,
+      );
+
+      final safeName =
+          attachment.originalFileName
+              .replaceAll(
+                RegExp(
+                  r'[^A-Za-z0-9._-]',
+                ),
+                '_',
+              );
+
+      final file =
+          File(
+        '${Directory.systemTemp.path}/gc_incident_${attachment.id}_$safeName',
+      );
+
+      await file.writeAsBytes(
+        bytes,
+        flush: true,
+      );
+
+      final result =
+          await OpenFilex.open(
+        file.path,
+        type: attachment.mimeType,
+      );
+
+      if (
+        result.type !=
+        ResultType.done
+      ) {
+        _incidentReportErrors[shift.id] =
+            result.message.isNotEmpty
+                ? result.message
+                : 'Unable to open the attachment.';
+        return false;
+      }
+
+      return true;
+    } on ApiException catch (error) {
+      _incidentReportErrors[shift.id] =
+          error.message;
+      return false;
+    } catch (_) {
+      _incidentReportErrors[shift.id] =
+          'Unable to open this attachment.';
+      return false;
+    } finally {
+      _incidentReportActionsLoading.remove(
+        key,
+      );
+      notifyListeners();
+    }
+  }
+
+  List<IncidentReport> _sortIncidentReports(
+    Iterable<IncidentReport> values,
+  ) {
+    final result = [
+      ...values,
+    ];
+
+    result.sort(
+      (a, b) => b.occurredAt.compareTo(
+        a.occurredAt,
+      ),
+    );
+
+    return result;
+  }
+
+  void _replaceIncidentReport({
+    required String shiftId,
+    required IncidentReport report,
+  }) {
+    final current =
+        incidentReportsFor(
+          shiftId,
+        )
+            .map(
+              (item) =>
+                  item.id == report.id
+                      ? report
+                      : item,
+            )
+            .toList(
+              growable: false,
+            );
+
+    _incidentReportsByShift[shiftId] =
+        _sortIncidentReports(
       current,
     );
   }

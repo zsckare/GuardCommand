@@ -44,3 +44,7 @@ postOrders:
 dar:
   storage:
     localDirectory: "./data/dar"
+
+incidentReports:
+  storage:
+    localDirectory: "./data/incident-reports"

@@ -7,6 +7,7 @@ import '../../../shared/widgets/gc_button.dart';
 import '../../../shared/widgets/gc_card.dart';
 import '../../../shared/widgets/gc_page_header.dart';
 import '../../dar/presentation/widgets/dar_card.dart';
+import '../../incidents/presentation/widgets/incident_reports_card.dart';
 import '../../schedule/models/employee_shift.dart';
 import '../../schedule/presentation/shift_details_page.dart';
 import '../../schedule/state/schedule_controller.dart';
@@ -203,6 +204,11 @@ class _ClockedInShiftView extends StatelessWidget {
         ),
         const SizedBox(height: GcTokens.spaceLg),
         DarCard(
+          shift: shift,
+          controller: controller,
+        ),
+        const SizedBox(height: GcTokens.spaceLg),
+        IncidentReportsCard(
           shift: shift,
           controller: controller,
         ),

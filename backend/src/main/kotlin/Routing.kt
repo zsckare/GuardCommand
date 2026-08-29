@@ -2,6 +2,7 @@ package com
 
 import com.modules.auth.AuthService
 import com.modules.auth.CredentialsRepository
+import com.modules.auth.CredentialsService
 import com.modules.auth.EmailVerificationRepository
 import com.modules.auth.EmailVerificationService
 import com.modules.auth.RefreshTokenRepository
@@ -32,7 +33,6 @@ import com.modules.company.companyRoutes
 import com.modules.contract.ContractRepository
 import com.modules.contract.ContractService
 import com.modules.contract.contractRoutes
-import com.modules.dar.DarRepository
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
@@ -48,11 +48,16 @@ import com.modules.location.LocationService
 import com.modules.location.locationRoutes
 import com.modules.mobile.dar.MobileDarService
 import com.modules.mobile.dar.mobileDarRoutes
+import com.modules.mobile.incidents.MobileIncidentReportService
+import com.modules.mobile.incidents.mobileIncidentReportRoutes
 import com.modules.mobile.postorders.MobilePostOrderService
 import com.modules.mobile.postorders.mobilePostOrderRoutes
 import com.modules.mobile.schedule.MobileScheduleService
 import com.modules.mobile.schedule.mobileScheduleRoutes
+import com.modules.dar.DarRepository
 import com.modules.dar.LocalDarFileStorage
+import com.modules.incidents.IncidentReportRepository
+import com.modules.incidents.LocalIncidentReportFileStorage
 import com.modules.postorders.LocalPostOrderFileStorage
 import com.modules.postorders.PostOrderAcknowledgementRepository
 import com.modules.postorders.PostOrderRepository
@@ -733,6 +738,34 @@ fun Application.configureRouting() {
                 darFileStorage,
         )
 
+    /*
+     * Incident Reports.
+     *
+     * Reports share the same Shift ownership boundary as DAR but have a
+     * stronger DRAFT -> SUBMITTED immutability lifecycle.
+     */
+    val incidentReportRepository =
+        IncidentReportRepository()
+
+    val incidentReportFileStorage =
+        LocalIncidentReportFileStorage(
+            environment.config
+                .property(
+                    "incidentReports.storage.localDirectory"
+                )
+                .getString()
+        )
+
+    val mobileIncidentReportService =
+        MobileIncidentReportService(
+            shiftRepository =
+                shiftRepository,
+            repository =
+                incidentReportRepository,
+            fileStorage =
+                incidentReportFileStorage,
+        )
+
     // Employee self-service schedule API used by GuardCommand Mobile.
     val mobileScheduleService =
         MobileScheduleService(
@@ -983,6 +1016,11 @@ fun Application.configureRouting() {
         mobileDarRoutes(
             service =
                 mobileDarService,
+        )
+
+        mobileIncidentReportRoutes(
+            service =
+                mobileIncidentReportService,
         )
 
         shiftRoutes(
