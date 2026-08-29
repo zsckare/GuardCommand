@@ -15,6 +15,7 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { ClientContractsTab } from '../../contracts/components/ClientContractsTab'
 import { ClientPostOrdersTab } from '../../post-orders/components/ClientPostOrdersTab'
 import { ClientTasksTab } from '../../client-tasks/components/ClientTasksTab'
+import { ClientPatrolsTab } from '../../patrols/components/ClientPatrolsTab'
 import { useLocations } from '../../locations/hooks/useLocations'
 import { useClient } from '../hooks/useClient'
 
@@ -34,7 +35,8 @@ export function ClientDetailPage() {
             | 'general'
             | 'contracts'
             | 'post-orders'
-            | 'tasks',
+            | 'tasks'
+            | 'patrols',
     ) {
         if (tab === 'general') {
             setSearchParams({})
@@ -81,7 +83,10 @@ export function ClientDetailPage() {
                 : requestedTab ===
                     'tasks'
                     ? 'tasks'
-                    : 'general'
+                    : requestedTab ===
+                        'patrols'
+                        ? 'patrols'
+                        : 'general'
 
     if (
         clientQuery.isLoading ||
@@ -234,6 +239,24 @@ export function ClientDetailPage() {
                         ].join(' ')}
                     >
                         Post Orders
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() =>
+                            handleTabChange(
+                                'patrols',
+                            )
+                        }
+                        className={[
+                            'border-b-2 px-1 pb-3 text-sm font-semibold transition',
+                            activeTab ===
+                                'patrols'
+                                ? 'border-gray-900 text-gray-900'
+                                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
+                        ].join(' ')}
+                    >
+                        Patrols
                     </button>
 
                     <button
@@ -508,6 +531,21 @@ export function ClientDetailPage() {
             {activeTab ===
                 'post-orders' && (
                     <ClientPostOrdersTab
+                        clientId={
+                            client.id
+                        }
+                        locations={
+                            locations
+                        }
+                        canManage={
+                            canUpdate
+                        }
+                    />
+                )}
+
+            {activeTab ===
+                'patrols' && (
+                    <ClientPatrolsTab
                         clientId={
                             client.id
                         }

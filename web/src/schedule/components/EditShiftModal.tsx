@@ -20,6 +20,10 @@ import {
     ShiftTasksPanel,
 } from './ShiftTasksPanel'
 
+import {
+    ShiftPatrolsPanel,
+} from './ShiftPatrolsPanel'
+
 import type {
     ShiftSeries,
 } from '../api/shiftSeries'
@@ -255,17 +259,31 @@ export function EditShiftModal({
             }
 
             operationalContent={
-                <ShiftTasksPanel
-                    shiftId={
-                        shift.id
-                    }
-                    readOnly={
-                        shift.lifecycleStatus ===
-                            'COMPLETED' ||
-                        shift.lifecycleStatus ===
-                            'CANCELLED'
-                    }
-                />
+                <div className="space-y-4">
+                    <ShiftPatrolsPanel
+                        shiftId={
+                            shift.id
+                        }
+                        readOnly={
+                            shift.lifecycleStatus ===
+                                'COMPLETED' ||
+                            shift.lifecycleStatus ===
+                                'CANCELLED'
+                        }
+                    />
+
+                    <ShiftTasksPanel
+                        shiftId={
+                            shift.id
+                        }
+                        readOnly={
+                            shift.lifecycleStatus ===
+                                'COMPLETED' ||
+                            shift.lifecycleStatus ===
+                                'CANCELLED'
+                        }
+                    />
+                </div>
             }
 
             allowRepeat={

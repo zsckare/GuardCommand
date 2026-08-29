@@ -76,6 +76,12 @@ import com.modules.postorders.PostOrderAcknowledgementRepository
 import com.modules.postorders.PostOrderRepository
 import com.modules.postorders.PostOrderService
 import com.modules.postorders.postOrderRoutes
+import com.modules.patrols.ClientPatrolRepository
+import com.modules.patrols.ClientPatrolService
+import com.modules.patrols.ShiftPatrolRepository
+import com.modules.patrols.ShiftPatrolService
+import com.modules.patrols.clientPatrolRoutes
+import com.modules.patrols.shiftPatrolRoutes
 import com.modules.payroll.holiday.HolidayRepository
 import com.modules.payroll.holiday.HolidayService
 import com.modules.payroll.holiday.holidayRoutes
@@ -933,6 +939,48 @@ fun Application.configureRouting() {
         )
 
     /*
+     * Client Patrol Templates.
+     *
+     * Reusable definitions live at the Client level. Shift Patrol snapshots
+     * and mobile execution will be wired separately in the next layer.
+     */
+    val clientPatrolRepository =
+        ClientPatrolRepository()
+
+    val clientPatrolService =
+        ClientPatrolService(
+            repository =
+                clientPatrolRepository,
+            clientRepository =
+                clientRepository,
+            locationRepository =
+                locationRepository,
+            siteRepository =
+                siteRepository,
+        )
+
+    /*
+     * Operational Shift Patrol snapshots.
+     *
+     * Assignment copies a reusable Client Patrol Template into Shift-owned
+     * records. Mobile execution is intentionally added in the next layer.
+     */
+    val shiftPatrolRepository =
+        ShiftPatrolRepository()
+
+    val shiftPatrolService =
+        ShiftPatrolService(
+            shiftRepository =
+                shiftRepository,
+            templateRepository =
+                clientPatrolRepository,
+            repository =
+                shiftPatrolRepository,
+            locationRepository =
+                locationRepository,
+        )
+
+    /*
      * Routes.
      */
     routing {
@@ -1021,6 +1069,20 @@ fun Application.configureRouting() {
         clientTaskGroupRoutes(
             service =
                 clientTaskGroupService,
+            authorizationService =
+                authorizationService,
+        )
+
+        clientPatrolRoutes(
+            service =
+                clientPatrolService,
+            authorizationService =
+                authorizationService,
+        )
+
+        shiftPatrolRoutes(
+            service =
+                shiftPatrolService,
             authorizationService =
                 authorizationService,
         )
