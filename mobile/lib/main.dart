@@ -31,6 +31,10 @@ Future<void> main() async {
     authRepository: authRepository,
   );
 
+  // ApiClient is shared by every repository. When refresh is no longer possible,
+  // propagate that event to AuthController so AuthGate returns to Login.
+  apiClient.onSessionExpired = authController.handleSessionExpired;
+
   final scheduleRepository = ScheduleRepository(
     apiClient: apiClient,
   );

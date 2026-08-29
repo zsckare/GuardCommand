@@ -115,6 +115,19 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+
+  /// Called globally by ApiClient when an access token cannot be refreshed.
+  /// The remembered Tenant Code / Employee ID remain stored for the next login.
+  Future<void> handleSessionExpired() async {
+    await _authRepository.logout();
+
+    _status = AuthStatus.unauthenticated;
+    _errorMessage =
+        'Session Expired. Please sign in again.';
+
+    notifyListeners();
+  }
+
   /// Removes the previous login error as soon as the user edits the form.
   void clearError() {
     if (_errorMessage == null) return;

@@ -24,6 +24,14 @@ class ApiClient {
   final SecureStorage _secureStorage;
   final http.Client _httpClient;
 
+  /// Called when both the access token and refresh token can no longer
+  /// authenticate the employee. AuthController installs this callback at startup.
+  Future<void> Function()? onSessionExpired;
+
+  /// Shared in-flight refresh. Every request that receives 401 waits for this
+  /// same Future instead of consuming the single-use refresh token concurrently.
+  Future<bool>? _refreshInFlight;
+
   Future<Map<String, dynamic>> get(
     String path, {
     bool authenticated = true,
@@ -70,7 +78,6 @@ class ApiClient {
       body: body,
       authenticated: authenticated,
     );
-    print('ApiClient: post response: ${response.body}');
     return _decodeObject(response);
   }
 
@@ -106,44 +113,51 @@ class ApiClient {
     required String mimeType,
     String fieldName = 'file',
   }) async {
-    final accessToken = await _secureStorage.getAccessToken();
+    Future<http.Response> sendUpload() async {
+      final accessToken = await _secureStorage.getAccessToken();
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+      final request = http.MultipartRequest('POST', uri);
 
-    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+      request.headers['Accept'] = 'application/json';
 
-    final request = http.MultipartRequest('POST', uri);
+      if (accessToken != null) {
+        request.headers['Authorization'] = 'Bearer $accessToken';
+      }
 
-    request.headers['Accept'] = 'application/json';
-
-    if (accessToken != null) {
-      request.headers['Authorization'] = 'Bearer $accessToken';
-    }
-
-    final parts = mimeType.split('/');
-
-    request.files.add(
-      await http.MultipartFile.fromPath(
-        fieldName,
-        filePath,
-        filename: fileName,
-        contentType: parts.length == 2 ? MediaType(parts[0], parts[1]) : null,
-      ),
-    );
-
-    http.StreamedResponse streamed;
-
-    try {
-      streamed = await _httpClient.send(request);
-    } on Exception {
-      throw const ApiException(
-        statusCode: 0,
-        message:
-            'Unable to connect to GuardCommand. Check your connection and try again.',
+      final parts = mimeType.split('/');
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          fieldName,
+          filePath,
+          filename: fileName,
+          contentType: parts.length == 2 ? MediaType(parts[0], parts[1]) : null,
+        ),
       );
+
+      try {
+        final streamed = await _httpClient.send(request);
+        return http.Response.fromStream(streamed);
+      } on Exception {
+        throw const ApiException(
+          statusCode: 0,
+          message:
+              'Unable to connect to GuardCommand. Check your connection and try again.',
+        );
+      }
     }
 
-    final response = await http.Response.fromStream(streamed);
+    var response = await sendUpload();
+
+    // Multipart requests cannot be resent as the same request object, so rebuild
+    // the upload after a successful token refresh.
+    if (response.statusCode == 401 && await _refreshAccessToken()) {
+      response = await sendUpload();
+    }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 401) {
+        await _expireSession();
+      }
       throw _decodeError(response);
     }
 
@@ -175,6 +189,64 @@ class ApiClient {
     Map<String, dynamic>? body,
     required bool authenticated,
     String accept = 'application/json',
+    bool allowRefresh = true,
+  }) async {
+    // Remember which token this request used. If another concurrent request
+    // already refreshed it before this 401 is handled, we only need to retry.
+    final accessTokenBeforeRequest =
+        authenticated ? await _secureStorage.getAccessToken() : null;
+
+    final response = await _performRequest(
+      method,
+      path,
+      body: body,
+      authenticated: authenticated,
+      accept: accept,
+      accessToken: accessTokenBeforeRequest,
+    );
+
+    if (authenticated && response.statusCode == 401 && allowRefresh) {
+      final currentAccessToken = await _secureStorage.getAccessToken();
+      final tokenWasAlreadyRefreshed =
+          accessTokenBeforeRequest != null &&
+          currentAccessToken != null &&
+          currentAccessToken != accessTokenBeforeRequest;
+
+      final refreshed =
+          tokenWasAlreadyRefreshed || await _refreshAccessToken();
+
+      if (refreshed) {
+        // Retry the original request exactly once using the new access token.
+        return _send(
+          method,
+          path,
+          body: body,
+          authenticated: authenticated,
+          accept: accept,
+          allowRefresh: false,
+        );
+      }
+
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (authenticated && response.statusCode == 401) {
+        await _expireSession();
+      }
+      throw _decodeError(response);
+    }
+
+    return response;
+  }
+
+  /// Performs one HTTP request without any authentication retry behavior.
+  Future<http.Response> _performRequest(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    required bool authenticated,
+    String accept = 'application/json',
+    String? accessToken,
   }) async {
     final headers = <String, String>{
       'Accept': accept,
@@ -182,40 +254,37 @@ class ApiClient {
     };
 
     if (authenticated) {
-      final accessToken = await _secureStorage.getAccessToken();
-
-      if (accessToken != null) {
-        headers['Authorization'] = 'Bearer $accessToken';
+      final token = accessToken ?? await _secureStorage.getAccessToken();
+      if (token != null) {
+        headers['Authorization'] = 'Bearer $token';
       }
     }
 
     final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
 
-    print('ApiClient: $method $uri');
-    late http.Response response;
-    
     try {
       switch (method) {
         case 'GET':
-          response = await _httpClient.get(uri, headers: headers);
+          return await _httpClient.get(uri, headers: headers);
         case 'POST':
-          response = await _httpClient.post(
+          return await _httpClient.post(
             uri,
             headers: headers,
             body: body == null ? null : jsonEncode(body),
           );
-          print('ApiClient: POST response: ${response.body}');
         case 'PUT':
-          response = await _httpClient.put(
+          return await _httpClient.put(
             uri,
             headers: headers,
             body: body == null ? null : jsonEncode(body),
           );
         case 'DELETE':
-          response = await _httpClient.delete(uri, headers: headers);
+          return await _httpClient.delete(uri, headers: headers);
         default:
           throw UnsupportedError('Unsupported HTTP method: $method');
       }
+    } on ApiException {
+      rethrow;
     } on Exception {
       throw const ApiException(
         statusCode: 0,
@@ -223,12 +292,64 @@ class ApiClient {
             'Unable to connect to GuardCommand. Check your connection and try again.',
       );
     }
+  }
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw _decodeError(response);
+  /// Refreshes the token once even when several API requests receive 401 at the
+  /// same time. This is required because GuardCommand refresh tokens are rotated
+  /// and may only be consumed once.
+  Future<bool> _refreshAccessToken() {
+    final current = _refreshInFlight;
+    if (current != null) return current;
+
+    final future = _performRefresh();
+    _refreshInFlight = future;
+
+    return future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
+    });
+  }
+
+  Future<bool> _performRefresh() async {
+    final refreshToken = await _secureStorage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return false;
     }
 
-    return response;
+    try {
+      final response = await _performRequest(
+        'POST',
+        '/api/v1/auth/refresh',
+        body: {'refreshToken': refreshToken},
+        authenticated: false,
+      );
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return false;
+      }
+
+      final json = _decodeObject(response);
+      final accessToken = json['accessToken'] as String?;
+      final newRefreshToken = json['refreshToken'] as String?;
+
+      if (accessToken == null || newRefreshToken == null) {
+        return false;
+      }
+
+      await _secureStorage.setTokens(
+        accessToken: accessToken,
+        refreshToken: newRefreshToken,
+      );
+      return true;
+    } on ApiException {
+      return false;
+    }
+  }
+
+  Future<void> _expireSession() async {
+    await _secureStorage.clearTokens();
+    await onSessionExpired?.call();
   }
 
   Map<String, dynamic> _decodeObject(http.Response response) {

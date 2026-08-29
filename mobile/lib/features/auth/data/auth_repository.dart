@@ -18,8 +18,8 @@ class AuthRepository {
 
   /// Returns true when both tokens exist locally.
   ///
-  /// For now this is enough to restore a session visually. Later we will add
-  /// refresh-token validation so an expired access token can be renewed.
+  /// ApiClient renews an expired access token lazily on the first authenticated
+  /// request. Keeping both tokens is therefore enough to restore the UI here.
   Future<bool> hasSession() async {
     final accessToken =
         await _secureStorage.getAccessToken();
@@ -56,7 +56,6 @@ class AuthRepository {
         tenantCode.trim().toUpperCase();
     final normalizedEmployeeNumber =
         employeeNumber.trim();
-  print('AuthRepository: login with tenantCode: $normalizedTenantCode, employeeNumber: $normalizedEmployeeNumber');
     final response = await _apiClient.post(
       '/api/v1/auth/employee/login',
       authenticated: false,
@@ -66,7 +65,6 @@ class AuthRepository {
         'password': password,
       },
     );
-    print('AuthRepository: login response: $response');
 
     final session =
         AuthSession.fromJson(response);
