@@ -24,6 +24,15 @@ import com.modules.branch.branchRoutes
 import com.modules.client.ClientRepository
 import com.modules.client.ClientService
 import com.modules.client.clientRoutes
+import com.modules.clienttasks.ClientTaskCatalogRepository
+import com.modules.clienttasks.ClientTaskCatalogService
+import com.modules.clienttasks.ClientTaskGroupRepository
+import com.modules.clienttasks.ClientTaskGroupService
+import com.modules.clienttasks.clientTaskGroupRoutes
+import com.modules.clienttasks.ShiftTaskGroupAssignmentRepository
+import com.modules.clienttasks.ShiftTaskGroupAssignmentService
+import com.modules.clienttasks.shiftTaskGroupAssignmentRoutes
+import com.modules.clienttasks.clientTaskCatalogRoutes
 import com.modules.company.CompanyAdministratorService
 import com.modules.company.CompanyProvisioningService
 import com.modules.company.CompanyRepository
@@ -58,6 +67,10 @@ import com.modules.dar.DarRepository
 import com.modules.dar.LocalDarFileStorage
 import com.modules.incidents.IncidentReportRepository
 import com.modules.incidents.LocalIncidentReportFileStorage
+import com.modules.tasks.ShiftTaskRepository
+import com.modules.tasks.ShiftTaskService
+import com.modules.tasks.mobileShiftTaskRoutes
+import com.modules.tasks.shiftTaskRoutes
 import com.modules.postorders.LocalPostOrderFileStorage
 import com.modules.postorders.PostOrderAcknowledgementRepository
 import com.modules.postorders.PostOrderRepository
@@ -766,6 +779,24 @@ fun Application.configureRouting() {
                 incidentReportFileStorage,
         )
 
+    /*
+     * Shift Tasks / Checklists.
+     *
+     * Admin routes assign tasks directly to a Shift. Mobile routes expose the
+     * same records to the assigned guard and allow completion only while the
+     * Shift is actively clocked in.
+     */
+    val shiftTaskRepository =
+        ShiftTaskRepository()
+
+    val shiftTaskService =
+        ShiftTaskService(
+            shiftRepository =
+                shiftRepository,
+            repository =
+                shiftTaskRepository,
+        )
+
     // Employee self-service schedule API used by GuardCommand Mobile.
     val mobileScheduleService =
         MobileScheduleService(
@@ -848,6 +879,60 @@ fun Application.configureRouting() {
         )
 
     /*
+     * Client Task Catalog.
+     *
+     * Reusable task definitions are owned by the Client. They are separate
+     * from operational Shift Task snapshots and therefore have their own
+     * repository/service lifecycle.
+     */
+    val clientTaskCatalogRepository =
+        ClientTaskCatalogRepository()
+
+    val clientTaskCatalogService =
+        ClientTaskCatalogService(
+            repository =
+                clientTaskCatalogRepository,
+            clientRepository =
+                clientRepository,
+        )
+
+    val clientTaskGroupRepository =
+        ClientTaskGroupRepository()
+
+    val clientTaskGroupService =
+        ClientTaskGroupService(
+            repository =
+                clientTaskGroupRepository,
+            catalogRepository =
+                clientTaskCatalogRepository,
+            clientRepository =
+                clientRepository,
+            locationRepository =
+                locationRepository,
+            siteRepository =
+                siteRepository,
+        )
+
+    val shiftTaskGroupAssignmentRepository =
+        ShiftTaskGroupAssignmentRepository()
+
+    val shiftTaskGroupAssignmentService =
+        ShiftTaskGroupAssignmentService(
+            shiftRepository =
+                shiftRepository,
+            shiftTaskRepository =
+                shiftTaskRepository,
+            groupRepository =
+                clientTaskGroupRepository,
+            catalogRepository =
+                clientTaskCatalogRepository,
+            assignmentRepository =
+                shiftTaskGroupAssignmentRepository,
+            locationRepository =
+                locationRepository,
+        )
+
+    /*
      * Routes.
      */
     routing {
@@ -922,6 +1007,27 @@ fun Application.configureRouting() {
             service =
                 clientService,
 
+            authorizationService =
+                authorizationService,
+        )
+
+        clientTaskCatalogRoutes(
+            service =
+                clientTaskCatalogService,
+            authorizationService =
+                authorizationService,
+        )
+
+        clientTaskGroupRoutes(
+            service =
+                clientTaskGroupService,
+            authorizationService =
+                authorizationService,
+        )
+
+        shiftTaskGroupAssignmentRoutes(
+            service =
+                shiftTaskGroupAssignmentService,
             authorizationService =
                 authorizationService,
         )
@@ -1021,6 +1127,18 @@ fun Application.configureRouting() {
         mobileIncidentReportRoutes(
             service =
                 mobileIncidentReportService,
+        )
+
+        mobileShiftTaskRoutes(
+            service =
+                shiftTaskService,
+        )
+
+        shiftTaskRoutes(
+            service =
+                shiftTaskService,
+            authorizationService =
+                authorizationService,
         )
 
         shiftRoutes(

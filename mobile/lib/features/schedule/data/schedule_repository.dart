@@ -1,6 +1,7 @@
 import '../../../core/api/api_client.dart';
 import '../../dar/models/dar_entry.dart';
 import '../../incidents/models/incident_report.dart';
+import '../../tasks/models/shift_task.dart';
 import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
 
@@ -328,6 +329,45 @@ class ScheduleRepository {
     return _apiClient.getBytes(
       '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments/$attachmentId/file',
       accept: '*/*',
+    );
+  }
+
+
+  /// Loads tasks assigned to one employee-owned Shift.
+  Future<List<ShiftTask>> getShiftTasks(
+    String shiftId,
+  ) async {
+    final response = await _apiClient.getList(
+      '/api/v1/mobile/me/shifts/$shiftId/tasks',
+    );
+
+    return response
+        .map(
+          (item) => ShiftTask.fromJson(
+            item as Map<String, dynamic>,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  /// Marks one Shift task completed or reopens it.
+  Future<ShiftTask> setShiftTaskCompleted({
+    required String shiftId,
+    required String taskId,
+    required bool completed,
+  }) async {
+    final action =
+        completed
+            ? 'complete'
+            : 'reopen';
+
+    final response =
+        await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/tasks/$taskId/$action',
+    );
+
+    return ShiftTask.fromJson(
+      response,
     );
   }
 

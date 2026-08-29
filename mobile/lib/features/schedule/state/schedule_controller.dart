@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import '../../../core/api/api_exception.dart';
 import '../../dar/models/dar_entry.dart';
 import '../../incidents/models/incident_report.dart';
+import '../../tasks/models/shift_task.dart';
 import '../data/schedule_repository.dart';
 import '../models/employee_post_order.dart';
 import '../models/employee_shift.dart';
@@ -83,6 +84,22 @@ class ScheduleController extends ChangeNotifier {
 
   final Map<String, String>
       _incidentReportErrors = {};
+
+  /*
+   * Shift Tasks are cached per Shift. Their completion state is operational
+   * data and is updated independently from the Shift DTO/version.
+   */
+  final Map<String, List<ShiftTask>>
+      _shiftTasksByShift = {};
+
+  final Set<String> _shiftTasksLoading =
+      <String>{};
+
+  final Set<String> _shiftTaskActionsLoading =
+      <String>{};
+
+  final Map<String, String>
+      _shiftTaskErrors = {};
 
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
@@ -173,6 +190,31 @@ class ScheduleController extends ChangeNotifier {
     String shiftId,
   ) =>
       _incidentReportErrors[shiftId];
+
+  List<ShiftTask> shiftTasksFor(
+    String shiftId,
+  ) =>
+      _shiftTasksByShift[shiftId] ??
+      const [];
+
+  bool isShiftTasksLoading(
+    String shiftId,
+  ) =>
+      _shiftTasksLoading.contains(
+        shiftId,
+      );
+
+  bool isShiftTaskActionLoading(
+    String taskId,
+  ) =>
+      _shiftTaskActionsLoading.contains(
+        taskId,
+      );
+
+  String? shiftTasksError(
+    String shiftId,
+  ) =>
+      _shiftTaskErrors[shiftId];
 
   /// Loads the previous 14 days plus the next 60 days.
   Future<void> load() async {
@@ -839,6 +881,153 @@ class ScheduleController extends ChangeNotifier {
     );
   }
 
+
+
+  /// Loads all checklist items assigned to this Shift.
+  ///
+  /// GET remains valid for completed Shifts, so the same cache can later be
+  /// reused by historical Shift Details.
+  Future<void> loadShiftTasks(
+    EmployeeShift shift, {
+    bool force = false,
+  }) async {
+    if (
+      _shiftTasksLoading.contains(
+        shift.id,
+      ) ||
+      (!force &&
+          _shiftTasksByShift.containsKey(
+            shift.id,
+          ))
+    ) {
+      return;
+    }
+
+    _shiftTasksLoading.add(
+      shift.id,
+    );
+    _shiftTaskErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final tasks =
+          await _scheduleRepository
+              .getShiftTasks(
+        shift.id,
+      );
+
+      _shiftTasksByShift[shift.id] =
+          _sortShiftTasks(
+        tasks,
+      );
+    } on ApiException catch (error) {
+      _shiftTaskErrors[shift.id] =
+          error.message;
+    } catch (_) {
+      _shiftTaskErrors[shift.id] =
+          'Unable to load Shift tasks.';
+    } finally {
+      _shiftTasksLoading.remove(
+        shift.id,
+      );
+      notifyListeners();
+    }
+  }
+
+  /// Completes or reopens one task.
+  ///
+  /// The server is authoritative: the local cache changes only after a
+  /// successful response from the active-attendance endpoint.
+  Future<bool> setShiftTaskCompleted({
+    required EmployeeShift shift,
+    required ShiftTask task,
+    required bool completed,
+  }) async {
+    if (
+      _shiftTaskActionsLoading.contains(
+        task.id,
+      )
+    ) {
+      return false;
+    }
+
+    _shiftTaskActionsLoading.add(
+      task.id,
+    );
+    _shiftTaskErrors.remove(
+      shift.id,
+    );
+    notifyListeners();
+
+    try {
+      final updated =
+          await _scheduleRepository
+              .setShiftTaskCompleted(
+        shiftId: shift.id,
+        taskId: task.id,
+        completed: completed,
+      );
+
+      final current =
+          shiftTasksFor(
+        shift.id,
+      );
+
+      _shiftTasksByShift[shift.id] =
+          _sortShiftTasks(
+        current.map(
+          (item) =>
+              item.id == updated.id
+                  ? updated
+                  : item,
+        ),
+      );
+
+      return true;
+    } on ApiException catch (error) {
+      _shiftTaskErrors[shift.id] =
+          error.message;
+      return false;
+    } catch (_) {
+      _shiftTaskErrors[shift.id] =
+          'Unable to update this Shift task.';
+      return false;
+    } finally {
+      _shiftTaskActionsLoading.remove(
+        task.id,
+      );
+      notifyListeners();
+    }
+  }
+
+  List<ShiftTask> _sortShiftTasks(
+    Iterable<ShiftTask> values,
+  ) {
+    final result = [
+      ...values,
+    ];
+
+    result.sort(
+      (a, b) {
+        final order =
+            a.sortOrder.compareTo(
+          b.sortOrder,
+        );
+
+        if (order != 0) {
+          return order;
+        }
+
+        return a.createdAt.compareTo(
+          b.createdAt,
+        );
+      },
+    );
+
+    return result;
+  }
 
   /// Loads all Incident Reports associated with this employee-owned Shift.
   ///

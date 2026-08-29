@@ -8,6 +8,7 @@ import '../../../shared/widgets/gc_card.dart';
 import '../../../shared/widgets/gc_page_header.dart';
 import '../../dar/presentation/widgets/dar_card.dart';
 import '../../incidents/presentation/widgets/incident_reports_card.dart';
+import '../../tasks/presentation/widgets/shift_tasks_card.dart';
 import '../../schedule/models/employee_shift.dart';
 import '../../schedule/presentation/shift_details_page.dart';
 import '../../schedule/state/schedule_controller.dart';
@@ -177,7 +178,10 @@ class _ClockedInShiftView extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: GcTokens.spaceLg),
-              _OpenDetailsButton(shift: shift),
+              _OpenDetailsButton(
+                shift: shift,
+                controller: controller,
+              ),
             ],
           ),
         ),
@@ -197,10 +201,9 @@ class _ClockedInShiftView extends StatelessWidget {
           controller: controller,
         ),
         const SizedBox(height: GcTokens.spaceLg),
-        const _OperationalPlaceholder(
-          icon: Icons.fact_check_outlined,
-          title: 'Tasks',
-          message: 'Assigned shift tasks and checklists will appear here.',
+        ShiftTasksCard(
+          shift: shift,
+          controller: controller,
         ),
         const SizedBox(height: GcTokens.spaceLg),
         DarCard(
@@ -331,7 +334,10 @@ class _ScheduledShiftView extends StatelessWidget {
               const SizedBox(height: GcTokens.spaceLg),
               _ShiftTiming(shift: shift),
               const SizedBox(height: GcTokens.spaceLg),
-              _OpenDetailsButton(shift: shift),
+              _OpenDetailsButton(
+                shift: shift,
+                controller: controller,
+              ),
             ],
           ),
         ),
@@ -456,9 +462,11 @@ class _ShiftTiming extends StatelessWidget {
 class _OpenDetailsButton extends StatelessWidget {
   const _OpenDetailsButton({
     required this.shift,
+    required this.controller,
   });
 
   final EmployeeShift shift;
+  final ScheduleController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -471,6 +479,7 @@ class _OpenDetailsButton extends StatelessWidget {
           MaterialPageRoute<void>(
             builder: (_) => ShiftDetailsPage(
               shift: shift,
+              controller: controller,
             ),
           ),
         );

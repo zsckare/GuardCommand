@@ -131,6 +131,8 @@ super.initState();
               MaterialPageRoute<void>(
                 builder: (_) => ShiftDetailsPage(
                   shift: shift,
+                  controller:
+                      widget.scheduleController,
                 ),
               ),
             );

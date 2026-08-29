@@ -144,6 +144,7 @@ class _NextShiftSection extends StatelessWidget {
           MaterialPageRoute<void>(
             builder: (_) => ShiftDetailsPage(
               shift: nextShift,
+              controller: controller,
             ),
           ),
         );
