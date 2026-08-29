@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>GuardCommand uses the camera to capture evidence for Daily Activity Reports.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>GuardCommand uses your photo library to attach evidence to Daily Activity Reports.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -66,10 +70,5 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>NSCameraUsageDescription</key>
-		<string>GuardCommand uses the camera to capture evidence for Daily Activity Reports.</string>
-
-	<key>NSPhotoLibraryUsageDescription</key>
-		<string>GuardCommand uses your photo library to attach evidence to Daily Activity Reports.</string>
 </dict>
 </plist>

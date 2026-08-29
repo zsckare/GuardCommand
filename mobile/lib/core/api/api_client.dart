@@ -17,11 +17,9 @@ import 'api_exception.dart';
 /// - Download authenticated binary files such as Post Order PDFs.
 /// - Normalize backend/network failures into [ApiException].
 class ApiClient {
-  ApiClient({
-    required SecureStorage secureStorage,
-    http.Client? httpClient,
-  })  : _secureStorage = secureStorage,
-        _httpClient = httpClient ?? http.Client();
+  ApiClient({required SecureStorage secureStorage, http.Client? httpClient})
+    : _secureStorage = secureStorage,
+      _httpClient = httpClient ?? http.Client();
 
   final SecureStorage _secureStorage;
   final http.Client _httpClient;
@@ -30,11 +28,7 @@ class ApiClient {
     String path, {
     bool authenticated = true,
   }) async {
-    final response = await _send(
-      'GET',
-      path,
-      authenticated: authenticated,
-    );
+    final response = await _send('GET', path, authenticated: authenticated);
 
     return _decodeObject(response);
   }
@@ -43,11 +37,7 @@ class ApiClient {
     String path, {
     bool authenticated = true,
   }) async {
-    final response = await _send(
-      'GET',
-      path,
-      authenticated: authenticated,
-    );
+    final response = await _send('GET', path, authenticated: authenticated);
 
     if (response.body.isEmpty) {
       return const [];
@@ -80,7 +70,7 @@ class ApiClient {
       body: body,
       authenticated: authenticated,
     );
-
+    print('ApiClient: post response: ${response.body}');
     return _decodeObject(response);
   }
 
@@ -101,15 +91,8 @@ class ApiClient {
   }
 
   /// Sends DELETE and accepts a successful empty body.
-  Future<void> delete(
-    String path, {
-    bool authenticated = true,
-  }) async {
-    await _send(
-      'DELETE',
-      path,
-      authenticated: authenticated,
-    );
+  Future<void> delete(String path, {bool authenticated = true}) async {
+    await _send('DELETE', path, authenticated: authenticated);
   }
 
   /// Uploads one authenticated multipart file.
@@ -123,24 +106,16 @@ class ApiClient {
     required String mimeType,
     String fieldName = 'file',
   }) async {
-    final accessToken =
-        await _secureStorage.getAccessToken();
+    final accessToken = await _secureStorage.getAccessToken();
 
-    final uri = Uri.parse(
-      '${AppConfig.apiBaseUrl}$path',
-    );
+    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
 
-    final request = http.MultipartRequest(
-      'POST',
-      uri,
-    );
+    final request = http.MultipartRequest('POST', uri);
 
-    request.headers['Accept'] =
-        'application/json';
+    request.headers['Accept'] = 'application/json';
 
     if (accessToken != null) {
-      request.headers['Authorization'] =
-          'Bearer $accessToken';
+      request.headers['Authorization'] = 'Bearer $accessToken';
     }
 
     final parts = mimeType.split('/');
@@ -150,21 +125,14 @@ class ApiClient {
         fieldName,
         filePath,
         filename: fileName,
-        contentType: parts.length == 2
-            ? MediaType(
-                parts[0],
-                parts[1],
-              )
-            : null,
+        contentType: parts.length == 2 ? MediaType(parts[0], parts[1]) : null,
       ),
     );
 
     http.StreamedResponse streamed;
 
     try {
-      streamed = await _httpClient.send(
-        request,
-      );
+      streamed = await _httpClient.send(request);
     } on Exception {
       throw const ApiException(
         statusCode: 0,
@@ -173,13 +141,9 @@ class ApiClient {
       );
     }
 
-    final response =
-        await http.Response.fromStream(
-      streamed,
-    );
+    final response = await http.Response.fromStream(streamed);
 
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _decodeError(response);
     }
 
@@ -218,53 +182,39 @@ class ApiClient {
     };
 
     if (authenticated) {
-      final accessToken =
-          await _secureStorage.getAccessToken();
+      final accessToken = await _secureStorage.getAccessToken();
 
       if (accessToken != null) {
-        headers['Authorization'] =
-            'Bearer $accessToken';
+        headers['Authorization'] = 'Bearer $accessToken';
       }
     }
 
-    final uri = Uri.parse(
-      '${AppConfig.apiBaseUrl}$path',
-    );
+    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
 
+    print('ApiClient: $method $uri');
     late http.Response response;
-
+    
     try {
       switch (method) {
         case 'GET':
-          response = await _httpClient.get(
-            uri,
-            headers: headers,
-          );
+          response = await _httpClient.get(uri, headers: headers);
         case 'POST':
           response = await _httpClient.post(
             uri,
             headers: headers,
-            body: body == null
-                ? null
-                : jsonEncode(body),
+            body: body == null ? null : jsonEncode(body),
           );
+          print('ApiClient: POST response: ${response.body}');
         case 'PUT':
           response = await _httpClient.put(
             uri,
             headers: headers,
-            body: body == null
-                ? null
-                : jsonEncode(body),
+            body: body == null ? null : jsonEncode(body),
           );
         case 'DELETE':
-          response = await _httpClient.delete(
-            uri,
-            headers: headers,
-          );
+          response = await _httpClient.delete(uri, headers: headers);
         default:
-          throw UnsupportedError(
-            'Unsupported HTTP method: $method',
-          );
+          throw UnsupportedError('Unsupported HTTP method: $method');
       }
     } on Exception {
       throw const ApiException(
@@ -274,17 +224,14 @@ class ApiClient {
       );
     }
 
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _decodeError(response);
     }
 
     return response;
   }
 
-  Map<String, dynamic> _decodeObject(
-    http.Response response,
-  ) {
+  Map<String, dynamic> _decodeObject(http.Response response) {
     if (response.body.isEmpty) {
       return {};
     }
@@ -305,9 +252,7 @@ class ApiClient {
     );
   }
 
-  ApiException _decodeError(
-    http.Response response,
-  ) {
+  ApiException _decodeError(http.Response response) {
     try {
       final decoded = jsonDecode(response.body);
 

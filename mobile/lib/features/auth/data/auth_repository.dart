@@ -56,7 +56,7 @@ class AuthRepository {
         tenantCode.trim().toUpperCase();
     final normalizedEmployeeNumber =
         employeeNumber.trim();
-
+  print('AuthRepository: login with tenantCode: $normalizedTenantCode, employeeNumber: $normalizedEmployeeNumber');
     final response = await _apiClient.post(
       '/api/v1/auth/employee/login',
       authenticated: false,
@@ -66,6 +66,7 @@ class AuthRepository {
         'password': password,
       },
     );
+    print('AuthRepository: login response: $response');
 
     final session =
         AuthSession.fromJson(response);
