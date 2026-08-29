@@ -30,18 +30,39 @@ class AuthRepository {
         refreshToken != null;
   }
 
+  /// Loads the last successfully used non-secret login identifiers.
+  Future<({
+    String? tenantCode,
+    String? employeeNumber,
+  })> getRememberedLogin() async {
+    final results = await Future.wait([
+      _secureStorage.getRememberedTenantCode(),
+      _secureStorage.getRememberedEmployeeNumber(),
+    ]);
+
+    return (
+      tenantCode: results[0],
+      employeeNumber: results[1],
+    );
+  }
+
   /// Authenticates an employee using the mobile-specific login endpoint.
   Future<void> login({
     required String tenantCode,
     required String employeeNumber,
     required String password,
   }) async {
+    final normalizedTenantCode =
+        tenantCode.trim().toUpperCase();
+    final normalizedEmployeeNumber =
+        employeeNumber.trim();
+
     final response = await _apiClient.post(
       '/api/v1/auth/employee/login',
       authenticated: false,
       body: {
-        'tenantCode': tenantCode.trim().toUpperCase(),
-        'employeeNumber': employeeNumber.trim(),
+        'tenantCode': normalizedTenantCode,
+        'employeeNumber': normalizedEmployeeNumber,
         'password': password,
       },
     );
@@ -49,13 +70,26 @@ class AuthRepository {
     final session =
         AuthSession.fromJson(response);
 
-    await _secureStorage.setTokens(
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
-    );
+    /*
+     * We save the identifiers only AFTER authentication succeeds.
+     * A mistyped tenant/employee number will therefore never replace the
+     * previously remembered values.
+     */
+    await Future.wait([
+      _secureStorage.setTokens(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+      ),
+      _secureStorage.setRememberedLogin(
+        tenantCode: normalizedTenantCode,
+        employeeNumber: normalizedEmployeeNumber,
+      ),
+    ]);
   }
 
-  /// Clears the local session.
+  /// Clears the authentication tokens.
+  ///
+  /// Remembered tenant/employee values intentionally survive logout.
   Future<void> logout() {
     return _secureStorage.clearTokens();
   }

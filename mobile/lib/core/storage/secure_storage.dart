@@ -13,6 +13,13 @@ class SecureStorage {
   static const _accessTokenKey = 'access_token';
   static const _refreshTokenKey = 'refresh_token';
 
+  // These values are not credentials. We keep them only to make the next
+  // login faster after an employee explicitly signs out.
+  static const _rememberedTenantCodeKey =
+      'remembered_tenant_code';
+  static const _rememberedEmployeeNumberKey =
+      'remembered_employee_number';
+
   /// Platform-backed encrypted key/value storage.
   FlutterSecureStorage get _storage =>
       const FlutterSecureStorage(
@@ -27,6 +34,37 @@ class SecureStorage {
 
   Future<String?> getRefreshToken() {
     return _storage.read(key: _refreshTokenKey);
+  }
+
+  Future<String?> getRememberedTenantCode() {
+    return _storage.read(
+      key: _rememberedTenantCodeKey,
+    );
+  }
+
+  Future<String?> getRememberedEmployeeNumber() {
+    return _storage.read(
+      key: _rememberedEmployeeNumberKey,
+    );
+  }
+
+  /// Saves the non-secret identifiers from a successful employee login.
+  ///
+  /// We intentionally do NOT save the password.
+  Future<void> setRememberedLogin({
+    required String tenantCode,
+    required String employeeNumber,
+  }) async {
+    await Future.wait([
+      _storage.write(
+        key: _rememberedTenantCodeKey,
+        value: tenantCode,
+      ),
+      _storage.write(
+        key: _rememberedEmployeeNumberKey,
+        value: employeeNumber,
+      ),
+    ]);
   }
 
   /// Saves both authentication tokens after a successful login.
@@ -46,9 +84,10 @@ class SecureStorage {
     ]);
   }
 
-  /// Removes local authentication state.
+  /// Removes only the authentication tokens.
   ///
-  /// This is currently what local logout needs.
+  /// The remembered tenant/employee identifiers intentionally remain so the
+  /// next login can prefill those fields after an explicit logout.
   Future<void> clearTokens() async {
     await Future.wait([
       _storage.delete(key: _accessTokenKey),

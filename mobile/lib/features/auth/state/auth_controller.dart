@@ -28,14 +28,36 @@ class AuthController extends ChangeNotifier {
   bool _isSubmitting = false;
   String? _errorMessage;
 
+  String? _rememberedTenantCode;
+  String? _rememberedEmployeeNumber;
+
   AuthStatus get status => _status;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
+  String? get rememberedTenantCode =>
+      _rememberedTenantCode;
+
+  String? get rememberedEmployeeNumber =>
+      _rememberedEmployeeNumber;
+
   /// Restores the authentication state when the application launches.
   Future<void> initialize() async {
-    final hasSession =
-        await _authRepository.hasSession();
+    final results = await Future.wait([
+      _authRepository.hasSession(),
+      _authRepository.getRememberedLogin(),
+    ]);
+
+    final hasSession = results[0] as bool;
+    final remembered = results[1] as ({
+      String? tenantCode,
+      String? employeeNumber,
+    });
+
+    _rememberedTenantCode =
+        remembered.tenantCode;
+    _rememberedEmployeeNumber =
+        remembered.employeeNumber;
 
     _status = hasSession
         ? AuthStatus.authenticated
@@ -60,6 +82,13 @@ class AuthController extends ChangeNotifier {
         employeeNumber: employeeNumber,
         password: password,
       );
+
+      // Keep the controller in sync with the values AuthRepository just
+      // persisted after a successful login.
+      _rememberedTenantCode =
+          tenantCode.trim().toUpperCase();
+      _rememberedEmployeeNumber =
+          employeeNumber.trim();
 
       _status = AuthStatus.authenticated;
       return true;

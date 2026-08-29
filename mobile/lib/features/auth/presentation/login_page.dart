@@ -36,6 +36,23 @@ class _LoginPageState extends State<LoginPage> {
   bool _obscurePassword = true;
 
   @override
+  void initState() {
+    super.initState();
+
+    /*
+     * AuthController.initialize() runs before LoginPage is shown, so these
+     * remembered values are already available synchronously here.
+     */
+    _tenantCodeController.text =
+        widget.authController.rememberedTenantCode ??
+        '';
+
+    _employeeNumberController.text =
+        widget.authController.rememberedEmployeeNumber ??
+        '';
+  }
+
+  @override
   void dispose() {
     _tenantCodeController.dispose();
     _employeeNumberController.dispose();
