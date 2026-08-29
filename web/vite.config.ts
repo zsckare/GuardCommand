@@ -8,7 +8,12 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-
+  server: {
+    host: '0.0.0.0',
+    allowedHosts: [
+      'antonios-mac-mini.tail4c6258.ts.net',
+    ],
+  },
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, './src'),

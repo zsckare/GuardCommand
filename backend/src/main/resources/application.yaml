@@ -1,5 +1,6 @@
 ktor:
   deployment:
+    host: 0.0.0.0
     port: 8080
   application:
     modules:
@@ -30,6 +31,7 @@ auth:
 cors:
   allowedOrigins:
     - http://localhost:5173
+    - http://antonios-mac-mini.tail4c6258.ts.net:5173
 security:
   pii:
     encryptionKey: ${EMPLOYEE_PII_ENCRYPTION_KEY}
