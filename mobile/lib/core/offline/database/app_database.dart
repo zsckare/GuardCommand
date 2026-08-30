@@ -23,7 +23,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,10 +34,33 @@ class AppDatabase extends _$AppDatabase {
           if (from < 3) {
             await migrator.createTable(syncQueueEntries);
           }
+
+          if (from < 4) {
+            /*
+             * V1-V3 offline rows were not tied to an authenticated identity.
+             * They cannot be assigned safely after the fact, so V4 deliberately
+             * discards only these local cache/queue tables and recreates them
+             * with account scoping. Server data remains untouched.
+             */
+            await customStatement(
+              'DROP TABLE IF EXISTS sync_queue_entries',
+            );
+            await customStatement(
+              'DROP TABLE IF EXISTS cached_shift_resources',
+            );
+            await customStatement(
+              'DROP TABLE IF EXISTS cached_shifts',
+            );
+
+            await migrator.createTable(cachedShifts);
+            await migrator.createTable(cachedShiftResources);
+            await migrator.createTable(syncQueueEntries);
+          }
         },
       );
 
   Future<void> cacheShifts({
+    required String scopeKey,
     required DateTime from,
     required DateTime to,
     required List<Map<String, dynamic>> payloads,
@@ -46,6 +69,7 @@ class AppDatabase extends _$AppDatabase {
       await (delete(cachedShifts)
             ..where(
               (row) =>
+                  row.scopeKey.equals(scopeKey) &
                   row.endLocalDateTime.isBiggerOrEqualValue(from) &
                   row.startLocalDateTime.isSmallerOrEqualValue(to),
             ))
@@ -60,6 +84,7 @@ class AppDatabase extends _$AppDatabase {
 
         await into(cachedShifts).insertOnConflictUpdate(
           CachedShiftsCompanion.insert(
+            scopeKey: scopeKey,
             shiftId: id,
             startLocalDateTime: DateTime.parse(start),
             endLocalDateTime: DateTime.parse(end),
@@ -72,12 +97,14 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<Map<String, dynamic>>> getCachedShifts({
+    required String scopeKey,
     required DateTime from,
     required DateTime to,
   }) async {
     final rows = await (select(cachedShifts)
           ..where(
             (row) =>
+                row.scopeKey.equals(scopeKey) &
                 row.endLocalDateTime.isBiggerOrEqualValue(from) &
                 row.startLocalDateTime.isSmallerOrEqualValue(to),
           )
@@ -97,12 +124,14 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> cacheShiftResource({
+    required String scopeKey,
     required String shiftId,
     required String resourceType,
     required List<Map<String, dynamic>> payloads,
   }) {
     return into(cachedShiftResources).insertOnConflictUpdate(
       CachedShiftResourcesCompanion.insert(
+        scopeKey: scopeKey,
         shiftId: shiftId,
         resourceType: resourceType,
         payloadJson: jsonEncode(payloads),
@@ -112,12 +141,14 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<Map<String, dynamic>>?> getCachedShiftResource({
+    required String scopeKey,
     required String shiftId,
     required String resourceType,
   }) async {
     final row = await (select(cachedShiftResources)
           ..where(
             (row) =>
+                row.scopeKey.equals(scopeKey) &
                 row.shiftId.equals(shiftId) &
                 row.resourceType.equals(resourceType),
           ))
@@ -139,6 +170,7 @@ class AppDatabase extends _$AppDatabase {
   /// Persists one mutation before returning control to the UI.
   Future<void> enqueueSyncOperation({
     required String id,
+    required String scopeKey,
     required String operationType,
     required String shiftId,
     String? entityId,
@@ -149,6 +181,7 @@ class AppDatabase extends _$AppDatabase {
     return into(syncQueueEntries).insert(
       SyncQueueEntriesCompanion.insert(
         id: id,
+        scopeKey: scopeKey,
         operationType: operationType,
         shiftId: shiftId,
         entityId: Value(entityId),
@@ -160,30 +193,53 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<List<SyncQueueEntry>> getPendingSyncOperations() {
+  Future<List<SyncQueueEntry>> getPendingSyncOperations({
+    required String scopeKey,
+  }) {
     return (select(syncQueueEntries)
-          ..where((row) => row.status.equals('PENDING'))
+          ..where(
+            (row) =>
+                row.scopeKey.equals(scopeKey) &
+                row.status.equals('PENDING'),
+          )
           ..orderBy([(row) => OrderingTerm.asc(row.createdAt)]))
         .get();
   }
 
-  Future<int> pendingSyncOperationCount() async {
+  Future<int> pendingSyncOperationCount({
+    required String scopeKey,
+  }) async {
     final count = syncQueueEntries.id.count();
     final query = selectOnly(syncQueueEntries)
       ..addColumns([count])
-      ..where(syncQueueEntries.status.equals('PENDING'));
+      ..where(
+        syncQueueEntries.scopeKey.equals(scopeKey) &
+            syncQueueEntries.status.equals('PENDING'),
+      );
     final row = await query.getSingle();
     return row.read(count) ?? 0;
   }
 
   /// Increments the durable retry counter before an HTTP replay starts.
-  Future<void> markSyncOperationAttempt(String id) async {
+  Future<void> markSyncOperationAttempt({
+    required String id,
+    required String scopeKey,
+  }) async {
     final row = await (select(syncQueueEntries)
-          ..where((entry) => entry.id.equals(id)))
+          ..where(
+            (entry) =>
+                entry.id.equals(id) &
+                entry.scopeKey.equals(scopeKey),
+          ))
         .getSingleOrNull();
     if (row == null) return;
 
-    await (update(syncQueueEntries)..where((entry) => entry.id.equals(id)))
+    await (update(syncQueueEntries)
+          ..where(
+            (entry) =>
+                entry.id.equals(id) &
+                entry.scopeKey.equals(scopeKey),
+          ))
         .write(
       SyncQueueEntriesCompanion(
         attemptCount: Value(row.attemptCount + 1),
@@ -192,13 +248,17 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<void> recordSyncOperationError(String id, String message) async {
-    final row = await (select(syncQueueEntries)
-          ..where((entry) => entry.id.equals(id)))
-        .getSingleOrNull();
-    if (row == null) return;
-
-    await (update(syncQueueEntries)..where((entry) => entry.id.equals(id)))
+  Future<void> recordSyncOperationError({
+    required String id,
+    required String scopeKey,
+    required String message,
+  }) async {
+    await (update(syncQueueEntries)
+          ..where(
+            (entry) =>
+                entry.id.equals(id) &
+                entry.scopeKey.equals(scopeKey),
+          ))
         .write(
       SyncQueueEntriesCompanion(
         lastError: Value(message),
@@ -206,13 +266,17 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<void> failSyncOperation(String id, String message) async {
-    final row = await (select(syncQueueEntries)
-          ..where((entry) => entry.id.equals(id)))
-        .getSingleOrNull();
-    if (row == null) return;
-
-    await (update(syncQueueEntries)..where((entry) => entry.id.equals(id)))
+  Future<void> failSyncOperation({
+    required String id,
+    required String scopeKey,
+    required String message,
+  }) async {
+    await (update(syncQueueEntries)
+          ..where(
+            (entry) =>
+                entry.id.equals(id) &
+                entry.scopeKey.equals(scopeKey),
+          ))
         .write(
       SyncQueueEntriesCompanion(
         status: const Value('FAILED'),
@@ -221,13 +285,31 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<void> deleteSyncOperation(String id) =>
-      (delete(syncQueueEntries)..where((row) => row.id.equals(id))).go();
+  Future<void> deleteSyncOperation({
+    required String id,
+    required String scopeKey,
+  }) =>
+      (delete(syncQueueEntries)
+            ..where(
+              (row) =>
+                  row.id.equals(id) &
+                  row.scopeKey.equals(scopeKey),
+            ))
+          .go();
 
-  Future<void> clearCachedShifts() => delete(cachedShifts).go();
+  Future<void> clearCachedShifts({
+    required String scopeKey,
+  }) =>
+      (delete(cachedShifts)
+            ..where((row) => row.scopeKey.equals(scopeKey)))
+          .go();
 
-  Future<void> clearCachedShiftResources() =>
-      delete(cachedShiftResources).go();
+  Future<void> clearCachedShiftResources({
+    required String scopeKey,
+  }) =>
+      (delete(cachedShiftResources)
+            ..where((row) => row.scopeKey.equals(scopeKey)))
+          .go();
 }
 
 LazyDatabase _openConnection() {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../api/api_client.dart';
 import '../../api/api_exception.dart';
 import '../database/app_database.dart';
+import '../scope/offline_scope_provider.dart';
 
 /// Replays queued mutations oldest-first.
 ///
@@ -13,11 +14,14 @@ class SyncEngine {
   SyncEngine({
     required AppDatabase database,
     required ApiClient apiClient,
+    required OfflineScopeProvider scopeProvider,
   })  : _database = database,
-        _apiClient = apiClient;
+        _apiClient = apiClient,
+        _scopeProvider = scopeProvider;
 
   final AppDatabase _database;
   final ApiClient _apiClient;
+  final OfflineScopeProvider _scopeProvider;
 
   Future<void>? _flushInFlight;
 
@@ -28,10 +32,21 @@ class SyncEngine {
   }
 
   Future<void> _performFlush() async {
-    final entries = await _database.getPendingSyncOperations();
+    final scopeKey = _scopeProvider.currentScopeKey;
+    if (scopeKey == null) return;
+
+    final entries = await _database.getPendingSyncOperations(
+      scopeKey: scopeKey,
+    );
 
     for (final entry in entries) {
-      await _database.markSyncOperationAttempt(entry.id);
+      // Authentication may change while a long sync pass is running.
+      if (_scopeProvider.currentScopeKey != scopeKey) return;
+
+      await _database.markSyncOperationAttempt(
+        id: entry.id,
+        scopeKey: scopeKey,
+      );
 
       try {
         final body = _decodeBody(entry.bodyJson);
@@ -40,13 +55,17 @@ class SyncEngine {
           path: entry.path,
           body: body,
         );
-        await _database.deleteSyncOperation(entry.id);
+        await _database.deleteSyncOperation(
+          id: entry.id,
+          scopeKey: scopeKey,
+        );
       } on ApiException catch (error) {
         if (error.statusCode == 0) {
           // Backend is still unreachable. Preserve this and all later entries.
           await _database.recordSyncOperationError(
-            entry.id,
-            error.message,
+            id: entry.id,
+            scopeKey: scopeKey,
+            message: error.message,
           );
           return;
         }
@@ -55,22 +74,25 @@ class SyncEngine {
           // The server rejected the operation semantically. Retrying forever
           // will not repair it, so expose it as FAILED for later UI/review.
           await _database.failSyncOperation(
-            entry.id,
-            error.message,
+            id: entry.id,
+            scopeKey: scopeKey,
+            message: error.message,
           );
           continue;
         }
 
         // 5xx is potentially transient. Keep PENDING and stop this pass.
         await _database.recordSyncOperationError(
-          entry.id,
-          error.message,
+          id: entry.id,
+          scopeKey: scopeKey,
+          message: error.message,
         );
         return;
       } catch (error) {
         await _database.recordSyncOperationError(
-          entry.id,
-          error.toString(),
+          id: entry.id,
+          scopeKey: scopeKey,
+          message: error.toString(),
         );
         return;
       }

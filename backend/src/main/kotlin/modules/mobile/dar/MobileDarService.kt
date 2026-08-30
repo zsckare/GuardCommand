@@ -108,6 +108,12 @@ class MobileDarService(
                 request,
             )
 
+        val entryId =
+            parseClientGeneratedId(
+                request.clientGeneratedId,
+                fieldName = "clientGeneratedId",
+            ) ?: UUID.randomUUID()
+
         return repository
             .create(
                 companyId =
@@ -124,8 +130,16 @@ class MobileDarService(
                     input.occurredAt,
                 notes =
                     input.notes,
+                entryId =
+                    entryId,
             )
-            .toMobileResponse()
+            ?.toMobileResponse()
+            ?: throw ConflictException(
+                code =
+                    "DAR_CLIENT_ID_CONFLICT",
+                message =
+                    "This DAR clientGeneratedId is already used by another resource.",
+            )
     }
 
     suspend fun update(
@@ -504,6 +518,29 @@ class MobileDarService(
         }
 
         return shift
+    }
+
+    /**
+     * Client-generated IDs make offline POST retries idempotent while keeping
+     * older clients backwards compatible when the field is absent.
+     */
+    private fun parseClientGeneratedId(
+        value: String?,
+        fieldName: String,
+    ): UUID? {
+        val normalized =
+            value?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return null
+
+        return try {
+            UUID.fromString(normalized)
+        } catch (_: IllegalArgumentException) {
+            throw ValidationException(
+                message =
+                    "$fieldName must be a valid UUID.",
+            )
+        }
     }
 
     private fun validateEntryRequest(

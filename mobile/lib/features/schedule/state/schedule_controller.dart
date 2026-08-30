@@ -595,7 +595,7 @@ class ScheduleController extends ChangeNotifier {
               : await _scheduleRepository
                   .updateDarEntry(
                   shiftId: shift.id,
-                  entryId: existing.id,
+                  existing: existing,
                   activityType:
                       activityType,
                   priority: priority,
@@ -1271,7 +1271,7 @@ class ScheduleController extends ChangeNotifier {
               : await _scheduleRepository
                   .updateIncidentReport(
                   shiftId: shift.id,
-                  reportId: existing.id,
+                  existing: existing,
                   incidentType:
                       incidentType,
                   severity: severity,

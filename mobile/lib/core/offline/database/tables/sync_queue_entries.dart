@@ -2,10 +2,11 @@ import 'package:drift/drift.dart';
 
 /// Durable FIFO queue for offline-safe API mutations.
 ///
-/// The queue stores the HTTP intent, not a Dart model, so it survives app
-/// restarts and can be replayed independently from the UI.
+/// Every row belongs to one authenticated account scope. The sync engine only
+/// replays rows for its current scope, preventing cross-account mutation replay.
 class SyncQueueEntries extends Table {
   TextColumn get id => text()();
+  TextColumn get scopeKey => text()();
   TextColumn get operationType => text()();
   TextColumn get shiftId => text()();
   TextColumn get entityId => text().nullable()();

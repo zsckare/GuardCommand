@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Instant
@@ -94,6 +95,12 @@ class IncidentReportRepository {
             )
         }
 
+    /**
+     * Idempotent DRAFT creation using a client-generated report UUID.
+     *
+     * The first POST inserts the row. Any retry with the same UUID is ignored by
+     * PostgreSQL/Exposed and returns the original report instead of duplicating it.
+     */
     suspend fun createDraft(
         companyId: UUID,
         shiftId: UUID,
@@ -105,16 +112,17 @@ class IncidentReportRepository {
         personsInvolved: String?,
         description: String,
         actionTaken: String?,
-    ): IncidentReportWithAttachments =
+        reportId: UUID = UUID.randomUUID(),
+    ): IncidentReportWithAttachments? =
         dbQuery {
-            val id = UUID.randomUUID()
             val now =
                 OffsetDateTime.now(
                     ZoneOffset.UTC,
                 )
 
-            IncidentReportsTable.insert {
-                it[IncidentReportsTable.id] = id
+            IncidentReportsTable.insertIgnore {
+                it[IncidentReportsTable.id] =
+                    reportId
                 it[IncidentReportsTable.companyId] =
                     companyId
                 it[IncidentReportsTable.shiftId] =
@@ -128,10 +136,9 @@ class IncidentReportRepository {
                 it[IncidentReportsTable.status] =
                     IncidentReportStatus.DRAFT.name
                 it[IncidentReportsTable.occurredAt] =
-                    occurredAt
-                        .atOffset(
-                            ZoneOffset.UTC,
-                        )
+                    occurredAt.atOffset(
+                        ZoneOffset.UTC,
+                    )
                 it[IncidentReportsTable.locationDetails] =
                     locationDetails
                 it[IncidentReportsTable.personsInvolved] =
@@ -148,31 +155,11 @@ class IncidentReportRepository {
                     now
             }
 
-            IncidentReportWithAttachments(
-                report =
-                    IncidentReport(
-                        id = id,
-                        companyId = companyId,
-                        shiftId = shiftId,
-                        employeeId = employeeId,
-                        incidentType = incidentType,
-                        severity = severity,
-                        status =
-                            IncidentReportStatus.DRAFT,
-                        occurredAt = occurredAt,
-                        locationDetails =
-                            locationDetails,
-                        personsInvolved =
-                            personsInvolved,
-                        description = description,
-                        actionTaken = actionTaken,
-                        submittedAt = null,
-                        createdAt =
-                            now.toInstant(),
-                        updatedAt =
-                            now.toInstant(),
-                    ),
-                attachments = emptyList(),
+            findReportInTransaction(
+                companyId = companyId,
+                shiftId = shiftId,
+                employeeId = employeeId,
+                reportId = reportId,
             )
         }
 

@@ -4,6 +4,7 @@ import 'app/app.dart';
 import 'core/api/api_client.dart';
 import 'core/offline/connectivity/connectivity_controller.dart';
 import 'core/offline/database/app_database.dart';
+import 'core/offline/scope/offline_scope_provider.dart';
 import 'core/offline/sync/offline_mutation_queue.dart';
 import 'core/offline/sync/sync_coordinator.dart';
 import 'core/offline/sync/sync_engine.dart';
@@ -30,13 +31,19 @@ Future<void> main() async {
 
   apiClient.onSessionExpired = authController.handleSessionExpired;
 
+  final offlineScopeProvider = OfflineScopeProvider(
+    authController: authController,
+  );
+
   final mutationQueue = OfflineMutationQueue(
     database: database,
+    scopeProvider: offlineScopeProvider,
   );
 
   final syncEngine = SyncEngine(
     database: database,
     apiClient: apiClient,
+    scopeProvider: offlineScopeProvider,
   );
 
   final scheduleRepository = ScheduleRepository(
@@ -44,6 +51,7 @@ Future<void> main() async {
     database: database,
     connectivityController: connectivityController,
     mutationQueue: mutationQueue,
+    scopeProvider: offlineScopeProvider,
   );
   final scheduleController = ScheduleController(
     scheduleRepository: scheduleRepository,

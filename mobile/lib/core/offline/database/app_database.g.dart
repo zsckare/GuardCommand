@@ -9,6 +9,17 @@ class $CachedShiftsTable extends CachedShifts
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedShiftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _scopeKeyMeta = const VerificationMeta(
+    'scopeKey',
+  );
+  @override
+  late final GeneratedColumn<String> scopeKey = GeneratedColumn<String>(
+    'scope_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _shiftIdMeta = const VerificationMeta(
     'shiftId',
   );
@@ -67,6 +78,7 @@ class $CachedShiftsTable extends CachedShifts
   );
   @override
   List<GeneratedColumn> get $columns => [
+    scopeKey,
     shiftId,
     startLocalDateTime,
     endLocalDateTime,
@@ -85,6 +97,14 @@ class $CachedShiftsTable extends CachedShifts
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('scope_key')) {
+      context.handle(
+        _scopeKeyMeta,
+        scopeKey.isAcceptableOrUnknown(data['scope_key']!, _scopeKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeKeyMeta);
+    }
     if (data.containsKey('shift_id')) {
       context.handle(
         _shiftIdMeta,
@@ -138,11 +158,15 @@ class $CachedShiftsTable extends CachedShifts
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {shiftId};
+  Set<GeneratedColumn> get $primaryKey => {scopeKey, shiftId};
   @override
   CachedShift map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedShift(
+      scopeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope_key'],
+      )!,
       shiftId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}shift_id'],
@@ -173,12 +197,14 @@ class $CachedShiftsTable extends CachedShifts
 }
 
 class CachedShift extends DataClass implements Insertable<CachedShift> {
+  final String scopeKey;
   final String shiftId;
   final DateTime startLocalDateTime;
   final DateTime endLocalDateTime;
   final String payloadJson;
   final DateTime cachedAt;
   const CachedShift({
+    required this.scopeKey,
     required this.shiftId,
     required this.startLocalDateTime,
     required this.endLocalDateTime,
@@ -188,6 +214,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['scope_key'] = Variable<String>(scopeKey);
     map['shift_id'] = Variable<String>(shiftId);
     map['start_local_date_time'] = Variable<DateTime>(startLocalDateTime);
     map['end_local_date_time'] = Variable<DateTime>(endLocalDateTime);
@@ -198,6 +225,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
 
   CachedShiftsCompanion toCompanion(bool nullToAbsent) {
     return CachedShiftsCompanion(
+      scopeKey: Value(scopeKey),
       shiftId: Value(shiftId),
       startLocalDateTime: Value(startLocalDateTime),
       endLocalDateTime: Value(endLocalDateTime),
@@ -212,6 +240,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedShift(
+      scopeKey: serializer.fromJson<String>(json['scopeKey']),
       shiftId: serializer.fromJson<String>(json['shiftId']),
       startLocalDateTime: serializer.fromJson<DateTime>(
         json['startLocalDateTime'],
@@ -225,6 +254,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'scopeKey': serializer.toJson<String>(scopeKey),
       'shiftId': serializer.toJson<String>(shiftId),
       'startLocalDateTime': serializer.toJson<DateTime>(startLocalDateTime),
       'endLocalDateTime': serializer.toJson<DateTime>(endLocalDateTime),
@@ -234,12 +264,14 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   }
 
   CachedShift copyWith({
+    String? scopeKey,
     String? shiftId,
     DateTime? startLocalDateTime,
     DateTime? endLocalDateTime,
     String? payloadJson,
     DateTime? cachedAt,
   }) => CachedShift(
+    scopeKey: scopeKey ?? this.scopeKey,
     shiftId: shiftId ?? this.shiftId,
     startLocalDateTime: startLocalDateTime ?? this.startLocalDateTime,
     endLocalDateTime: endLocalDateTime ?? this.endLocalDateTime,
@@ -248,6 +280,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   );
   CachedShift copyWithCompanion(CachedShiftsCompanion data) {
     return CachedShift(
+      scopeKey: data.scopeKey.present ? data.scopeKey.value : this.scopeKey,
       shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
       startLocalDateTime: data.startLocalDateTime.present
           ? data.startLocalDateTime.value
@@ -265,6 +298,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   @override
   String toString() {
     return (StringBuffer('CachedShift(')
+          ..write('scopeKey: $scopeKey, ')
           ..write('shiftId: $shiftId, ')
           ..write('startLocalDateTime: $startLocalDateTime, ')
           ..write('endLocalDateTime: $endLocalDateTime, ')
@@ -276,6 +310,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
 
   @override
   int get hashCode => Object.hash(
+    scopeKey,
     shiftId,
     startLocalDateTime,
     endLocalDateTime,
@@ -286,6 +321,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedShift &&
+          other.scopeKey == this.scopeKey &&
           other.shiftId == this.shiftId &&
           other.startLocalDateTime == this.startLocalDateTime &&
           other.endLocalDateTime == this.endLocalDateTime &&
@@ -294,6 +330,7 @@ class CachedShift extends DataClass implements Insertable<CachedShift> {
 }
 
 class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
+  final Value<String> scopeKey;
   final Value<String> shiftId;
   final Value<DateTime> startLocalDateTime;
   final Value<DateTime> endLocalDateTime;
@@ -301,6 +338,7 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
   final Value<DateTime> cachedAt;
   final Value<int> rowid;
   const CachedShiftsCompanion({
+    this.scopeKey = const Value.absent(),
     this.shiftId = const Value.absent(),
     this.startLocalDateTime = const Value.absent(),
     this.endLocalDateTime = const Value.absent(),
@@ -309,18 +347,21 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
     this.rowid = const Value.absent(),
   });
   CachedShiftsCompanion.insert({
+    required String scopeKey,
     required String shiftId,
     required DateTime startLocalDateTime,
     required DateTime endLocalDateTime,
     required String payloadJson,
     required DateTime cachedAt,
     this.rowid = const Value.absent(),
-  }) : shiftId = Value(shiftId),
+  }) : scopeKey = Value(scopeKey),
+       shiftId = Value(shiftId),
        startLocalDateTime = Value(startLocalDateTime),
        endLocalDateTime = Value(endLocalDateTime),
        payloadJson = Value(payloadJson),
        cachedAt = Value(cachedAt);
   static Insertable<CachedShift> custom({
+    Expression<String>? scopeKey,
     Expression<String>? shiftId,
     Expression<DateTime>? startLocalDateTime,
     Expression<DateTime>? endLocalDateTime,
@@ -329,6 +370,7 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (scopeKey != null) 'scope_key': scopeKey,
       if (shiftId != null) 'shift_id': shiftId,
       if (startLocalDateTime != null)
         'start_local_date_time': startLocalDateTime,
@@ -340,6 +382,7 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
   }
 
   CachedShiftsCompanion copyWith({
+    Value<String>? scopeKey,
     Value<String>? shiftId,
     Value<DateTime>? startLocalDateTime,
     Value<DateTime>? endLocalDateTime,
@@ -348,6 +391,7 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
     Value<int>? rowid,
   }) {
     return CachedShiftsCompanion(
+      scopeKey: scopeKey ?? this.scopeKey,
       shiftId: shiftId ?? this.shiftId,
       startLocalDateTime: startLocalDateTime ?? this.startLocalDateTime,
       endLocalDateTime: endLocalDateTime ?? this.endLocalDateTime,
@@ -360,6 +404,9 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (scopeKey.present) {
+      map['scope_key'] = Variable<String>(scopeKey.value);
+    }
     if (shiftId.present) {
       map['shift_id'] = Variable<String>(shiftId.value);
     }
@@ -386,6 +433,7 @@ class CachedShiftsCompanion extends UpdateCompanion<CachedShift> {
   @override
   String toString() {
     return (StringBuffer('CachedShiftsCompanion(')
+          ..write('scopeKey: $scopeKey, ')
           ..write('shiftId: $shiftId, ')
           ..write('startLocalDateTime: $startLocalDateTime, ')
           ..write('endLocalDateTime: $endLocalDateTime, ')
@@ -403,6 +451,17 @@ class $CachedShiftResourcesTable extends CachedShiftResources
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $CachedShiftResourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _scopeKeyMeta = const VerificationMeta(
+    'scopeKey',
+  );
+  @override
+  late final GeneratedColumn<String> scopeKey = GeneratedColumn<String>(
+    'scope_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _shiftIdMeta = const VerificationMeta(
     'shiftId',
   );
@@ -449,6 +508,7 @@ class $CachedShiftResourcesTable extends CachedShiftResources
   );
   @override
   List<GeneratedColumn> get $columns => [
+    scopeKey,
     shiftId,
     resourceType,
     payloadJson,
@@ -466,6 +526,14 @@ class $CachedShiftResourcesTable extends CachedShiftResources
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('scope_key')) {
+      context.handle(
+        _scopeKeyMeta,
+        scopeKey.isAcceptableOrUnknown(data['scope_key']!, _scopeKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeKeyMeta);
+    }
     if (data.containsKey('shift_id')) {
       context.handle(
         _shiftIdMeta,
@@ -508,11 +576,15 @@ class $CachedShiftResourcesTable extends CachedShiftResources
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {shiftId, resourceType};
+  Set<GeneratedColumn> get $primaryKey => {scopeKey, shiftId, resourceType};
   @override
   CachedShiftResource map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return CachedShiftResource(
+      scopeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope_key'],
+      )!,
       shiftId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}shift_id'],
@@ -540,11 +612,13 @@ class $CachedShiftResourcesTable extends CachedShiftResources
 
 class CachedShiftResource extends DataClass
     implements Insertable<CachedShiftResource> {
+  final String scopeKey;
   final String shiftId;
   final String resourceType;
   final String payloadJson;
   final DateTime cachedAt;
   const CachedShiftResource({
+    required this.scopeKey,
     required this.shiftId,
     required this.resourceType,
     required this.payloadJson,
@@ -553,6 +627,7 @@ class CachedShiftResource extends DataClass
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['scope_key'] = Variable<String>(scopeKey);
     map['shift_id'] = Variable<String>(shiftId);
     map['resource_type'] = Variable<String>(resourceType);
     map['payload_json'] = Variable<String>(payloadJson);
@@ -562,6 +637,7 @@ class CachedShiftResource extends DataClass
 
   CachedShiftResourcesCompanion toCompanion(bool nullToAbsent) {
     return CachedShiftResourcesCompanion(
+      scopeKey: Value(scopeKey),
       shiftId: Value(shiftId),
       resourceType: Value(resourceType),
       payloadJson: Value(payloadJson),
@@ -575,6 +651,7 @@ class CachedShiftResource extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CachedShiftResource(
+      scopeKey: serializer.fromJson<String>(json['scopeKey']),
       shiftId: serializer.fromJson<String>(json['shiftId']),
       resourceType: serializer.fromJson<String>(json['resourceType']),
       payloadJson: serializer.fromJson<String>(json['payloadJson']),
@@ -585,6 +662,7 @@ class CachedShiftResource extends DataClass
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'scopeKey': serializer.toJson<String>(scopeKey),
       'shiftId': serializer.toJson<String>(shiftId),
       'resourceType': serializer.toJson<String>(resourceType),
       'payloadJson': serializer.toJson<String>(payloadJson),
@@ -593,11 +671,13 @@ class CachedShiftResource extends DataClass
   }
 
   CachedShiftResource copyWith({
+    String? scopeKey,
     String? shiftId,
     String? resourceType,
     String? payloadJson,
     DateTime? cachedAt,
   }) => CachedShiftResource(
+    scopeKey: scopeKey ?? this.scopeKey,
     shiftId: shiftId ?? this.shiftId,
     resourceType: resourceType ?? this.resourceType,
     payloadJson: payloadJson ?? this.payloadJson,
@@ -605,6 +685,7 @@ class CachedShiftResource extends DataClass
   );
   CachedShiftResource copyWithCompanion(CachedShiftResourcesCompanion data) {
     return CachedShiftResource(
+      scopeKey: data.scopeKey.present ? data.scopeKey.value : this.scopeKey,
       shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
       resourceType: data.resourceType.present
           ? data.resourceType.value
@@ -619,6 +700,7 @@ class CachedShiftResource extends DataClass
   @override
   String toString() {
     return (StringBuffer('CachedShiftResource(')
+          ..write('scopeKey: $scopeKey, ')
           ..write('shiftId: $shiftId, ')
           ..write('resourceType: $resourceType, ')
           ..write('payloadJson: $payloadJson, ')
@@ -628,11 +710,13 @@ class CachedShiftResource extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(shiftId, resourceType, payloadJson, cachedAt);
+  int get hashCode =>
+      Object.hash(scopeKey, shiftId, resourceType, payloadJson, cachedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CachedShiftResource &&
+          other.scopeKey == this.scopeKey &&
           other.shiftId == this.shiftId &&
           other.resourceType == this.resourceType &&
           other.payloadJson == this.payloadJson &&
@@ -641,12 +725,14 @@ class CachedShiftResource extends DataClass
 
 class CachedShiftResourcesCompanion
     extends UpdateCompanion<CachedShiftResource> {
+  final Value<String> scopeKey;
   final Value<String> shiftId;
   final Value<String> resourceType;
   final Value<String> payloadJson;
   final Value<DateTime> cachedAt;
   final Value<int> rowid;
   const CachedShiftResourcesCompanion({
+    this.scopeKey = const Value.absent(),
     this.shiftId = const Value.absent(),
     this.resourceType = const Value.absent(),
     this.payloadJson = const Value.absent(),
@@ -654,16 +740,19 @@ class CachedShiftResourcesCompanion
     this.rowid = const Value.absent(),
   });
   CachedShiftResourcesCompanion.insert({
+    required String scopeKey,
     required String shiftId,
     required String resourceType,
     required String payloadJson,
     required DateTime cachedAt,
     this.rowid = const Value.absent(),
-  }) : shiftId = Value(shiftId),
+  }) : scopeKey = Value(scopeKey),
+       shiftId = Value(shiftId),
        resourceType = Value(resourceType),
        payloadJson = Value(payloadJson),
        cachedAt = Value(cachedAt);
   static Insertable<CachedShiftResource> custom({
+    Expression<String>? scopeKey,
     Expression<String>? shiftId,
     Expression<String>? resourceType,
     Expression<String>? payloadJson,
@@ -671,6 +760,7 @@ class CachedShiftResourcesCompanion
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (scopeKey != null) 'scope_key': scopeKey,
       if (shiftId != null) 'shift_id': shiftId,
       if (resourceType != null) 'resource_type': resourceType,
       if (payloadJson != null) 'payload_json': payloadJson,
@@ -680,6 +770,7 @@ class CachedShiftResourcesCompanion
   }
 
   CachedShiftResourcesCompanion copyWith({
+    Value<String>? scopeKey,
     Value<String>? shiftId,
     Value<String>? resourceType,
     Value<String>? payloadJson,
@@ -687,6 +778,7 @@ class CachedShiftResourcesCompanion
     Value<int>? rowid,
   }) {
     return CachedShiftResourcesCompanion(
+      scopeKey: scopeKey ?? this.scopeKey,
       shiftId: shiftId ?? this.shiftId,
       resourceType: resourceType ?? this.resourceType,
       payloadJson: payloadJson ?? this.payloadJson,
@@ -698,6 +790,9 @@ class CachedShiftResourcesCompanion
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (scopeKey.present) {
+      map['scope_key'] = Variable<String>(scopeKey.value);
+    }
     if (shiftId.present) {
       map['shift_id'] = Variable<String>(shiftId.value);
     }
@@ -719,6 +814,7 @@ class CachedShiftResourcesCompanion
   @override
   String toString() {
     return (StringBuffer('CachedShiftResourcesCompanion(')
+          ..write('scopeKey: $scopeKey, ')
           ..write('shiftId: $shiftId, ')
           ..write('resourceType: $resourceType, ')
           ..write('payloadJson: $payloadJson, ')
@@ -739,6 +835,17 @@ class $SyncQueueEntriesTable extends SyncQueueEntries
   @override
   late final GeneratedColumn<String> id = GeneratedColumn<String>(
     'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scopeKeyMeta = const VerificationMeta(
+    'scopeKey',
+  );
+  @override
+  late final GeneratedColumn<String> scopeKey = GeneratedColumn<String>(
+    'scope_key',
     aliasedName,
     false,
     type: DriftSqlType.string,
@@ -865,6 +972,7 @@ class $SyncQueueEntriesTable extends SyncQueueEntries
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    scopeKey,
     operationType,
     shiftId,
     entityId,
@@ -893,6 +1001,14 @@ class $SyncQueueEntriesTable extends SyncQueueEntries
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('scope_key')) {
+      context.handle(
+        _scopeKeyMeta,
+        scopeKey.isAcceptableOrUnknown(data['scope_key']!, _scopeKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeKeyMeta);
     }
     if (data.containsKey('operation_type')) {
       context.handle(
@@ -992,6 +1108,10 @@ class $SyncQueueEntriesTable extends SyncQueueEntries
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      scopeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope_key'],
+      )!,
       operationType: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}operation_type'],
@@ -1047,6 +1167,7 @@ class $SyncQueueEntriesTable extends SyncQueueEntries
 
 class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   final String id;
+  final String scopeKey;
   final String operationType;
   final String shiftId;
   final String? entityId;
@@ -1060,6 +1181,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   final String? lastError;
   const SyncQueueEntry({
     required this.id,
+    required this.scopeKey,
     required this.operationType,
     required this.shiftId,
     this.entityId,
@@ -1076,6 +1198,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    map['scope_key'] = Variable<String>(scopeKey);
     map['operation_type'] = Variable<String>(operationType);
     map['shift_id'] = Variable<String>(shiftId);
     if (!nullToAbsent || entityId != null) {
@@ -1101,6 +1224,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   SyncQueueEntriesCompanion toCompanion(bool nullToAbsent) {
     return SyncQueueEntriesCompanion(
       id: Value(id),
+      scopeKey: Value(scopeKey),
       operationType: Value(operationType),
       shiftId: Value(shiftId),
       entityId: entityId == null && nullToAbsent
@@ -1130,6 +1254,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return SyncQueueEntry(
       id: serializer.fromJson<String>(json['id']),
+      scopeKey: serializer.fromJson<String>(json['scopeKey']),
       operationType: serializer.fromJson<String>(json['operationType']),
       shiftId: serializer.fromJson<String>(json['shiftId']),
       entityId: serializer.fromJson<String?>(json['entityId']),
@@ -1148,6 +1273,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'scopeKey': serializer.toJson<String>(scopeKey),
       'operationType': serializer.toJson<String>(operationType),
       'shiftId': serializer.toJson<String>(shiftId),
       'entityId': serializer.toJson<String?>(entityId),
@@ -1164,6 +1290,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
 
   SyncQueueEntry copyWith({
     String? id,
+    String? scopeKey,
     String? operationType,
     String? shiftId,
     Value<String?> entityId = const Value.absent(),
@@ -1177,6 +1304,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
     Value<String?> lastError = const Value.absent(),
   }) => SyncQueueEntry(
     id: id ?? this.id,
+    scopeKey: scopeKey ?? this.scopeKey,
     operationType: operationType ?? this.operationType,
     shiftId: shiftId ?? this.shiftId,
     entityId: entityId.present ? entityId.value : this.entityId,
@@ -1194,6 +1322,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   SyncQueueEntry copyWithCompanion(SyncQueueEntriesCompanion data) {
     return SyncQueueEntry(
       id: data.id.present ? data.id.value : this.id,
+      scopeKey: data.scopeKey.present ? data.scopeKey.value : this.scopeKey,
       operationType: data.operationType.present
           ? data.operationType.value
           : this.operationType,
@@ -1218,6 +1347,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   String toString() {
     return (StringBuffer('SyncQueueEntry(')
           ..write('id: $id, ')
+          ..write('scopeKey: $scopeKey, ')
           ..write('operationType: $operationType, ')
           ..write('shiftId: $shiftId, ')
           ..write('entityId: $entityId, ')
@@ -1236,6 +1366,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
   @override
   int get hashCode => Object.hash(
     id,
+    scopeKey,
     operationType,
     shiftId,
     entityId,
@@ -1253,6 +1384,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
       identical(this, other) ||
       (other is SyncQueueEntry &&
           other.id == this.id &&
+          other.scopeKey == this.scopeKey &&
           other.operationType == this.operationType &&
           other.shiftId == this.shiftId &&
           other.entityId == this.entityId &&
@@ -1268,6 +1400,7 @@ class SyncQueueEntry extends DataClass implements Insertable<SyncQueueEntry> {
 
 class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
   final Value<String> id;
+  final Value<String> scopeKey;
   final Value<String> operationType;
   final Value<String> shiftId;
   final Value<String?> entityId;
@@ -1282,6 +1415,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
   final Value<int> rowid;
   const SyncQueueEntriesCompanion({
     this.id = const Value.absent(),
+    this.scopeKey = const Value.absent(),
     this.operationType = const Value.absent(),
     this.shiftId = const Value.absent(),
     this.entityId = const Value.absent(),
@@ -1297,6 +1431,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
   });
   SyncQueueEntriesCompanion.insert({
     required String id,
+    required String scopeKey,
     required String operationType,
     required String shiftId,
     this.entityId = const Value.absent(),
@@ -1310,6 +1445,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
     this.lastError = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
+       scopeKey = Value(scopeKey),
        operationType = Value(operationType),
        shiftId = Value(shiftId),
        method = Value(method),
@@ -1317,6 +1453,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
        createdAt = Value(createdAt);
   static Insertable<SyncQueueEntry> custom({
     Expression<String>? id,
+    Expression<String>? scopeKey,
     Expression<String>? operationType,
     Expression<String>? shiftId,
     Expression<String>? entityId,
@@ -1332,6 +1469,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (scopeKey != null) 'scope_key': scopeKey,
       if (operationType != null) 'operation_type': operationType,
       if (shiftId != null) 'shift_id': shiftId,
       if (entityId != null) 'entity_id': entityId,
@@ -1349,6 +1487,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
 
   SyncQueueEntriesCompanion copyWith({
     Value<String>? id,
+    Value<String>? scopeKey,
     Value<String>? operationType,
     Value<String>? shiftId,
     Value<String?>? entityId,
@@ -1364,6 +1503,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
   }) {
     return SyncQueueEntriesCompanion(
       id: id ?? this.id,
+      scopeKey: scopeKey ?? this.scopeKey,
       operationType: operationType ?? this.operationType,
       shiftId: shiftId ?? this.shiftId,
       entityId: entityId ?? this.entityId,
@@ -1384,6 +1524,9 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (scopeKey.present) {
+      map['scope_key'] = Variable<String>(scopeKey.value);
     }
     if (operationType.present) {
       map['operation_type'] = Variable<String>(operationType.value);
@@ -1428,6 +1571,7 @@ class SyncQueueEntriesCompanion extends UpdateCompanion<SyncQueueEntry> {
   String toString() {
     return (StringBuffer('SyncQueueEntriesCompanion(')
           ..write('id: $id, ')
+          ..write('scopeKey: $scopeKey, ')
           ..write('operationType: $operationType, ')
           ..write('shiftId: $shiftId, ')
           ..write('entityId: $entityId, ')
@@ -1467,6 +1611,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 
 typedef $$CachedShiftsTableCreateCompanionBuilder =
     CachedShiftsCompanion Function({
+      required String scopeKey,
       required String shiftId,
       required DateTime startLocalDateTime,
       required DateTime endLocalDateTime,
@@ -1476,6 +1621,7 @@ typedef $$CachedShiftsTableCreateCompanionBuilder =
     });
 typedef $$CachedShiftsTableUpdateCompanionBuilder =
     CachedShiftsCompanion Function({
+      Value<String> scopeKey,
       Value<String> shiftId,
       Value<DateTime> startLocalDateTime,
       Value<DateTime> endLocalDateTime,
@@ -1493,6 +1639,11 @@ class $$CachedShiftsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get shiftId => $composableBuilder(
     column: $table.shiftId,
     builder: (column) => ColumnFilters(column),
@@ -1528,6 +1679,11 @@ class $$CachedShiftsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get shiftId => $composableBuilder(
     column: $table.shiftId,
     builder: (column) => ColumnOrderings(column),
@@ -1563,6 +1719,9 @@ class $$CachedShiftsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get scopeKey =>
+      $composableBuilder(column: $table.scopeKey, builder: (column) => column);
+
   GeneratedColumn<String> get shiftId =>
       $composableBuilder(column: $table.shiftId, builder: (column) => column);
 
@@ -1616,6 +1775,7 @@ class $$CachedShiftsTableTableManager
               $$CachedShiftsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> scopeKey = const Value.absent(),
                 Value<String> shiftId = const Value.absent(),
                 Value<DateTime> startLocalDateTime = const Value.absent(),
                 Value<DateTime> endLocalDateTime = const Value.absent(),
@@ -1623,6 +1783,7 @@ class $$CachedShiftsTableTableManager
                 Value<DateTime> cachedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedShiftsCompanion(
+                scopeKey: scopeKey,
                 shiftId: shiftId,
                 startLocalDateTime: startLocalDateTime,
                 endLocalDateTime: endLocalDateTime,
@@ -1632,6 +1793,7 @@ class $$CachedShiftsTableTableManager
               ),
           createCompanionCallback:
               ({
+                required String scopeKey,
                 required String shiftId,
                 required DateTime startLocalDateTime,
                 required DateTime endLocalDateTime,
@@ -1639,6 +1801,7 @@ class $$CachedShiftsTableTableManager
                 required DateTime cachedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedShiftsCompanion.insert(
+                scopeKey: scopeKey,
                 shiftId: shiftId,
                 startLocalDateTime: startLocalDateTime,
                 endLocalDateTime: endLocalDateTime,
@@ -1673,6 +1836,7 @@ typedef $$CachedShiftsTableProcessedTableManager =
     >;
 typedef $$CachedShiftResourcesTableCreateCompanionBuilder =
     CachedShiftResourcesCompanion Function({
+      required String scopeKey,
       required String shiftId,
       required String resourceType,
       required String payloadJson,
@@ -1681,6 +1845,7 @@ typedef $$CachedShiftResourcesTableCreateCompanionBuilder =
     });
 typedef $$CachedShiftResourcesTableUpdateCompanionBuilder =
     CachedShiftResourcesCompanion Function({
+      Value<String> scopeKey,
       Value<String> shiftId,
       Value<String> resourceType,
       Value<String> payloadJson,
@@ -1697,6 +1862,11 @@ class $$CachedShiftResourcesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get shiftId => $composableBuilder(
     column: $table.shiftId,
     builder: (column) => ColumnFilters(column),
@@ -1727,6 +1897,11 @@ class $$CachedShiftResourcesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get shiftId => $composableBuilder(
     column: $table.shiftId,
     builder: (column) => ColumnOrderings(column),
@@ -1757,6 +1932,9 @@ class $$CachedShiftResourcesTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get scopeKey =>
+      $composableBuilder(column: $table.scopeKey, builder: (column) => column);
+
   GeneratedColumn<String> get shiftId =>
       $composableBuilder(column: $table.shiftId, builder: (column) => column);
 
@@ -1817,12 +1995,14 @@ class $$CachedShiftResourcesTableTableManager
               ),
           updateCompanionCallback:
               ({
+                Value<String> scopeKey = const Value.absent(),
                 Value<String> shiftId = const Value.absent(),
                 Value<String> resourceType = const Value.absent(),
                 Value<String> payloadJson = const Value.absent(),
                 Value<DateTime> cachedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachedShiftResourcesCompanion(
+                scopeKey: scopeKey,
                 shiftId: shiftId,
                 resourceType: resourceType,
                 payloadJson: payloadJson,
@@ -1831,12 +2011,14 @@ class $$CachedShiftResourcesTableTableManager
               ),
           createCompanionCallback:
               ({
+                required String scopeKey,
                 required String shiftId,
                 required String resourceType,
                 required String payloadJson,
                 required DateTime cachedAt,
                 Value<int> rowid = const Value.absent(),
               }) => CachedShiftResourcesCompanion.insert(
+                scopeKey: scopeKey,
                 shiftId: shiftId,
                 resourceType: resourceType,
                 payloadJson: payloadJson,
@@ -1875,6 +2057,7 @@ typedef $$CachedShiftResourcesTableProcessedTableManager =
 typedef $$SyncQueueEntriesTableCreateCompanionBuilder =
     SyncQueueEntriesCompanion Function({
       required String id,
+      required String scopeKey,
       required String operationType,
       required String shiftId,
       Value<String?> entityId,
@@ -1891,6 +2074,7 @@ typedef $$SyncQueueEntriesTableCreateCompanionBuilder =
 typedef $$SyncQueueEntriesTableUpdateCompanionBuilder =
     SyncQueueEntriesCompanion Function({
       Value<String> id,
+      Value<String> scopeKey,
       Value<String> operationType,
       Value<String> shiftId,
       Value<String?> entityId,
@@ -1916,6 +2100,11 @@ class $$SyncQueueEntriesTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1989,6 +2178,11 @@ class $$SyncQueueEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get operationType => $composableBuilder(
     column: $table.operationType,
     builder: (column) => ColumnOrderings(column),
@@ -2056,6 +2250,9 @@ class $$SyncQueueEntriesTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get scopeKey =>
+      $composableBuilder(column: $table.scopeKey, builder: (column) => column);
 
   GeneratedColumn<String> get operationType => $composableBuilder(
     column: $table.operationType,
@@ -2135,6 +2332,7 @@ class $$SyncQueueEntriesTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String> scopeKey = const Value.absent(),
                 Value<String> operationType = const Value.absent(),
                 Value<String> shiftId = const Value.absent(),
                 Value<String?> entityId = const Value.absent(),
@@ -2149,6 +2347,7 @@ class $$SyncQueueEntriesTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => SyncQueueEntriesCompanion(
                 id: id,
+                scopeKey: scopeKey,
                 operationType: operationType,
                 shiftId: shiftId,
                 entityId: entityId,
@@ -2165,6 +2364,7 @@ class $$SyncQueueEntriesTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                required String scopeKey,
                 required String operationType,
                 required String shiftId,
                 Value<String?> entityId = const Value.absent(),
@@ -2179,6 +2379,7 @@ class $$SyncQueueEntriesTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => SyncQueueEntriesCompanion.insert(
                 id: id,
+                scopeKey: scopeKey,
                 operationType: operationType,
                 shiftId: shiftId,
                 entityId: entityId,

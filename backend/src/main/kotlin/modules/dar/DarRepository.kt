@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Instant
@@ -134,6 +135,13 @@ class DarRepository {
             )
         }
 
+    /**
+     * Idempotent create keyed by the resource UUID supplied by Mobile.
+     *
+     * insertIgnore makes the database primary key authoritative. If a retry
+     * arrives after the first request committed but its response was lost, the
+     * INSERT becomes a no-op and we return the already-created entry.
+     */
     suspend fun create(
         companyId: UUID,
         shiftId: UUID,
@@ -142,19 +150,17 @@ class DarRepository {
         priority: DarPriority,
         occurredAt: Instant,
         notes: String,
-    ): DarEntryWithAttachments =
+        entryId: UUID = UUID.randomUUID(),
+    ): DarEntryWithAttachments? =
         dbQuery {
-            val id =
-                UUID.randomUUID()
-
             val now =
                 OffsetDateTime.now(
                     ZoneOffset.UTC,
                 )
 
-            DarEntriesTable.insert {
+            DarEntriesTable.insertIgnore {
                 it[DarEntriesTable.id] =
-                    id
+                    entryId
                 it[DarEntriesTable.companyId] =
                     companyId
                 it[DarEntriesTable.shiftId] =
@@ -178,18 +184,27 @@ class DarRepository {
                     now
             }
 
+            val entry =
+                DarEntriesTable
+                    .selectAll()
+                    .where {
+                        (DarEntriesTable.id eq entryId) and
+                                (DarEntriesTable.companyId eq companyId) and
+                                (DarEntriesTable.shiftId eq shiftId) and
+                                (DarEntriesTable.employeeId eq employeeId)
+                    }
+                    .singleOrNull()
+                    ?.toDarEntry()
+                    ?: return@dbQuery null
+
             DarEntryWithAttachments(
-                entry =
-                    DarEntriesTable
-                        .selectAll()
-                        .where {
-                            DarEntriesTable.id eq
-                                    id
-                        }
-                        .single()
-                        .toDarEntry(),
+                entry = entry,
                 attachments =
-                    emptyList(),
+                    findAttachmentsInTransaction(
+                        companyId = companyId,
+                        shiftId = shiftId,
+                        entryId = entryId,
+                    ),
             )
         }
 

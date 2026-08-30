@@ -6,6 +6,11 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class MobileIncidentReportRequest(
+    /**
+     * Optional client-generated UUID used only by createDraft.
+     * Retries with the same value are idempotent.
+     */
+    val clientGeneratedId: String? = null,
     val incidentType: String,
     val severity: String,
     val occurredAt: String,

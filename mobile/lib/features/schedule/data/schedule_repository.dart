@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/offline/connectivity/connectivity_controller.dart';
 import '../../../core/offline/database/app_database.dart';
+import '../../../core/offline/scope/offline_scope_provider.dart';
 import '../../../core/offline/sync/offline_mutation_queue.dart';
 import '../../../core/offline/sync/sync_operation.dart';
 import '../../dar/models/dar_entry.dart';
@@ -21,15 +24,18 @@ class ScheduleRepository {
     required AppDatabase database,
     required ConnectivityController connectivityController,
     required OfflineMutationQueue mutationQueue,
+    required OfflineScopeProvider scopeProvider,
   })  : _apiClient = apiClient,
         _database = database,
         _connectivityController = connectivityController,
-        _mutationQueue = mutationQueue;
+        _mutationQueue = mutationQueue,
+        _scopeProvider = scopeProvider;
 
   final ApiClient _apiClient;
   final AppDatabase _database;
   final ConnectivityController _connectivityController;
   final OfflineMutationQueue _mutationQueue;
+  final OfflineScopeProvider _scopeProvider;
 
   static const _postOrdersResource = 'post_orders';
   static const _tasksResource = 'tasks';
@@ -63,11 +69,15 @@ class ScheduleRepository {
 
       // Cache only after a successful server response. A backend validation or
       // authentication error must never be disguised as offline data.
-      await _database.cacheShifts(
-        from: from,
-        to: to,
-        payloads: payloads,
-      );
+      final scopeKey = _scopeProvider.currentScopeKey;
+      if (scopeKey != null) {
+        await _database.cacheShifts(
+          scopeKey: scopeKey,
+          from: from,
+          to: to,
+          payloads: payloads,
+        );
+      }
 
       return payloads
           .map(EmployeeShift.fromJson)
@@ -79,7 +89,11 @@ class ScheduleRepository {
 
       // statusCode 0 is ApiClient's normalized transport/network failure.
       // In that one case we can safely fall back to the last server snapshot.
+      final scopeKey = _scopeProvider.currentScopeKey;
+      if (scopeKey == null) rethrow;
+
       final cached = await _database.getCachedShifts(
+        scopeKey: scopeKey,
         from: from,
         to: to,
       );
@@ -199,6 +213,11 @@ class ScheduleRepository {
         .toList(growable: false);
   }
 
+  /// Creates a DAR entry online or durably queues it when transport is absent.
+  ///
+  /// The UUID is generated before the POST and sent as clientGeneratedId.
+  /// The backend uses that UUID as the resource primary key, making replay
+  /// idempotent after a lost response or an offline restart.
   Future<DarEntry> createDarEntry({
     required String shiftId,
     required DarActivityType activityType,
@@ -206,40 +225,110 @@ class ScheduleRepository {
     required DateTime occurredAt,
     required String notes,
   }) async {
-    final response = await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/dar',
-      body: {
-        'activityType': activityType.apiValue,
-        'priority': priority.apiValue,
-        'occurredAt':
-            occurredAt.toUtc().toIso8601String(),
-        'notes': notes.trim(),
-      },
-    );
+    final entryId = _newUuidV4();
+    final path = '/api/v1/mobile/me/shifts/$shiftId/dar';
+    final body = {
+      'clientGeneratedId': entryId,
+      'activityType': activityType.apiValue,
+      'priority': priority.apiValue,
+      'occurredAt': occurredAt.toUtc().toIso8601String(),
+      'notes': notes.trim(),
+    };
 
-    return DarEntry.fromJson(response);
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.createDar, shiftId: shiftId, entityId: entryId,
+        method: 'POST', path: path, body: body,
+      );
+      final optimistic = _optimisticDarCreate(id: entryId, activityType: activityType, priority: priority, occurredAt: occurredAt, notes: notes);
+      await _cacheDarEntry(shiftId, optimistic);
+      return optimistic;
+    }
+
+    try {
+      final response = await _apiClient.post(path, body: body);
+      final created = DarEntry.fromJson(response);
+      await _cacheDarEntry(shiftId, created);
+      return created;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.createDar, shiftId: shiftId, entityId: entryId,
+        method: 'POST', path: path, body: body,
+      );
+      final optimistic = _optimisticDarCreate(id: entryId, activityType: activityType, priority: priority, occurredAt: occurredAt, notes: notes);
+      await _cacheDarEntry(shiftId, optimistic);
+      return optimistic;
+    }
   }
 
+  /// Updates an existing DAR entry online or queues the PUT when transport is
+  /// unavailable. Creation remains online-only until backend idempotency exists.
   Future<DarEntry> updateDarEntry({
     required String shiftId,
-    required String entryId,
+    required DarEntry existing,
     required DarActivityType activityType,
     required DarPriority priority,
     required DateTime occurredAt,
     required String notes,
   }) async {
-    final response = await _apiClient.put(
-      '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId',
-      body: {
-        'activityType': activityType.apiValue,
-        'priority': priority.apiValue,
-        'occurredAt':
-            occurredAt.toUtc().toIso8601String(),
-        'notes': notes.trim(),
-      },
-    );
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/dar/${existing.id}';
+    final body = {
+      'activityType': activityType.apiValue,
+      'priority': priority.apiValue,
+      'occurredAt': occurredAt.toUtc().toIso8601String(),
+      'notes': notes.trim(),
+    };
 
-    return DarEntry.fromJson(response);
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.updateDar,
+        shiftId: shiftId,
+        entityId: existing.id,
+        method: 'PUT',
+        path: path,
+        body: body,
+      );
+
+      final optimistic = _optimisticDarUpdate(
+        existing: existing,
+        activityType: activityType,
+        priority: priority,
+        occurredAt: occurredAt,
+        notes: notes,
+      );
+      await _cacheDarEntry(shiftId, optimistic);
+      return optimistic;
+    }
+
+    try {
+      final response = await _apiClient.put(path, body: body);
+      final updated = DarEntry.fromJson(response);
+      await _cacheDarEntry(shiftId, updated);
+      return updated;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.updateDar,
+        shiftId: shiftId,
+        entityId: existing.id,
+        method: 'PUT',
+        path: path,
+        body: body,
+      );
+
+      final optimistic = _optimisticDarUpdate(
+        existing: existing,
+        activityType: activityType,
+        priority: priority,
+        occurredAt: occurredAt,
+        notes: notes,
+      );
+      await _cacheDarEntry(shiftId, optimistic);
+      return optimistic;
+    }
   }
 
   Future<DarAttachment> uploadDarAttachment({
@@ -296,6 +385,9 @@ class ScheduleRepository {
         .toList(growable: false);
   }
 
+  /// Creates an Incident DRAFT online or queues it durably while offline.
+  /// The local UUID becomes the real server resource ID, so later queued PUTs
+  /// can safely reference the DRAFT before the POST has reached the server.
   Future<IncidentReport> createIncidentReport({
     required String shiftId,
     required IncidentType incidentType,
@@ -306,29 +398,51 @@ class ScheduleRepository {
     required String description,
     required String? actionTaken,
   }) async {
-    final response = await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/incident-reports',
-      body: {
-        'incidentType': incidentType.apiValue,
-        'severity': severity.apiValue,
-        'occurredAt':
-            occurredAt.toUtc().toIso8601String(),
-        'locationDetails':
-            locationDetails?.trim(),
-        'personsInvolved':
-            personsInvolved?.trim(),
-        'description': description.trim(),
-        'actionTaken':
-            actionTaken?.trim(),
-      },
-    );
+    final reportId = _newUuidV4();
+    final path = '/api/v1/mobile/me/shifts/$shiftId/incident-reports';
+    final body = {
+      'clientGeneratedId': reportId,
+      'incidentType': incidentType.apiValue,
+      'severity': severity.apiValue,
+      'occurredAt': occurredAt.toUtc().toIso8601String(),
+      'locationDetails': locationDetails?.trim(),
+      'personsInvolved': personsInvolved?.trim(),
+      'description': description.trim(),
+      'actionTaken': actionTaken?.trim(),
+    };
 
-    return IncidentReport.fromJson(response);
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.createIncidentDraft, shiftId: shiftId, entityId: reportId,
+        method: 'POST', path: path, body: body,
+      );
+      final optimistic = _optimisticIncidentCreate(id: reportId, incidentType: incidentType, severity: severity, occurredAt: occurredAt, locationDetails: locationDetails, personsInvolved: personsInvolved, description: description, actionTaken: actionTaken);
+      await _cacheIncidentReport(shiftId, optimistic);
+      return optimistic;
+    }
+
+    try {
+      final response = await _apiClient.post(path, body: body);
+      final created = IncidentReport.fromJson(response);
+      await _cacheIncidentReport(shiftId, created);
+      return created;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.createIncidentDraft, shiftId: shiftId, entityId: reportId,
+        method: 'POST', path: path, body: body,
+      );
+      final optimistic = _optimisticIncidentCreate(id: reportId, incidentType: incidentType, severity: severity, occurredAt: occurredAt, locationDetails: locationDetails, personsInvolved: personsInvolved, description: description, actionTaken: actionTaken);
+      await _cacheIncidentReport(shiftId, optimistic);
+      return optimistic;
+    }
   }
 
+  /// Updates an existing DRAFT online or queues the PUT during a transport
+  /// outage. Creating a new report and submitting remain online-only.
   Future<IncidentReport> updateIncidentReport({
     required String shiftId,
-    required String reportId,
+    required IncidentReport existing,
     required IncidentType incidentType,
     required IncidentSeverity severity,
     required DateTime occurredAt,
@@ -337,24 +451,72 @@ class ScheduleRepository {
     required String description,
     required String? actionTaken,
   }) async {
-    final response = await _apiClient.put(
-      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId',
-      body: {
-        'incidentType': incidentType.apiValue,
-        'severity': severity.apiValue,
-        'occurredAt':
-            occurredAt.toUtc().toIso8601String(),
-        'locationDetails':
-            locationDetails?.trim(),
-        'personsInvolved':
-            personsInvolved?.trim(),
-        'description': description.trim(),
-        'actionTaken':
-            actionTaken?.trim(),
-      },
-    );
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/incident-reports/${existing.id}';
+    final body = {
+      'incidentType': incidentType.apiValue,
+      'severity': severity.apiValue,
+      'occurredAt': occurredAt.toUtc().toIso8601String(),
+      'locationDetails': locationDetails?.trim(),
+      'personsInvolved': personsInvolved?.trim(),
+      'description': description.trim(),
+      'actionTaken': actionTaken?.trim(),
+    };
 
-    return IncidentReport.fromJson(response);
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.updateIncidentDraft,
+        shiftId: shiftId,
+        entityId: existing.id,
+        method: 'PUT',
+        path: path,
+        body: body,
+      );
+
+      final optimistic = _optimisticIncidentUpdate(
+        existing: existing,
+        incidentType: incidentType,
+        severity: severity,
+        occurredAt: occurredAt,
+        locationDetails: locationDetails,
+        personsInvolved: personsInvolved,
+        description: description,
+        actionTaken: actionTaken,
+      );
+      await _cacheIncidentReport(shiftId, optimistic);
+      return optimistic;
+    }
+
+    try {
+      final response = await _apiClient.put(path, body: body);
+      final updated = IncidentReport.fromJson(response);
+      await _cacheIncidentReport(shiftId, updated);
+      return updated;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.updateIncidentDraft,
+        shiftId: shiftId,
+        entityId: existing.id,
+        method: 'PUT',
+        path: path,
+        body: body,
+      );
+
+      final optimistic = _optimisticIncidentUpdate(
+        existing: existing,
+        incidentType: incidentType,
+        severity: severity,
+        occurredAt: occurredAt,
+        locationDetails: locationDetails,
+        personsInvolved: personsInvolved,
+        description: description,
+        actionTaken: actionTaken,
+      );
+      await _cacheIncidentReport(shiftId, optimistic);
+      return optimistic;
+    }
   }
 
   Future<IncidentReport> submitIncidentReport({
@@ -533,11 +695,15 @@ class ScheduleRepository {
           .map((item) => item as Map<String, dynamic>)
           .toList(growable: false);
 
-      await _database.cacheShiftResource(
-        shiftId: shiftId,
-        resourceType: resourceType,
-        payloads: payloads,
-      );
+      final scopeKey = _scopeProvider.currentScopeKey;
+      if (scopeKey != null) {
+        await _database.cacheShiftResource(
+          scopeKey: scopeKey,
+          shiftId: shiftId,
+          resourceType: resourceType,
+          payloads: payloads,
+        );
+      }
 
       return payloads;
     } on ApiException catch (error) {
@@ -545,7 +711,11 @@ class ScheduleRepository {
         rethrow;
       }
 
+      final scopeKey = _scopeProvider.currentScopeKey;
+      if (scopeKey == null) rethrow;
+
       final cached = await _database.getCachedShiftResource(
+        scopeKey: scopeKey,
         shiftId: shiftId,
         resourceType: resourceType,
       );
@@ -679,7 +849,11 @@ class ScheduleRepository {
     required bool Function(Map<String, dynamic>) matches,
     required Map<String, dynamic> replacement,
   }) async {
+    final scopeKey = _scopeProvider.currentScopeKey;
+    if (scopeKey == null) return;
+
     final cached = await _database.getCachedShiftResource(
+      scopeKey: scopeKey,
       shiftId: shiftId,
       resourceType: resourceType,
     );
@@ -698,9 +872,158 @@ class ScheduleRepository {
     }
 
     await _database.cacheShiftResource(
+      scopeKey: scopeKey,
       shiftId: shiftId,
       resourceType: resourceType,
       payloads: next,
+    );
+  }
+
+  Future<void> _cacheDarEntry(
+    String shiftId,
+    DarEntry value,
+  ) {
+    return _replaceCachedResourceItem(
+      shiftId: shiftId,
+      resourceType: _darResource,
+      matches: (item) => item['id'] == value.id,
+      replacement: _darEntryToJson(value),
+    );
+  }
+
+  Future<void> _cacheIncidentReport(
+    String shiftId,
+    IncidentReport value,
+  ) {
+    return _replaceCachedResourceItem(
+      shiftId: shiftId,
+      resourceType: _incidentReportsResource,
+      matches: (item) => item['id'] == value.id,
+      replacement: _incidentReportToJson(value),
+    );
+  }
+
+  Map<String, dynamic> _darEntryToJson(DarEntry value) => {
+        'id': value.id,
+        'activityType': value.activityType.apiValue,
+        'priority': value.priority.apiValue,
+        'occurredAt': value.occurredAt.toUtc().toIso8601String(),
+        'notes': value.notes,
+        'createdAt': value.createdAt.toUtc().toIso8601String(),
+        'updatedAt': value.updatedAt.toUtc().toIso8601String(),
+        'attachments': value.attachments
+            .map(
+              (attachment) => {
+                'id': attachment.id,
+                'attachmentType':
+                    attachment.isPhoto ? 'PHOTO' : 'FILE',
+                'originalFileName': attachment.originalFileName,
+                'mimeType': attachment.mimeType,
+                'fileSizeBytes': attachment.fileSizeBytes,
+                'createdAt':
+                    attachment.createdAt.toUtc().toIso8601String(),
+              },
+            )
+            .toList(growable: false),
+      };
+
+  Map<String, dynamic> _incidentReportToJson(
+    IncidentReport value,
+  ) =>
+      {
+        'id': value.id,
+        'incidentType': value.incidentType.apiValue,
+        'severity': value.severity.apiValue,
+        'status': value.status.apiValue,
+        'occurredAt': value.occurredAt.toUtc().toIso8601String(),
+        'locationDetails': value.locationDetails,
+        'personsInvolved': value.personsInvolved,
+        'description': value.description,
+        'actionTaken': value.actionTaken,
+        'submittedAt': value.submittedAt?.toUtc().toIso8601String(),
+        'createdAt': value.createdAt.toUtc().toIso8601String(),
+        'updatedAt': value.updatedAt.toUtc().toIso8601String(),
+        'attachments': value.attachments
+            .map(
+              (attachment) => {
+                'id': attachment.id,
+                'attachmentType':
+                    attachment.attachmentType ==
+                            IncidentAttachmentType.photo
+                        ? 'PHOTO'
+                        : 'FILE',
+                'originalFileName': attachment.originalFileName,
+                'mimeType': attachment.mimeType,
+                'fileSizeBytes': attachment.fileSizeBytes,
+                'createdAt':
+                    attachment.createdAt.toUtc().toIso8601String(),
+              },
+            )
+            .toList(growable: false),
+      };
+
+  DarEntry _optimisticDarCreate({
+    required String id, required DarActivityType activityType, required DarPriority priority,
+    required DateTime occurredAt, required String notes,
+  }) {
+    final now = DateTime.now();
+    return DarEntry(id: id, activityType: activityType, priority: priority, occurredAt: occurredAt, notes: notes.trim(), createdAt: now, updatedAt: now, attachments: const []);
+  }
+
+  IncidentReport _optimisticIncidentCreate({
+    required String id, required IncidentType incidentType, required IncidentSeverity severity,
+    required DateTime occurredAt, required String? locationDetails, required String? personsInvolved,
+    required String description, required String? actionTaken,
+  }) {
+    final now = DateTime.now();
+    return IncidentReport(id: id, incidentType: incidentType, severity: severity, status: IncidentReportStatus.draft, occurredAt: occurredAt, locationDetails: locationDetails?.trim(), personsInvolved: personsInvolved?.trim(), description: description.trim(), actionTaken: actionTaken?.trim(), submittedAt: null, createdAt: now, updatedAt: now, attachments: const []);
+  }
+
+  DarEntry _optimisticDarUpdate({
+    required DarEntry existing,
+    required DarActivityType activityType,
+    required DarPriority priority,
+    required DateTime occurredAt,
+    required String notes,
+  }) {
+    return DarEntry(
+      id: existing.id,
+      activityType: activityType,
+      priority: priority,
+      occurredAt: occurredAt,
+      notes: notes.trim(),
+      createdAt: existing.createdAt,
+      // Provisional only. SyncCoordinator replaces it with server updatedAt.
+      updatedAt: DateTime.now(),
+      attachments: existing.attachments,
+    );
+  }
+
+  IncidentReport _optimisticIncidentUpdate({
+    required IncidentReport existing,
+    required IncidentType incidentType,
+    required IncidentSeverity severity,
+    required DateTime occurredAt,
+    required String? locationDetails,
+    required String? personsInvolved,
+    required String description,
+    required String? actionTaken,
+  }) {
+    return IncidentReport(
+      id: existing.id,
+      incidentType: incidentType,
+      severity: severity,
+      status: existing.status,
+      occurredAt: occurredAt,
+      locationDetails: locationDetails?.trim(),
+      personsInvolved: personsInvolved?.trim(),
+      description: description.trim(),
+      actionTaken: actionTaken?.trim(),
+      submittedAt: existing.submittedAt,
+      createdAt: existing.createdAt,
+      // Provisional only. The backend remains authoritative after replay.
+      updatedAt: DateTime.now(),
+      attachments: existing.attachments,
     );
   }
 
@@ -900,6 +1223,20 @@ class ScheduleRepository {
       checkpoints: value.checkpoints,
       assignedAt: value.assignedAt,
     );
+  }
+
+  /// Generates an RFC 4122 version-4 UUID for an offline resource identity.
+  String _newUuidV4() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256), growable: false);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int value) => value.toRadixString(16).padLeft(2, '0');
+    return '${bytes.sublist(0, 4).map(hex).join()}-'
+        '${bytes.sublist(4, 6).map(hex).join()}-'
+        '${bytes.sublist(6, 8).map(hex).join()}-'
+        '${bytes.sublist(8, 10).map(hex).join()}-'
+        '${bytes.sublist(10, 16).map(hex).join()}';
   }
 
 }

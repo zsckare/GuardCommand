@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../database/app_database.dart';
+import '../scope/offline_scope_provider.dart';
 import 'sync_operation.dart';
 
 /// Writes replayable mutations to SQLite.
@@ -10,9 +11,14 @@ import 'sync_operation.dart';
 /// feature repository/controller makes that decision and calls enqueue only
 /// after a real transport failure.
 class OfflineMutationQueue {
-  OfflineMutationQueue({required AppDatabase database}) : _database = database;
+  OfflineMutationQueue({
+    required AppDatabase database,
+    required OfflineScopeProvider scopeProvider,
+  })  : _database = database,
+        _scopeProvider = scopeProvider;
 
   final AppDatabase _database;
+  final OfflineScopeProvider _scopeProvider;
   final Random _random = Random.secure();
 
   Future<String> enqueue({
@@ -23,10 +29,18 @@ class OfflineMutationQueue {
     required String path,
     Map<String, dynamic>? body,
   }) async {
+    final scopeKey = _scopeProvider.currentScopeKey;
+    if (scopeKey == null) {
+      throw StateError(
+        'Cannot queue an offline mutation without an authenticated scope.',
+      );
+    }
+
     final id = _newId();
 
     await _database.enqueueSyncOperation(
       id: id,
+      scopeKey: scopeKey,
       operationType: type.storageValue,
       shiftId: shiftId,
       entityId: entityId,

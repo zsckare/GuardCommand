@@ -6,6 +6,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class MobileDarEntryRequest(
+    /**
+     * Optional client-generated UUID used only when creating an entry.
+     *
+     * Offline GuardCommand Mobile generates this before enqueueing the POST.
+     * Replaying the same POST therefore targets the same database identity
+     * instead of creating a duplicate DAR row.
+     */
+    val clientGeneratedId: String? = null,
     val activityType: String,
     val priority: String = "NORMAL",
     val occurredAt: String,

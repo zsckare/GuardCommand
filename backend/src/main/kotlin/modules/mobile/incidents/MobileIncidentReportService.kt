@@ -97,6 +97,12 @@ class MobileIncidentReportService(
         val input =
             validateRequest(request)
 
+        val reportId =
+            parseClientGeneratedId(
+                request.clientGeneratedId,
+                fieldName = "clientGeneratedId",
+            ) ?: UUID.randomUUID()
+
         return repository
             .createDraft(
                 companyId = companyId,
@@ -113,8 +119,16 @@ class MobileIncidentReportService(
                     input.description,
                 actionTaken =
                     input.actionTaken,
+                reportId =
+                    reportId,
             )
-            .toMobileResponse()
+            ?.toMobileResponse()
+            ?: throw ConflictException(
+                code =
+                    "INCIDENT_CLIENT_ID_CONFLICT",
+                message =
+                    "This Incident Report clientGeneratedId is already used by another resource.",
+            )
     }
 
     suspend fun updateDraft(
@@ -500,6 +514,29 @@ class MobileIncidentReportService(
                     "INCIDENT_REPORT_SUBMITTED",
                 message =
                     "Submitted Incident Reports cannot be modified.",
+            )
+        }
+    }
+
+    /**
+     * Optional for backwards compatibility. Offline-capable clients provide a
+     * stable UUID before enqueueing the create operation.
+     */
+    private fun parseClientGeneratedId(
+        value: String?,
+        fieldName: String,
+    ): UUID? {
+        val normalized =
+            value?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return null
+
+        return try {
+            UUID.fromString(normalized)
+        } catch (_: IllegalArgumentException) {
+            throw ValidationException(
+                message =
+                    "$fieldName must be a valid UUID.",
             )
         }
     }
