@@ -220,6 +220,34 @@ class AppDatabase extends _$AppDatabase {
     return row.read(count) ?? 0;
   }
 
+  /// Returns failed mutations for the current employee, newest failure first.
+  Future<List<SyncQueueEntry>> getFailedSyncOperations({
+    required String scopeKey,
+  }) {
+    return (select(syncQueueEntries)
+          ..where(
+            (row) =>
+                row.scopeKey.equals(scopeKey) &
+                row.status.equals('FAILED'),
+          )
+          ..orderBy([(row) => OrderingTerm.desc(row.createdAt)]))
+        .get();
+  }
+
+  Future<int> failedSyncOperationCount({
+    required String scopeKey,
+  }) async {
+    final count = syncQueueEntries.id.count();
+    final query = selectOnly(syncQueueEntries)
+      ..addColumns([count])
+      ..where(
+        syncQueueEntries.scopeKey.equals(scopeKey) &
+            syncQueueEntries.status.equals('FAILED'),
+      );
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
   /// Increments the durable retry counter before an HTTP replay starts.
   Future<void> markSyncOperationAttempt({
     required String id,
@@ -281,6 +309,26 @@ class AppDatabase extends _$AppDatabase {
       SyncQueueEntriesCompanion(
         status: const Value('FAILED'),
         lastError: Value(message),
+      ),
+    );
+  }
+
+  /// Moves a reviewed FAILED mutation back to PENDING for another replay.
+  Future<void> retrySyncOperation({
+    required String id,
+    required String scopeKey,
+  }) {
+    return (update(syncQueueEntries)
+          ..where(
+            (entry) =>
+                entry.id.equals(id) &
+                entry.scopeKey.equals(scopeKey) &
+                entry.status.equals('FAILED'),
+          ))
+        .write(
+      const SyncQueueEntriesCompanion(
+        status: Value('PENDING'),
+        lastError: Value(null),
       ),
     );
   }

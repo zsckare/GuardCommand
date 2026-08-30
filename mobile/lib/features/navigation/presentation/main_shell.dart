@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/offline/connectivity/connectivity_controller.dart';
 import '../../../core/offline/widgets/offline_banner.dart';
+import '../../../core/offline/sync/sync_status_controller.dart';
+import '../../../core/offline/sync/sync_engine.dart';
+import '../../../core/offline/sync/sync_failures_sheet.dart';
 import '../../../shared/theme/gc_colors.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../home/presentation/home_page.dart';
@@ -24,12 +27,16 @@ class MainShell extends StatefulWidget {
     required this.authController,
     required this.scheduleController,
     required this.connectivityController,
+    required this.syncStatusController,
+    required this.syncEngine,
     super.key,
   });
 
   final AuthController authController;
   final ScheduleController scheduleController;
   final ConnectivityController connectivityController;
+  final SyncStatusController syncStatusController;
+  final SyncEngine syncEngine;
 
   @override
   State<MainShell> createState() =>
@@ -81,11 +88,28 @@ class _MainShellState extends State<MainShell> {
     widget.scheduleController.load();
   }
 
+  /// Opens the durable failure queue without navigating away from the active tab.
+  Future<void> _showSyncFailures() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.78,
+        child: SyncFailuresSheet(
+          syncEngine: widget.syncEngine,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: OfflineBanner(
         controller: widget.connectivityController,
+        syncStatusController: widget.syncStatusController,
+        onFailuresTap: _showSyncFailures,
         child: IndexedStack(
           index: _selectedIndex,
           children: _pages,

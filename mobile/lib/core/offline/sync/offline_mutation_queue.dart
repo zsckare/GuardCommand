@@ -4,6 +4,7 @@ import 'dart:math';
 import '../database/app_database.dart';
 import '../scope/offline_scope_provider.dart';
 import 'sync_operation.dart';
+import 'sync_status_controller.dart';
 
 /// Writes replayable mutations to SQLite.
 ///
@@ -14,11 +15,14 @@ class OfflineMutationQueue {
   OfflineMutationQueue({
     required AppDatabase database,
     required OfflineScopeProvider scopeProvider,
+    required SyncStatusController statusController,
   })  : _database = database,
-        _scopeProvider = scopeProvider;
+        _scopeProvider = scopeProvider,
+        _statusController = statusController;
 
   final AppDatabase _database;
   final OfflineScopeProvider _scopeProvider;
+  final SyncStatusController _statusController;
   final Random _random = Random.secure();
 
   Future<String> enqueue({
@@ -49,6 +53,7 @@ class OfflineMutationQueue {
       bodyJson: body == null ? null : jsonEncode(body),
     );
 
+    await _statusController.refresh();
     return id;
   }
 

@@ -4,6 +4,7 @@ import '../../api/api_client.dart';
 import '../../api/api_exception.dart';
 import '../database/app_database.dart';
 import '../scope/offline_scope_provider.dart';
+import 'sync_status_controller.dart';
 
 /// Replays queued mutations oldest-first.
 ///
@@ -15,15 +16,43 @@ class SyncEngine {
     required AppDatabase database,
     required ApiClient apiClient,
     required OfflineScopeProvider scopeProvider,
+    required SyncStatusController statusController,
   })  : _database = database,
         _apiClient = apiClient,
-        _scopeProvider = scopeProvider;
+        _scopeProvider = scopeProvider,
+        _statusController = statusController;
 
   final AppDatabase _database;
   final ApiClient _apiClient;
   final OfflineScopeProvider _scopeProvider;
+  final SyncStatusController _statusController;
 
   Future<void>? _flushInFlight;
+
+  Future<void> refreshStatus() => _statusController.refresh();
+
+  /// Returns only failures belonging to the authenticated employee scope.
+  Future<List<SyncQueueEntry>> getFailedOperations() async {
+    final scopeKey = _scopeProvider.currentScopeKey;
+    if (scopeKey == null) return const [];
+
+    return _database.getFailedSyncOperations(scopeKey: scopeKey);
+  }
+
+  /// Explicitly retries a failure the employee has reviewed.
+  ///
+  /// We first move it back to PENDING, then use the normal FIFO sync path.
+  Future<void> retryFailedOperation(String id) async {
+    final scopeKey = _scopeProvider.currentScopeKey;
+    if (scopeKey == null) return;
+
+    await _database.retrySyncOperation(
+      id: id,
+      scopeKey: scopeKey,
+    );
+    await _statusController.refresh();
+    await flush();
+  }
 
   Future<void> flush() {
     return _flushInFlight ??= _performFlush().whenComplete(() {
@@ -33,74 +62,87 @@ class SyncEngine {
 
   Future<void> _performFlush() async {
     final scopeKey = _scopeProvider.currentScopeKey;
-    if (scopeKey == null) return;
 
-    final entries = await _database.getPendingSyncOperations(
-      scopeKey: scopeKey,
-    );
+    if (scopeKey == null) {
+      await _statusController.refresh();
+      return;
+    }
 
-    for (final entry in entries) {
-      // Authentication may change while a long sync pass is running.
-      if (_scopeProvider.currentScopeKey != scopeKey) return;
+    _statusController.setSyncing(true);
+    await _statusController.refresh();
 
-      await _database.markSyncOperationAttempt(
-        id: entry.id,
+    try {
+      final entries = await _database.getPendingSyncOperations(
         scopeKey: scopeKey,
       );
 
-      try {
-        final body = _decodeBody(entry.bodyJson);
-        await _send(
-          method: entry.method,
-          path: entry.path,
-          body: body,
-        );
-        await _database.deleteSyncOperation(
+      for (final entry in entries) {
+        // Authentication may change while a long sync pass is running.
+        if (_scopeProvider.currentScopeKey != scopeKey) {
+          return;
+        }
+
+        await _database.markSyncOperationAttempt(
           id: entry.id,
           scopeKey: scopeKey,
         );
-      } on ApiException catch (error) {
-        if (error.statusCode == 0) {
-          // Backend is still unreachable. Preserve this and all later entries.
+
+        try {
+          final body = _decodeBody(entry.bodyJson);
+
+          await _send(
+            method: entry.method,
+            path: entry.path,
+            body: body,
+          );
+
+          await _database.deleteSyncOperation(
+            id: entry.id,
+            scopeKey: scopeKey,
+          );
+        } on ApiException catch (error) {
+          if (error.statusCode == 0) {
+            await _database.recordSyncOperationError(
+              id: entry.id,
+              scopeKey: scopeKey,
+              message: error.message,
+            );
+            return;
+          }
+
+          if (error.statusCode >= 400 && error.statusCode < 500) {
+            await _database.failSyncOperation(
+              id: entry.id,
+              scopeKey: scopeKey,
+              message: error.message,
+            );
+            continue;
+          }
+
           await _database.recordSyncOperationError(
             id: entry.id,
             scopeKey: scopeKey,
             message: error.message,
           );
           return;
-        }
-
-        if (error.statusCode >= 400 && error.statusCode < 500) {
-          // The server rejected the operation semantically. Retrying forever
-          // will not repair it, so expose it as FAILED for later UI/review.
-          await _database.failSyncOperation(
+        } catch (error) {
+          await _database.recordSyncOperationError(
             id: entry.id,
             scopeKey: scopeKey,
-            message: error.message,
+            message: error.toString(),
           );
-          continue;
+          return;
         }
-
-        // 5xx is potentially transient. Keep PENDING and stop this pass.
-        await _database.recordSyncOperationError(
-          id: entry.id,
-          scopeKey: scopeKey,
-          message: error.message,
-        );
-        return;
-      } catch (error) {
-        await _database.recordSyncOperationError(
-          id: entry.id,
-          scopeKey: scopeKey,
-          message: error.toString(),
-        );
-        return;
       }
+    } finally {
+      _statusController.setSyncing(false);
+      await _statusController.refresh();
     }
   }
 
   Map<String, dynamic>? _decodeBody(String? value) {
     if (value == null || value.isEmpty) return null;
+
     final decoded = jsonDecode(value);
     return decoded is Map<String, dynamic> ? decoded : null;
   }

@@ -30,7 +30,11 @@ class ApiClient {
 
   /// Shared in-flight refresh. Every request that receives 401 waits for this
   /// same Future instead of consuming the single-use refresh token concurrently.
-  Future<bool>? _refreshInFlight;
+  Future<_RefreshResult>? _refreshInFlight;
+
+  /// Guards session expiration so several concurrent 401 responses cannot clear
+  /// storage and invoke AuthController repeatedly.
+  Future<void>? _expireSessionInFlight;
 
   Future<Map<String, dynamic>> get(
     String path, {
@@ -150,8 +154,20 @@ class ApiClient {
 
     // Multipart requests cannot be resent as the same request object, so rebuild
     // the upload after a successful token refresh.
-    if (response.statusCode == 401 && await _refreshAccessToken()) {
-      response = await sendUpload();
+    if (response.statusCode == 401) {
+      final refreshResult = await _refreshAccessToken();
+
+      if (refreshResult == _RefreshResult.refreshed) {
+        response = await sendUpload();
+      } else if (refreshResult == _RefreshResult.transientFailure) {
+        throw const ApiException(
+          statusCode: 0,
+          message:
+              'Unable to refresh the session right now. Check your connection and try again.',
+        );
+      } else {
+        await _expireSession();
+      }
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -212,10 +228,11 @@ class ApiClient {
           currentAccessToken != null &&
           currentAccessToken != accessTokenBeforeRequest;
 
-      final refreshed =
-          tokenWasAlreadyRefreshed || await _refreshAccessToken();
+      final refreshResult = tokenWasAlreadyRefreshed
+          ? _RefreshResult.refreshed
+          : await _refreshAccessToken();
 
-      if (refreshed) {
+      if (refreshResult == _RefreshResult.refreshed) {
         // Retry the original request exactly once using the new access token.
         return _send(
           method,
@@ -227,6 +244,20 @@ class ApiClient {
         );
       }
 
+      if (refreshResult == _RefreshResult.transientFailure) {
+        /*
+         * A network outage or backend 5xx does NOT prove the refresh token is
+         * invalid. Preserve both tokens and keep AuthController authenticated so
+         * the app can continue serving its scoped offline cache.
+         */
+        throw const ApiException(
+          statusCode: 0,
+          message:
+              'Unable to refresh the session right now. Check your connection and try again.',
+        );
+      }
+
+      await _expireSession();
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -295,9 +326,11 @@ class ApiClient {
   }
 
   /// Refreshes the token once even when several API requests receive 401 at the
-  /// same time. This is required because GuardCommand refresh tokens are rotated
-  /// and may only be consumed once.
-  Future<bool> _refreshAccessToken() {
+  /// same time. GuardCommand refresh tokens rotate and may only be consumed once.
+  ///
+  /// Unlike a bool, [_RefreshResult] distinguishes an invalid session from a
+  /// temporary inability to reach the backend. Only the former logs the user out.
+  Future<_RefreshResult> _refreshAccessToken() {
     final current = _refreshInFlight;
     if (current != null) return current;
 
@@ -311,10 +344,11 @@ class ApiClient {
     });
   }
 
-  Future<bool> _performRefresh() async {
+  Future<_RefreshResult> _performRefresh() async {
     final refreshToken = await _secureStorage.getRefreshToken();
+
     if (refreshToken == null || refreshToken.isEmpty) {
-      return false;
+      return _RefreshResult.sessionExpired;
     }
 
     try {
@@ -325,29 +359,68 @@ class ApiClient {
         authenticated: false,
       );
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return false;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final json = _decodeObject(response);
+        final accessToken = json['accessToken'] as String?;
+        final newRefreshToken = json['refreshToken'] as String?;
+
+        // A successful refresh without both rotated tokens is unusable. Treat it
+        // as a transient server/protocol failure rather than deleting valid local
+        // credentials.
+        if (accessToken == null ||
+            accessToken.isEmpty ||
+            newRefreshToken == null ||
+            newRefreshToken.isEmpty) {
+          return _RefreshResult.transientFailure;
+        }
+
+        await _secureStorage.setTokens(
+          accessToken: accessToken,
+          refreshToken: newRefreshToken,
+        );
+
+        return _RefreshResult.refreshed;
       }
 
-      final json = _decodeObject(response);
-      final accessToken = json['accessToken'] as String?;
-      final newRefreshToken = json['refreshToken'] as String?;
-
-      if (accessToken == null || newRefreshToken == null) {
-        return false;
+      // 401/403 from the refresh endpoint is authoritative: the refresh token is
+      // no longer accepted and the employee must authenticate again.
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        return _RefreshResult.sessionExpired;
       }
 
-      await _secureStorage.setTokens(
-        accessToken: accessToken,
-        refreshToken: newRefreshToken,
-      );
-      return true;
-    } on ApiException {
-      return false;
+      // 5xx and other unexpected statuses do not prove token invalidity.
+      return _RefreshResult.transientFailure;
+    } on ApiException catch (error) {
+      // statusCode 0 is the normalized transport/network failure.
+      if (error.statusCode == 0 || error.statusCode >= 500) {
+        return _RefreshResult.transientFailure;
+      }
+
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        return _RefreshResult.sessionExpired;
+      }
+
+      return _RefreshResult.transientFailure;
     }
   }
 
-  Future<void> _expireSession() async {
+  /// Clears the session exactly once even if several requests discover the same
+  /// expired credentials concurrently.
+  Future<void> _expireSession() {
+    final current = _expireSessionInFlight;
+    if (current != null) return current;
+
+    final future = _performExpireSession();
+    _expireSessionInFlight = future;
+
+    return future.whenComplete(() {
+      if (identical(_expireSessionInFlight, future)) {
+        _expireSessionInFlight = null;
+      }
+    });
+  }
+
+  Future<void> _performExpireSession() async {
     await _secureStorage.clearTokens();
     await onSessionExpired?.call();
   }
@@ -399,4 +472,14 @@ class ApiClient {
       message: 'Unable to complete the request.',
     );
   }
+}
+
+/// Outcome of one refresh attempt.
+///
+/// transientFailure deliberately preserves the local session because network
+/// reachability and backend availability are not authentication decisions.
+enum _RefreshResult {
+  refreshed,
+  sessionExpired,
+  transientFailure,
 }

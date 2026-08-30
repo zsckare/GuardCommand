@@ -2,6 +2,7 @@ import '../../../features/auth/state/auth_controller.dart';
 import '../../../features/schedule/state/schedule_controller.dart';
 import '../connectivity/connectivity_controller.dart';
 import 'sync_engine.dart';
+import 'sync_status_controller.dart';
 
 /// Connects connectivity/auth changes with the durable sync engine.
 class SyncCoordinator {
@@ -10,15 +11,18 @@ class SyncCoordinator {
     required AuthController authController,
     required ScheduleController scheduleController,
     required SyncEngine syncEngine,
+    required SyncStatusController statusController,
   })  : _connectivityController = connectivityController,
         _authController = authController,
         _scheduleController = scheduleController,
-        _syncEngine = syncEngine;
+        _syncEngine = syncEngine,
+        _statusController = statusController;
 
   final ConnectivityController _connectivityController;
   final AuthController _authController;
   final ScheduleController _scheduleController;
   final SyncEngine _syncEngine;
+  final SyncStatusController _statusController;
 
   bool _started = false;
   bool _wasOffline = false;
@@ -34,6 +38,7 @@ class SyncCoordinator {
     _connectivityController.addListener(_handleStateChanged);
     _authController.addListener(_handleStateChanged);
 
+    _statusController.refresh();
     _tryFlush();
   }
 
@@ -48,6 +53,9 @@ class SyncCoordinator {
 
     _wasOffline = isOffline;
     _lastAuthStatus = authStatus;
+
+    // Also clears the visible counts immediately after logout/account changes.
+    _statusController.refresh();
 
     if (cameOnline || becameAuthenticated) {
       _tryFlush();

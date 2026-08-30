@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/offline/connectivity/connectivity_controller.dart';
+import '../core/offline/sync/sync_status_controller.dart';
+import '../core/offline/sync/sync_engine.dart';
 import '../features/auth/presentation/auth_gate.dart';
 import '../features/auth/state/auth_controller.dart';
 import '../features/schedule/state/schedule_controller.dart';
@@ -12,12 +14,16 @@ class GuardCommandApp extends StatelessWidget {
     required this.authController,
     required this.scheduleController,
     required this.connectivityController,
+    required this.syncStatusController,
+    required this.syncEngine,
     super.key,
   });
 
   final AuthController authController;
   final ScheduleController scheduleController;
   final ConnectivityController connectivityController;
+  final SyncStatusController syncStatusController;
+  final SyncEngine syncEngine;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +35,8 @@ class GuardCommandApp extends StatelessWidget {
         authController: authController,
         scheduleController: scheduleController,
         connectivityController: connectivityController,
+        syncStatusController: syncStatusController,
+        syncEngine: syncEngine,
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'core/offline/scope/offline_scope_provider.dart';
 import 'core/offline/sync/offline_mutation_queue.dart';
 import 'core/offline/sync/sync_coordinator.dart';
 import 'core/offline/sync/sync_engine.dart';
+import 'core/offline/sync/sync_status_controller.dart';
 import 'core/storage/secure_storage.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/state/auth_controller.dart';
@@ -35,15 +36,22 @@ Future<void> main() async {
     authController: authController,
   );
 
+  final syncStatusController = SyncStatusController(
+    database: database,
+    scopeProvider: offlineScopeProvider,
+  );
+
   final mutationQueue = OfflineMutationQueue(
     database: database,
     scopeProvider: offlineScopeProvider,
+    statusController: syncStatusController,
   );
 
   final syncEngine = SyncEngine(
     database: database,
     apiClient: apiClient,
     scopeProvider: offlineScopeProvider,
+    statusController: syncStatusController,
   );
 
   final scheduleRepository = ScheduleRepository(
@@ -69,6 +77,7 @@ Future<void> main() async {
     authController: authController,
     scheduleController: scheduleController,
     syncEngine: syncEngine,
+    statusController: syncStatusController,
   );
   syncCoordinator.start();
 
@@ -77,6 +86,8 @@ Future<void> main() async {
       authController: authController,
       scheduleController: scheduleController,
       connectivityController: connectivityController,
+      syncStatusController: syncStatusController,
+      syncEngine: syncEngine,
     ),
   );
 }
