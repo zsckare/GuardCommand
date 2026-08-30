@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/offline/connectivity/connectivity_controller.dart';
 import '../../navigation/presentation/main_shell.dart';
 import '../../schedule/state/schedule_controller.dart';
 import '../state/auth_controller.dart';
@@ -10,11 +11,13 @@ class AuthGate extends StatelessWidget {
   const AuthGate({
     required this.authController,
     required this.scheduleController,
+    required this.connectivityController,
     super.key,
   });
 
   final AuthController authController;
   final ScheduleController scheduleController;
+  final ConnectivityController connectivityController;
 
   @override
   Widget build(BuildContext context) {
@@ -24,17 +27,14 @@ class AuthGate extends StatelessWidget {
         switch (authController.status) {
           case AuthStatus.checking:
             return const _LoadingScreen();
-
           case AuthStatus.authenticated:
             return MainShell(
               authController: authController,
               scheduleController: scheduleController,
+              connectivityController: connectivityController,
             );
-
           case AuthStatus.unauthenticated:
-            return LoginPage(
-              authController: authController,
-            );
+            return LoginPage(authController: authController);
         }
       },
     );
@@ -47,9 +47,7 @@ class _LoadingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      body: Center(
-        child: CircularProgressIndicator(),
-      ),
+      body: Center(child: CircularProgressIndicator()),
     );
   }
 }

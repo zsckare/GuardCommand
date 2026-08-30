@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/offline/connectivity/connectivity_controller.dart';
+import '../../../core/offline/widgets/offline_banner.dart';
 import '../../../shared/theme/gc_colors.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../home/presentation/home_page.dart';
@@ -21,11 +23,13 @@ class MainShell extends StatefulWidget {
   const MainShell({
     required this.authController,
     required this.scheduleController,
+    required this.connectivityController,
     super.key,
   });
 
   final AuthController authController;
   final ScheduleController scheduleController;
+  final ConnectivityController connectivityController;
 
   @override
   State<MainShell> createState() =>
@@ -80,9 +84,12 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _pages,
+      body: OfflineBanner(
+        controller: widget.connectivityController,
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: _pages,
+        ),
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(

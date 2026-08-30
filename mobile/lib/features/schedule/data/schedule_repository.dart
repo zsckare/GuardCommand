@@ -1,4 +1,6 @@
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_exception.dart';
+import '../../../core/offline/database/app_database.dart';
 import '../../dar/models/dar_entry.dart';
 import '../../incidents/models/incident_report.dart';
 import '../../patrols/models/shift_patrol.dart';
@@ -13,9 +15,18 @@ import '../models/employee_shift.dart';
 class ScheduleRepository {
   const ScheduleRepository({
     required ApiClient apiClient,
-  }) : _apiClient = apiClient;
+    required AppDatabase database,
+  })  : _apiClient = apiClient,
+        _database = database;
 
   final ApiClient _apiClient;
+  final AppDatabase _database;
+
+  static const _postOrdersResource = 'post_orders';
+  static const _tasksResource = 'tasks';
+  static const _patrolsResource = 'patrols';
+  static const _darResource = 'dar';
+  static const _incidentReportsResource = 'incident_reports';
 
   /// Loads only the signed-in employee's published shifts.
   ///
@@ -32,17 +43,46 @@ class ScheduleRepository {
       },
     ).query;
 
-    final response = await _apiClient.getList(
-      '/api/v1/mobile/me/shifts?$query',
-    );
+    try {
+      final response = await _apiClient.getList(
+        '/api/v1/mobile/me/shifts?$query',
+      );
 
-    return response
-        .map(
-          (item) => EmployeeShift.fromJson(
-            item as Map<String, dynamic>,
-          ),
-        )
-        .toList(growable: false);
+      final payloads = response
+          .map((item) => item as Map<String, dynamic>)
+          .toList(growable: false);
+
+      // Cache only after a successful server response. A backend validation or
+      // authentication error must never be disguised as offline data.
+      await _database.cacheShifts(
+        from: from,
+        to: to,
+        payloads: payloads,
+      );
+
+      return payloads
+          .map(EmployeeShift.fromJson)
+          .toList(growable: false);
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) {
+        rethrow;
+      }
+
+      // statusCode 0 is ApiClient's normalized transport/network failure.
+      // In that one case we can safely fall back to the last server snapshot.
+      final cached = await _database.getCachedShifts(
+        from: from,
+        to: to,
+      );
+
+      if (cached.isEmpty) {
+        rethrow;
+      }
+
+      return cached
+          .map(EmployeeShift.fromJson)
+          .toList(growable: false);
+    }
   }
 
   Future<EmployeeShift> getMyShiftById(
@@ -70,16 +110,14 @@ class ScheduleRepository {
   Future<List<EmployeePostOrder>> getPostOrders(
     String shiftId,
   ) async {
-    final response = await _apiClient.getList(
-      '/api/v1/mobile/me/shifts/$shiftId/post-orders',
+    final payloads = await _getCachedShiftResource(
+      shiftId: shiftId,
+      resourceType: _postOrdersResource,
+      path: '/api/v1/mobile/me/shifts/$shiftId/post-orders',
     );
 
-    return response
-        .map(
-          (item) => EmployeePostOrder.fromJson(
-            item as Map<String, dynamic>,
-          ),
-        )
+    return payloads
+        .map(EmployeePostOrder.fromJson)
         .toList(growable: false);
   }
 
@@ -111,16 +149,14 @@ class ScheduleRepository {
   Future<List<DarEntry>> getDarEntries(
     String shiftId,
   ) async {
-    final response = await _apiClient.getList(
-      '/api/v1/mobile/me/shifts/$shiftId/dar',
+    final payloads = await _getCachedShiftResource(
+      shiftId: shiftId,
+      resourceType: _darResource,
+      path: '/api/v1/mobile/me/shifts/$shiftId/dar',
     );
 
-    return response
-        .map(
-          (item) => DarEntry.fromJson(
-            item as Map<String, dynamic>,
-          ),
-        )
+    return payloads
+        .map(DarEntry.fromJson)
         .toList(growable: false);
   }
 
@@ -210,16 +246,14 @@ class ScheduleRepository {
   Future<List<IncidentReport>> getIncidentReports(
     String shiftId,
   ) async {
-    final response = await _apiClient.getList(
-      '/api/v1/mobile/me/shifts/$shiftId/incident-reports',
+    final payloads = await _getCachedShiftResource(
+      shiftId: shiftId,
+      resourceType: _incidentReportsResource,
+      path: '/api/v1/mobile/me/shifts/$shiftId/incident-reports',
     );
 
-    return response
-        .map(
-          (item) => IncidentReport.fromJson(
-            item as Map<String, dynamic>,
-          ),
-        )
+    return payloads
+        .map(IncidentReport.fromJson)
         .toList(growable: false);
   }
 
@@ -338,16 +372,14 @@ class ScheduleRepository {
   Future<List<ShiftTask>> getShiftTasks(
     String shiftId,
   ) async {
-    final response = await _apiClient.getList(
-      '/api/v1/mobile/me/shifts/$shiftId/tasks',
+    final payloads = await _getCachedShiftResource(
+      shiftId: shiftId,
+      resourceType: _tasksResource,
+      path: '/api/v1/mobile/me/shifts/$shiftId/tasks',
     );
 
-    return response
-        .map(
-          (item) => ShiftTask.fromJson(
-            item as Map<String, dynamic>,
-          ),
-        )
+    return payloads
+        .map(ShiftTask.fromJson)
         .toList(growable: false);
   }
 
@@ -418,6 +450,46 @@ class ScheduleRepository {
     return EmployeeShift.fromJson(response);
   }
 
+  /// Executes one operational GET with a last-known-good SQLite fallback.
+  ///
+  /// Only transport failures (ApiException statusCode == 0) may use the cache.
+  /// Authentication, authorization, validation and server errors still surface.
+  Future<List<Map<String, dynamic>>> _getCachedShiftResource({
+    required String shiftId,
+    required String resourceType,
+    required String path,
+  }) async {
+    try {
+      final response = await _apiClient.getList(path);
+      final payloads = response
+          .map((item) => item as Map<String, dynamic>)
+          .toList(growable: false);
+
+      await _database.cacheShiftResource(
+        shiftId: shiftId,
+        resourceType: resourceType,
+        payloads: payloads,
+      );
+
+      return payloads;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) {
+        rethrow;
+      }
+
+      final cached = await _database.getCachedShiftResource(
+        shiftId: shiftId,
+        resourceType: resourceType,
+      );
+
+      if (cached == null) {
+        rethrow;
+      }
+
+      return cached;
+    }
+  }
+
   /// LocalDateTime on the backend intentionally has no timezone suffix.
   String _toBackendLocalDateTime(DateTime value) {
     final local = value.toLocal();
@@ -425,12 +497,15 @@ class ScheduleRepository {
   }
   /// Loads Patrol snapshots assigned to one employee-owned Shift.
   Future<List<ShiftPatrol>> getShiftPatrols(String shiftId) async {
-    final response = await _apiClient.getList(
-      '/api/v1/mobile/me/shifts/$shiftId/patrols',
+    final payloads = await _getCachedShiftResource(
+      shiftId: shiftId,
+      resourceType: _patrolsResource,
+      path: '/api/v1/mobile/me/shifts/$shiftId/patrols',
     );
-    return response.map((item) => ShiftPatrol.fromJson(
-      item as Map<String, dynamic>,
-    )).toList(growable: false);
+
+    return payloads
+        .map(ShiftPatrol.fromJson)
+        .toList(growable: false);
   }
 
   /// Starts a Patrol. startedAt is generated by the backend.
