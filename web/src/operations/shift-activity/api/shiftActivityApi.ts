@@ -84,3 +84,21 @@ export async function getShiftActivityAttachmentBlob(
         `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/${source}/attachments/${encodeURIComponent(attachmentId)}`,
     )
 }
+
+/** Downloads the DAR report for one Shift Activity record as PDF. */
+export async function getShiftActivityDarReportBlob(
+    shiftId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/dar/report.pdf`,
+    )
+}
+
+/** Downloads all Incident reports for one Shift Activity record as one PDF. */
+export async function getShiftActivityIncidentsReportBlob(
+    shiftId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/incidents/report.pdf`,
+    )
+}

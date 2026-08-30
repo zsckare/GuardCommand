@@ -50,6 +50,15 @@ dependencies {
 
     implementation("io.ktor:ktor-server-websockets")
 
+    // PDF
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
+
+    // REPORT GENERATION
+    implementation("net.sf.jasperreports:jasperreports:6.16.0")
+    implementation("com.lowagie:itext:2.1.7")
+    implementation("net.sf.jasperreports:jasperreports-fonts:6.16.0")
+    implementation("net.sf.jasperreports:jasperreports-functions:6.16.0")
+
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
 }

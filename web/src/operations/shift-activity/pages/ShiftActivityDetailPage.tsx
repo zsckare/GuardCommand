@@ -3,7 +3,12 @@ import { ArrowLeft } from '@untitledui/icons'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../../../api/apiError'
-import { getShiftActivityAttachmentBlob, type ShiftActivityAttachmentSource } from '../api/shiftActivityApi'
+import {
+    getShiftActivityAttachmentBlob,
+    getShiftActivityDarReportBlob,
+    getShiftActivityIncidentsReportBlob,
+    type ShiftActivityAttachmentSource,
+} from '../api/shiftActivityApi'
 import {
     useShiftActivityDar,
     useShiftActivityDetail,
@@ -259,6 +264,8 @@ function DarTab({
     isLoading: boolean
     isError: boolean
 }) {
+    const [isDownloading, setIsDownloading] = useState(false)
+
     if (isLoading) {
         return (
             <div className="rounded-xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-500 shadow-xs">
@@ -277,7 +284,7 @@ function DarTab({
 
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                     <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
                         Daily Activity Report
@@ -286,9 +293,24 @@ function DarTab({
                         Read-only activity recorded by the guard during this shift.
                     </p>
                 </div>
-                <span className="text-sm font-semibold text-gray-900">
-                    {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
-                </span>
+
+                <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-sm font-semibold text-gray-900">
+                        {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+                    </span>
+                    <button
+                        type="button"
+                        disabled={entries.length === 0 || isDownloading}
+                        onClick={() => downloadPdfReport(
+                            () => getShiftActivityDarReportBlob(shiftId),
+                            `dar-report-${shiftId}.pdf`,
+                            setIsDownloading,
+                        )}
+                        className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {isDownloading ? 'Preparing PDF...' : 'Download PDF'}
+                    </button>
+                </div>
             </div>
 
             {entries.length === 0 ? (
@@ -346,18 +368,41 @@ function IncidentsTab({
     isLoading: boolean
     isError: boolean
 }) {
+    const [isDownloading, setIsDownloading] = useState(false)
+
     if (isLoading) return <TabLoading label="incidents" />
     if (isError) return <TabError label="incidents" />
 
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
-            <TabHeader
-                title="Incidents"
-                description="Read-only incident reports associated with this shift."
-                count={incidents.length}
-                singular="report"
-                plural="reports"
-            />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+                        Incidents
+                    </h2>
+                    <p className="mt-1 text-sm text-gray-500">
+                        Read-only incident reports associated with this shift.
+                    </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-sm font-semibold text-gray-900">
+                        {incidents.length} {incidents.length === 1 ? 'report' : 'reports'}
+                    </span>
+                    <button
+                        type="button"
+                        disabled={incidents.length === 0 || isDownloading}
+                        onClick={() => downloadPdfReport(
+                            () => getShiftActivityIncidentsReportBlob(shiftId),
+                            `incident-report-${shiftId}.pdf`,
+                            setIsDownloading,
+                        )}
+                        className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {isDownloading ? 'Preparing PDF...' : 'Download PDF'}
+                    </button>
+                </div>
+            </div>
 
             {incidents.length === 0 ? (
                 <TabEmpty message="No incidents were reported for this shift." />
@@ -526,6 +571,29 @@ function TabEmpty({ message }: { message: string }) {
 
 function TextFact({ label, value }: { label: string; value: string }) {
     return <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{value}</dd></div>
+}
+
+async function downloadPdfReport(
+    loader: () => Promise<Blob>,
+    fileName: string,
+    setIsDownloading: (value: boolean) => void,
+) {
+    setIsDownloading(true)
+
+    try {
+        const blob = await loader()
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+
+        anchor.href = url
+        anchor.download = fileName
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        URL.revokeObjectURL(url)
+    } finally {
+        setIsDownloading(false)
+    }
 }
 
 function AttachmentsList({

@@ -93,6 +93,52 @@ fun Route.shiftActivityRoutes(
 
 
 
+            /** Downloads the complete DAR for this Shift as a PDF report. */
+            get("/{shiftId}/dar/report.pdf") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val report = service.generateDarPdfReport(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "attachment; filename=\"${report.fileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = report.bytes,
+                    contentType = ContentType.Application.Pdf,
+                    status = HttpStatusCode.OK,
+                )
+            }
+
+            /** Downloads all Incident reports for this Shift as one PDF. */
+            get("/{shiftId}/incidents/report.pdf") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val report = service.generateIncidentPdfReport(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "attachment; filename=\"${report.fileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = report.bytes,
+                    contentType = ContentType.Application.Pdf,
+                    status = HttpStatusCode.OK,
+                )
+            }
+
             /** Streams one DAR attachment inline for authenticated Operations users. */
             get("/{shiftId}/dar/attachments/{attachmentId}") {
                 val user = call.authenticatedUser()

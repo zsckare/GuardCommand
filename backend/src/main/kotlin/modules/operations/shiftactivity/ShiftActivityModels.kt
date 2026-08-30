@@ -233,6 +233,13 @@ data class ShiftActivityAttachmentContent(
     val bytes: ByteArray,
 )
 
+
+/** Downloadable PDF generated for an authorized Shift Activity report. */
+data class ShiftActivityPdfReport(
+    val fileName: String,
+    val bytes: ByteArray,
+)
+
 /** Full administrative read model for one Shift. */
 @Serializable
 data class ShiftActivityDetail(

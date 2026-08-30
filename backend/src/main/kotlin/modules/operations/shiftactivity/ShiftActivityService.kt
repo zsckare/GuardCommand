@@ -28,6 +28,8 @@ class ShiftActivityService(
     private val incidentReportFileStorage: IncidentReportFileStorage,
 ) {
 
+    private val jasperReportService = ShiftActivityJasperReportService()
+
     suspend fun find(
         companyId: UUID,
         requestingEmployeeId: UUID,
@@ -405,6 +407,92 @@ class ShiftActivityService(
             mimeType = attachment.mimeType,
             bytes = incidentReportFileStorage.read(attachment.storageKey),
         )
+    }
+
+    /** Generates a downloadable DAR PDF after applying the same Shift scope. */
+    suspend fun generateDarPdfReport(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): ShiftActivityPdfReport {
+        val detail = findDetail(companyId, requestingEmployeeId, shiftId)
+        val entries = findDar(companyId, requestingEmployeeId, shiftId)
+
+        val attachmentBytes = mutableMapOf<String, ByteArray>()
+        entries
+            .flatMap { it.attachments }
+            .filter { it.mimeType.startsWith("image/", ignoreCase = true) }
+            .forEach { attachment ->
+                runCatching {
+                    readDarAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { content ->
+                    attachmentBytes[attachment.id] = content.bytes
+                }
+            }
+
+        return ShiftActivityPdfReport(
+            fileName = buildReportFileName("dar", detail),
+            bytes = jasperReportService.generateDarReport(
+                detail = detail,
+                entries = entries,
+                attachmentBytes = attachmentBytes,
+            ),
+        )
+    }
+
+    /** Generates a downloadable Incident PDF after applying the same Shift scope. */
+    suspend fun generateIncidentPdfReport(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): ShiftActivityPdfReport {
+        val detail = findDetail(companyId, requestingEmployeeId, shiftId)
+        val incidents = findIncidents(companyId, requestingEmployeeId, shiftId)
+
+        val attachmentBytes = mutableMapOf<String, ByteArray>()
+        incidents
+            .flatMap { it.attachments }
+            .filter { it.mimeType.startsWith("image/", ignoreCase = true) }
+            .forEach { attachment ->
+                runCatching {
+                    readIncidentAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { content ->
+                    attachmentBytes[attachment.id] = content.bytes
+                }
+            }
+
+        return ShiftActivityPdfReport(
+            fileName = buildReportFileName("incidents", detail),
+            bytes = jasperReportService.generateIncidentReport(
+                detail = detail,
+                incidents = incidents,
+                attachmentBytes = attachmentBytes,
+            ),
+        )
+    }
+
+    private fun buildReportFileName(
+        reportType: String,
+        detail: ShiftActivityDetail,
+    ): String {
+        val date = detail.attendance.scheduledStartLocalDateTime.take(10)
+        val employee = (detail.employeeName ?: "unassigned")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .ifBlank { "shift" }
+
+        return "$reportType-$date-$employee.pdf"
     }
 
     suspend fun findPatrols(
