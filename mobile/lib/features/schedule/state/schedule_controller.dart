@@ -382,8 +382,7 @@ class ScheduleController extends ChangeNotifier {
           await _scheduleRepository
               .acknowledgePostOrder(
         shiftId: shift.id,
-        versionId:
-            postOrder.versionId,
+        postOrder: postOrder,
       );
 
       final current =
@@ -936,7 +935,7 @@ class ScheduleController extends ChangeNotifier {
     shift: shift,
     patrol: patrol,
     action: () => _scheduleRepository.startShiftPatrol(
-      shiftId: shift.id, patrolId: patrol.id,
+      shiftId: shift.id, patrol: patrol,
     ),
     fallbackError: 'Unable to start this Patrol.',
   );
@@ -950,8 +949,8 @@ class ScheduleController extends ChangeNotifier {
     patrol: patrol,
     action: () => _scheduleRepository.completeShiftPatrolCheckpoint(
       shiftId: shift.id,
-      patrolId: patrol.id,
-      checkpointId: checkpoint.id,
+      patrol: patrol,
+      checkpoint: checkpoint,
     ),
     fallbackError: 'Unable to complete this checkpoint.',
   );
@@ -963,7 +962,7 @@ class ScheduleController extends ChangeNotifier {
     shift: shift,
     patrol: patrol,
     action: () => _scheduleRepository.completeShiftPatrol(
-      shiftId: shift.id, patrolId: patrol.id,
+      shiftId: shift.id, patrol: patrol,
     ),
     fallbackError: 'Unable to complete this Patrol.',
   );
@@ -1071,8 +1070,8 @@ class ScheduleController extends ChangeNotifier {
 
   /// Completes or reopens one task.
   ///
-  /// The server is authoritative: the local cache changes only after a
-  /// successful response from the active-attendance endpoint.
+  /// Online responses remain authoritative. During a transport outage the
+  /// repository returns a durable optimistic snapshot backed by sync_queue.
   Future<bool> setShiftTaskCompleted({
     required EmployeeShift shift,
     required ShiftTask task,
@@ -1099,7 +1098,7 @@ class ScheduleController extends ChangeNotifier {
           await _scheduleRepository
               .setShiftTaskCompleted(
         shiftId: shift.id,
-        taskId: task.id,
+        task: task,
         completed: completed,
       );
 
@@ -1721,6 +1720,34 @@ class ScheduleController extends ChangeNotifier {
       _isClockActionLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Reloads only operational resources that are already in memory.
+  ///
+  /// SyncCoordinator calls this after replay so optimistic local timestamps are
+  /// replaced by authoritative server values.
+  Future<void> refreshLoadedOperationalData() async {
+    final futures = <Future<void>>[];
+
+    for (final shift in _shifts) {
+      if (_postOrdersByShift.containsKey(shift.id)) {
+        futures.add(loadPostOrders(shift, force: true));
+      }
+      if (_shiftTasksByShift.containsKey(shift.id)) {
+        futures.add(loadShiftTasks(shift, force: true));
+      }
+      if (_shiftPatrolsByShift.containsKey(shift.id)) {
+        futures.add(loadShiftPatrols(shift, force: true));
+      }
+      if (_darEntriesByShift.containsKey(shift.id)) {
+        futures.add(loadDar(shift, force: true));
+      }
+      if (_incidentReportsByShift.containsKey(shift.id)) {
+        futures.add(loadIncidentReports(shift, force: true));
+      }
+    }
+
+    await Future.wait(futures);
   }
 
   /// One shared update automatically refreshes Home, Schedule and My Shift.

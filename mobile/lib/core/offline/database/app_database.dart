@@ -8,31 +8,31 @@ import 'package:path_provider/path_provider.dart';
 
 import 'tables/cached_shift_resources.dart';
 import 'tables/cached_shifts.dart';
+import 'tables/sync_queue_entries.dart';
 
 part 'app_database.g.dart';
 
-/// GuardCommand local SQLite database.
-///
-/// Comparable to RoomDatabase on Android. Up to schema V2 this database is a
-/// read cache only: it does not represent pending server mutations.
 @DriftDatabase(
   tables: [
     CachedShifts,
     CachedShiftResources,
+    SyncQueueEntries,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
-  /// Adds the operational resource cache table to existing V1 installations.
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onUpgrade: (migrator, from, to) async {
           if (from < 2) {
             await migrator.createTable(cachedShiftResources);
+          }
+          if (from < 3) {
+            await migrator.createTable(syncQueueEntries);
           }
         },
       );
@@ -56,9 +56,7 @@ class AppDatabase extends _$AppDatabase {
         final id = payload['id'];
         final start = payload['startLocalDateTime'];
         final end = payload['endLocalDateTime'];
-        if (id is! String || start is! String || end is! String) {
-          continue;
-        }
+        if (id is! String || start is! String || end is! String) continue;
 
         await into(cachedShifts).insertOnConflictUpdate(
           CachedShiftsCompanion.insert(
@@ -83,29 +81,21 @@ class AppDatabase extends _$AppDatabase {
                 row.endLocalDateTime.isBiggerOrEqualValue(from) &
                 row.startLocalDateTime.isSmallerOrEqualValue(to),
           )
-          ..orderBy([
-            (row) => OrderingTerm.asc(row.startLocalDateTime),
-          ]))
+          ..orderBy([(row) => OrderingTerm.asc(row.startLocalDateTime)]))
         .get();
 
     final result = <Map<String, dynamic>>[];
     for (final row in rows) {
       try {
         final decoded = jsonDecode(row.payloadJson);
-        if (decoded is Map<String, dynamic>) {
-          result.add(decoded);
-        }
+        if (decoded is Map<String, dynamic>) result.add(decoded);
       } on FormatException {
-        // Ignore one corrupt cache row; a future successful refresh replaces it.
+        // Ignore a corrupt row. A future successful refresh replaces it.
       }
     }
     return result;
   }
 
-  /// Saves the complete last-known response for one Shift resource.
-  ///
-  /// An empty list is intentionally cached too. That distinction matters:
-  /// "server returned no tasks" is different from "this Shift was never cached".
   Future<void> cacheShiftResource({
     required String shiftId,
     required String resourceType,
@@ -121,8 +111,6 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  /// Returns null when this resource has never been cached.
-  /// Returns an empty list when the last successful server response was empty.
   Future<List<Map<String, dynamic>>?> getCachedShiftResource({
     required String shiftId,
     required String resourceType,
@@ -135,16 +123,11 @@ class AppDatabase extends _$AppDatabase {
           ))
         .getSingleOrNull();
 
-    if (row == null) {
-      return null;
-    }
+    if (row == null) return null;
 
     try {
       final decoded = jsonDecode(row.payloadJson);
-      if (decoded is! List<dynamic>) {
-        return null;
-      }
-
+      if (decoded is! List<dynamic>) return null;
       return decoded
           .whereType<Map<String, dynamic>>()
           .toList(growable: false);
@@ -152,6 +135,94 @@ class AppDatabase extends _$AppDatabase {
       return null;
     }
   }
+
+  /// Persists one mutation before returning control to the UI.
+  Future<void> enqueueSyncOperation({
+    required String id,
+    required String operationType,
+    required String shiftId,
+    String? entityId,
+    required String method,
+    required String path,
+    String? bodyJson,
+  }) {
+    return into(syncQueueEntries).insert(
+      SyncQueueEntriesCompanion.insert(
+        id: id,
+        operationType: operationType,
+        shiftId: shiftId,
+        entityId: Value(entityId),
+        method: method,
+        path: path,
+        bodyJson: Value(bodyJson),
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<List<SyncQueueEntry>> getPendingSyncOperations() {
+    return (select(syncQueueEntries)
+          ..where((row) => row.status.equals('PENDING'))
+          ..orderBy([(row) => OrderingTerm.asc(row.createdAt)]))
+        .get();
+  }
+
+  Future<int> pendingSyncOperationCount() async {
+    final count = syncQueueEntries.id.count();
+    final query = selectOnly(syncQueueEntries)
+      ..addColumns([count])
+      ..where(syncQueueEntries.status.equals('PENDING'));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// Increments the durable retry counter before an HTTP replay starts.
+  Future<void> markSyncOperationAttempt(String id) async {
+    final row = await (select(syncQueueEntries)
+          ..where((entry) => entry.id.equals(id)))
+        .getSingleOrNull();
+    if (row == null) return;
+
+    await (update(syncQueueEntries)..where((entry) => entry.id.equals(id)))
+        .write(
+      SyncQueueEntriesCompanion(
+        attemptCount: Value(row.attemptCount + 1),
+        lastAttemptAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> recordSyncOperationError(String id, String message) async {
+    final row = await (select(syncQueueEntries)
+          ..where((entry) => entry.id.equals(id)))
+        .getSingleOrNull();
+    if (row == null) return;
+
+    await (update(syncQueueEntries)..where((entry) => entry.id.equals(id)))
+        .write(
+      SyncQueueEntriesCompanion(
+        lastError: Value(message),
+      ),
+    );
+  }
+
+  Future<void> failSyncOperation(String id, String message) async {
+    final row = await (select(syncQueueEntries)
+          ..where((entry) => entry.id.equals(id)))
+        .getSingleOrNull();
+    if (row == null) return;
+
+    await (update(syncQueueEntries)..where((entry) => entry.id.equals(id)))
+        .write(
+      SyncQueueEntriesCompanion(
+        status: const Value('FAILED'),
+        lastError: Value(message),
+      ),
+    );
+  }
+
+  Future<void> deleteSyncOperation(String id) =>
+      (delete(syncQueueEntries)..where((row) => row.id.equals(id))).go();
 
   Future<void> clearCachedShifts() => delete(cachedShifts).go();
 

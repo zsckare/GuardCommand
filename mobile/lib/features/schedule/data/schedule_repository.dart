@@ -1,6 +1,9 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/offline/connectivity/connectivity_controller.dart';
 import '../../../core/offline/database/app_database.dart';
+import '../../../core/offline/sync/offline_mutation_queue.dart';
+import '../../../core/offline/sync/sync_operation.dart';
 import '../../dar/models/dar_entry.dart';
 import '../../incidents/models/incident_report.dart';
 import '../../patrols/models/shift_patrol.dart';
@@ -16,11 +19,17 @@ class ScheduleRepository {
   const ScheduleRepository({
     required ApiClient apiClient,
     required AppDatabase database,
+    required ConnectivityController connectivityController,
+    required OfflineMutationQueue mutationQueue,
   })  : _apiClient = apiClient,
-        _database = database;
+        _database = database,
+        _connectivityController = connectivityController,
+        _mutationQueue = mutationQueue;
 
   final ApiClient _apiClient;
   final AppDatabase _database;
+  final ConnectivityController _connectivityController;
+  final OfflineMutationQueue _mutationQueue;
 
   static const _postOrdersResource = 'post_orders';
   static const _tasksResource = 'tasks';
@@ -121,18 +130,48 @@ class ScheduleRepository {
         .toList(growable: false);
   }
 
-  /// Records acknowledgement against one exact immutable Post Order version.
+  /// Acknowledges a Post Order online, or queues it after a transport failure.
   Future<EmployeePostOrder> acknowledgePostOrder({
     required String shiftId,
-    required String versionId,
+    required EmployeePostOrder postOrder,
   }) async {
-    final response = await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/post-orders/$versionId/acknowledge',
-    );
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/post-orders/${postOrder.versionId}/acknowledge';
 
-    return EmployeePostOrder.fromJson(
-      response,
-    );
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.acknowledgePostOrder,
+        shiftId: shiftId,
+        entityId: postOrder.versionId,
+        method: 'POST',
+        path: path,
+      );
+
+      final optimistic = _optimisticAcknowledgedPostOrder(postOrder);
+      await _cachePostOrder(shiftId, optimistic);
+      return optimistic;
+    }
+
+    try {
+      final response = await _apiClient.post(path);
+      final updated = EmployeePostOrder.fromJson(response);
+      await _cachePostOrder(shiftId, updated);
+      return updated;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+
+      await _mutationQueue.enqueue(
+        type: SyncOperationType.acknowledgePostOrder,
+        shiftId: shiftId,
+        entityId: postOrder.versionId,
+        method: 'POST',
+        path: path,
+      );
+
+      final optimistic = _optimisticAcknowledgedPostOrder(postOrder);
+      await _cachePostOrder(shiftId, optimistic);
+      return optimistic;
+    }
   }
 
   /// Downloads the PDF through the authenticated mobile endpoint.
@@ -383,25 +422,54 @@ class ScheduleRepository {
         .toList(growable: false);
   }
 
-  /// Marks one Shift task completed or reopens it.
+  /// Completes/reopens a Task online, with a durable offline fallback.
   Future<ShiftTask> setShiftTaskCompleted({
     required String shiftId,
-    required String taskId,
+    required ShiftTask task,
     required bool completed,
   }) async {
-    final action =
-        completed
-            ? 'complete'
-            : 'reopen';
+    final action = completed ? 'complete' : 'reopen';
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/tasks/${task.id}/$action';
 
-    final response =
-        await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/tasks/$taskId/$action',
-    );
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: completed
+            ? SyncOperationType.completeTask
+            : SyncOperationType.reopenTask,
+        shiftId: shiftId,
+        entityId: task.id,
+        method: 'POST',
+        path: path,
+      );
 
-    return ShiftTask.fromJson(
-      response,
-    );
+      final optimistic = _optimisticTask(task, completed: completed);
+      await _cacheTask(shiftId, optimistic);
+      return optimistic;
+    }
+
+    try {
+      final response = await _apiClient.post(path);
+      final updated = ShiftTask.fromJson(response);
+      await _cacheTask(shiftId, updated);
+      return updated;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+
+      await _mutationQueue.enqueue(
+        type: completed
+            ? SyncOperationType.completeTask
+            : SyncOperationType.reopenTask,
+        shiftId: shiftId,
+        entityId: task.id,
+        method: 'POST',
+        path: path,
+      );
+
+      final optimistic = _optimisticTask(task, completed: completed);
+      await _cacheTask(shiftId, optimistic);
+      return optimistic;
+    }
   }
 
   /// Records Clock In using the authoritative server time.
@@ -508,37 +576,330 @@ class ScheduleRepository {
         .toList(growable: false);
   }
 
-  /// Starts a Patrol. startedAt is generated by the backend.
+  /// Starts a Patrol. The local timestamp is only optimistic; after replay
+  /// the server response replaces it with the authoritative timestamp.
   Future<ShiftPatrol> startShiftPatrol({
     required String shiftId,
-    required String patrolId,
-  }) async {
-    final response = await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/patrols/$patrolId/start',
+    required ShiftPatrol patrol,
+  }) {
+    return _runQueueablePatrolMutation(
+      shiftId: shiftId,
+      patrol: patrol,
+      type: SyncOperationType.startPatrol,
+      entityId: patrol.id,
+      path: '/api/v1/mobile/me/shifts/$shiftId/patrols/${patrol.id}/start',
+      optimistic: () => _optimisticStartedPatrol(patrol),
     );
-    return ShiftPatrol.fromJson(response);
   }
 
-  /// Completes one checkpoint. completedAt is generated by the backend.
   Future<ShiftPatrol> completeShiftPatrolCheckpoint({
     required String shiftId,
-    required String patrolId,
-    required String checkpointId,
-  }) async {
-    final response = await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/patrols/$patrolId/checkpoints/$checkpointId/complete',
+    required ShiftPatrol patrol,
+    required ShiftPatrolCheckpoint checkpoint,
+  }) {
+    return _runQueueablePatrolMutation(
+      shiftId: shiftId,
+      patrol: patrol,
+      type: SyncOperationType.completePatrolCheckpoint,
+      entityId: checkpoint.id,
+      path:
+          '/api/v1/mobile/me/shifts/$shiftId/patrols/${patrol.id}/checkpoints/${checkpoint.id}/complete',
+      optimistic: () => _optimisticCompletedCheckpoint(
+        patrol,
+        checkpoint.id,
+      ),
     );
-    return ShiftPatrol.fromJson(response);
   }
 
   Future<ShiftPatrol> completeShiftPatrol({
     required String shiftId,
-    required String patrolId,
-  }) async {
-    final response = await _apiClient.post(
-      '/api/v1/mobile/me/shifts/$shiftId/patrols/$patrolId/complete',
+    required ShiftPatrol patrol,
+  }) {
+    return _runQueueablePatrolMutation(
+      shiftId: shiftId,
+      patrol: patrol,
+      type: SyncOperationType.completePatrol,
+      entityId: patrol.id,
+      path: '/api/v1/mobile/me/shifts/$shiftId/patrols/${patrol.id}/complete',
+      optimistic: () => _optimisticCompletedPatrol(patrol),
     );
-    return ShiftPatrol.fromJson(response);
+  }
+
+  Future<ShiftPatrol> _runQueueablePatrolMutation({
+    required String shiftId,
+    required ShiftPatrol patrol,
+    required SyncOperationType type,
+    required String entityId,
+    required String path,
+    required ShiftPatrol Function() optimistic,
+  }) async {
+    if (_connectivityController.isOffline) {
+      await _mutationQueue.enqueue(
+        type: type,
+        shiftId: shiftId,
+        entityId: entityId,
+        method: 'POST',
+        path: path,
+      );
+
+      final updated = optimistic();
+      await _cachePatrol(shiftId, updated);
+      return updated;
+    }
+
+    try {
+      final response = await _apiClient.post(path);
+      final updated = ShiftPatrol.fromJson(response);
+      await _cachePatrol(shiftId, updated);
+      return updated;
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+
+      await _mutationQueue.enqueue(
+        type: type,
+        shiftId: shiftId,
+        entityId: entityId,
+        method: 'POST',
+        path: path,
+      );
+
+      final updated = optimistic();
+      await _cachePatrol(shiftId, updated);
+      return updated;
+    }
+  }
+
+  /// Keeps the read cache aligned with optimistic/server mutation results.
+  ///
+  /// This is important across app restarts: the queue survives in SQLite, so
+  /// the cached UI snapshot must reflect the same pending mutation.
+  Future<void> _replaceCachedResourceItem({
+    required String shiftId,
+    required String resourceType,
+    required bool Function(Map<String, dynamic>) matches,
+    required Map<String, dynamic> replacement,
+  }) async {
+    final cached = await _database.getCachedShiftResource(
+      shiftId: shiftId,
+      resourceType: resourceType,
+    );
+
+    if (cached == null) return;
+
+    var replaced = false;
+    final next = cached.map((item) {
+      if (!matches(item)) return item;
+      replaced = true;
+      return replacement;
+    }).toList(growable: true);
+
+    if (!replaced) {
+      next.add(replacement);
+    }
+
+    await _database.cacheShiftResource(
+      shiftId: shiftId,
+      resourceType: resourceType,
+      payloads: next,
+    );
+  }
+
+  Future<void> _cachePostOrder(
+    String shiftId,
+    EmployeePostOrder value,
+  ) {
+    return _replaceCachedResourceItem(
+      shiftId: shiftId,
+      resourceType: _postOrdersResource,
+      matches: (item) => item['versionId'] == value.versionId,
+      replacement: _postOrderToJson(value),
+    );
+  }
+
+  Future<void> _cacheTask(
+    String shiftId,
+    ShiftTask value,
+  ) {
+    return _replaceCachedResourceItem(
+      shiftId: shiftId,
+      resourceType: _tasksResource,
+      matches: (item) => item['id'] == value.id,
+      replacement: _taskToJson(value),
+    );
+  }
+
+  Future<void> _cachePatrol(
+    String shiftId,
+    ShiftPatrol value,
+  ) {
+    return _replaceCachedResourceItem(
+      shiftId: shiftId,
+      resourceType: _patrolsResource,
+      matches: (item) => item['id'] == value.id,
+      replacement: _patrolToJson(value),
+    );
+  }
+
+  Map<String, dynamic> _postOrderToJson(EmployeePostOrder value) => {
+        'id': value.id,
+        'title': value.title,
+        'versionId': value.versionId,
+        'versionNumber': value.versionNumber,
+        'originalFileName': value.originalFileName,
+        'fileSizeBytes': value.fileSizeBytes,
+        'publishedAt': value.publishedAt.toIso8601String(),
+        'notes': value.notes,
+        'acknowledgedAt': value.acknowledgedAt?.toIso8601String(),
+      };
+
+  Map<String, dynamic> _taskToJson(ShiftTask value) => {
+        'id': value.id,
+        'shiftId': value.shiftId,
+        'title': value.title,
+        'instructions': value.instructions,
+        'sortOrder': value.sortOrder,
+        'dueAt': value.dueAt?.toIso8601String(),
+        'status': value.status.isCompleted ? 'COMPLETED' : 'PENDING',
+        'completedAt': value.completedAt?.toIso8601String(),
+        'completedByEmployeeId': value.completedByEmployeeId,
+        'createdAt': value.createdAt.toIso8601String(),
+        'updatedAt': value.updatedAt.toIso8601String(),
+      };
+
+  Map<String, dynamic> _patrolToJson(ShiftPatrol value) => {
+        'id': value.id,
+        'shiftId': value.shiftId,
+        'sourcePatrolTemplateId': value.sourcePatrolTemplateId,
+        'name': value.name,
+        'description': value.description,
+        'scheduledAt': value.scheduledAt?.toIso8601String(),
+        'status': value.status.isCompleted
+            ? 'COMPLETED'
+            : value.status.isInProgress
+                ? 'IN_PROGRESS'
+                : 'PENDING',
+        'startedAt': value.startedAt?.toIso8601String(),
+        'completedAt': value.completedAt?.toIso8601String(),
+        'checkpoints': value.checkpoints
+            .map(
+              (checkpoint) => {
+                'id': checkpoint.id,
+                'name': checkpoint.name,
+                'instructions': checkpoint.instructions,
+                'sortOrder': checkpoint.sortOrder,
+                'required': checkpoint.required,
+                'status':
+                    checkpoint.isCompleted ? 'COMPLETED' : 'PENDING',
+                'completedAt': checkpoint.completedAt?.toIso8601String(),
+              },
+            )
+            .toList(growable: false),
+        'assignedAt': value.assignedAt.toIso8601String(),
+      };
+
+  EmployeePostOrder _optimisticAcknowledgedPostOrder(
+    EmployeePostOrder value,
+  ) {
+    return EmployeePostOrder(
+      id: value.id,
+      title: value.title,
+      versionId: value.versionId,
+      versionNumber: value.versionNumber,
+      originalFileName: value.originalFileName,
+      fileSizeBytes: value.fileSizeBytes,
+      publishedAt: value.publishedAt,
+      notes: value.notes,
+      acknowledgedAt: DateTime.now(),
+    );
+  }
+
+  ShiftTask _optimisticTask(
+    ShiftTask value, {
+    required bool completed,
+  }) {
+    final now = DateTime.now();
+
+    return ShiftTask(
+      id: value.id,
+      shiftId: value.shiftId,
+      title: value.title,
+      instructions: value.instructions,
+      sortOrder: value.sortOrder,
+      dueAt: value.dueAt,
+      status: completed ? ShiftTaskStatus.completed : ShiftTaskStatus.pending,
+      completedAt: completed ? now : null,
+      completedByEmployeeId:
+          completed ? value.completedByEmployeeId : null,
+      createdAt: value.createdAt,
+      updatedAt: now,
+    );
+  }
+
+  ShiftPatrol _optimisticStartedPatrol(ShiftPatrol value) {
+    return ShiftPatrol(
+      id: value.id,
+      shiftId: value.shiftId,
+      sourcePatrolTemplateId: value.sourcePatrolTemplateId,
+      name: value.name,
+      description: value.description,
+      scheduledAt: value.scheduledAt,
+      status: ShiftPatrolStatus.inProgress,
+      startedAt: value.startedAt ?? DateTime.now(),
+      completedAt: value.completedAt,
+      checkpoints: value.checkpoints,
+      assignedAt: value.assignedAt,
+    );
+  }
+
+  ShiftPatrol _optimisticCompletedCheckpoint(
+    ShiftPatrol value,
+    String checkpointId,
+  ) {
+    final now = DateTime.now();
+
+    final checkpoints = value.checkpoints.map((checkpoint) {
+      if (checkpoint.id != checkpointId) return checkpoint;
+
+      return ShiftPatrolCheckpoint(
+        id: checkpoint.id,
+        name: checkpoint.name,
+        instructions: checkpoint.instructions,
+        sortOrder: checkpoint.sortOrder,
+        required: checkpoint.required,
+        status: ShiftPatrolCheckpointStatus.completed,
+        completedAt: now,
+      );
+    }).toList(growable: false);
+
+    return ShiftPatrol(
+      id: value.id,
+      shiftId: value.shiftId,
+      sourcePatrolTemplateId: value.sourcePatrolTemplateId,
+      name: value.name,
+      description: value.description,
+      scheduledAt: value.scheduledAt,
+      status: value.status,
+      startedAt: value.startedAt,
+      completedAt: value.completedAt,
+      checkpoints: checkpoints,
+      assignedAt: value.assignedAt,
+    );
+  }
+
+  ShiftPatrol _optimisticCompletedPatrol(ShiftPatrol value) {
+    return ShiftPatrol(
+      id: value.id,
+      shiftId: value.shiftId,
+      sourcePatrolTemplateId: value.sourcePatrolTemplateId,
+      name: value.name,
+      description: value.description,
+      scheduledAt: value.scheduledAt,
+      status: ShiftPatrolStatus.completed,
+      startedAt: value.startedAt,
+      completedAt: DateTime.now(),
+      checkpoints: value.checkpoints,
+      assignedAt: value.assignedAt,
+    );
   }
 
 }

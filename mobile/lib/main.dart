@@ -4,6 +4,9 @@ import 'app/app.dart';
 import 'core/api/api_client.dart';
 import 'core/offline/connectivity/connectivity_controller.dart';
 import 'core/offline/database/app_database.dart';
+import 'core/offline/sync/offline_mutation_queue.dart';
+import 'core/offline/sync/sync_coordinator.dart';
+import 'core/offline/sync/sync_engine.dart';
 import 'core/storage/secure_storage.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/state/auth_controller.dart';
@@ -27,9 +30,20 @@ Future<void> main() async {
 
   apiClient.onSessionExpired = authController.handleSessionExpired;
 
+  final mutationQueue = OfflineMutationQueue(
+    database: database,
+  );
+
+  final syncEngine = SyncEngine(
+    database: database,
+    apiClient: apiClient,
+  );
+
   final scheduleRepository = ScheduleRepository(
     apiClient: apiClient,
     database: database,
+    connectivityController: connectivityController,
+    mutationQueue: mutationQueue,
   );
   final scheduleController = ScheduleController(
     scheduleRepository: scheduleRepository,
@@ -41,6 +55,14 @@ Future<void> main() async {
     authController.initialize(),
     connectivityController.initialize(),
   ]);
+
+  final syncCoordinator = SyncCoordinator(
+    connectivityController: connectivityController,
+    authController: authController,
+    scheduleController: scheduleController,
+    syncEngine: syncEngine,
+  );
+  syncCoordinator.start();
 
   runApp(
     GuardCommandApp(
