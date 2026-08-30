@@ -70,6 +70,9 @@ import com.modules.dar.DarRepository
 import com.modules.dar.LocalDarFileStorage
 import com.modules.incidents.IncidentReportRepository
 import com.modules.incidents.LocalIncidentReportFileStorage
+import com.modules.operations.live.LiveOperationsRepository
+import com.modules.operations.live.LiveOperationsService
+import com.modules.operations.live.liveOperationsRoutes
 import com.modules.tasks.ShiftTaskRepository
 import com.modules.tasks.ShiftTaskService
 import com.modules.tasks.mobileShiftTaskRoutes
@@ -631,6 +634,27 @@ fun Application.configureRouting() {
      */
     val shiftActivityRepository =
         ShiftActivityRepository()
+    /*
+ * Operations -> Live Operations.
+ *
+ * Read-only real-time operational projection over Schedule,
+ * attendance, tasks, patrols and incidents.
+ */
+    val liveOperationsRepository =
+        LiveOperationsRepository()
+
+    val liveOperationsService =
+        LiveOperationsService(
+            repository =
+                liveOperationsRepository,
+        )
+
+    /*
+     * Operations -> Shift Activity.
+     *
+     * This is a read-only operational projection over existing Shift data.
+     */
+
 
     val scheduleWeekStateService =
         ScheduleWeekStateService(
@@ -1293,6 +1317,17 @@ fun Application.configureRouting() {
 
             authenticator =
                 scheduleRealtimeAuthenticator,
+
+            authorizationService =
+                authorizationService,
+
+            branchScopeService =
+                branchScopeService,
+        )
+
+        liveOperationsRoutes(
+            service =
+                liveOperationsService,
 
             authorizationService =
                 authorizationService,

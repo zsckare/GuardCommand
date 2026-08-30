@@ -1,0 +1,1104 @@
+import {
+    useMemo,
+    useState,
+} from 'react'
+
+import {
+    useNavigate,
+} from 'react-router-dom'
+
+import {
+    useLiveOperations,
+} from '../hooks/useLiveOperations'
+
+import type {
+    LiveAttendanceStatus,
+    LiveOperationExceptionSeverity,
+    LiveOperationShift,
+    LiveShiftStatus,
+} from '../types'
+
+/**
+ * Converts a Date into the yyyy-MM-dd format expected by
+ * the Live Operations backend endpoint.
+ */
+function dateInputValue(
+    date: Date,
+): string {
+    const year =
+        date.getFullYear()
+
+    const month =
+        String(
+            date.getMonth() + 1,
+        ).padStart(2, '0')
+
+    const day =
+        String(
+            date.getDate(),
+        ).padStart(2, '0')
+
+    return `${year}-${month}-${day}`
+}
+
+/**
+ * Formats a local scheduled datetime.
+ *
+ * Scheduled shift times intentionally do not contain a timezone because
+ * they represent the Location's local operational time.
+ */
+function formatLocalTime(
+    value: string,
+): string {
+    const date =
+        new Date(value)
+
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
+
+    return new Intl.DateTimeFormat(
+        'en-US',
+        {
+            hour: 'numeric',
+            minute: '2-digit',
+        },
+    ).format(date)
+}
+
+/**
+ * Formats a UTC operational timestamp such as Clock In or Clock Out.
+ */
+function formatUtcTime(
+    value: string | null,
+): string {
+    if (!value) {
+        return '—'
+    }
+
+    const date =
+        new Date(value)
+
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
+
+    return new Intl.DateTimeFormat(
+        'en-US',
+        {
+            hour: 'numeric',
+            minute: '2-digit',
+        },
+    ).format(date)
+}
+
+/**
+ * Converts enum-style values into user-friendly labels.
+ *
+ * Example:
+ * MISSING_CLOCK_IN -> Missing Clock In
+ */
+function enumLabel(
+    value: string,
+): string {
+    return value
+        .toLowerCase()
+        .split('_')
+        .map(
+            (part) =>
+                part.charAt(0).toUpperCase() +
+                part.slice(1),
+        )
+        .join(' ')
+}
+
+export function LiveOperationsPage() {
+    const navigate =
+        useNavigate()
+
+    const [date, setDate] =
+        useState(
+            () =>
+                dateInputValue(
+                    new Date(),
+                ),
+        )
+
+    const [search, setSearch] =
+        useState('')
+
+    const [status, setStatus] =
+        useState<
+            LiveShiftStatus | ''
+        >('')
+
+    const [exceptionsOnly, setExceptionsOnly] =
+        useState(false)
+
+    const liveQuery =
+        useLiveOperations({
+            date,
+        })
+
+    /**
+     * Search and secondary filters are client-side for V1.
+     *
+     * The backend already limits the dataset to one operational date
+     * and the authenticated user's Branch Scope.
+     */
+    const visibleShifts =
+        useMemo(
+            () => {
+                const shifts =
+                    liveQuery.data?.shifts ??
+                    []
+
+                const term =
+                    search
+                        .trim()
+                        .toLowerCase()
+
+                return shifts.filter(
+                    (shift) => {
+                        if (
+                            status &&
+                            shift.liveStatus !== status
+                        ) {
+                            return false
+                        }
+
+                        if (
+                            exceptionsOnly &&
+                            shift.exceptions.length === 0
+                        ) {
+                            return false
+                        }
+
+                        if (!term) {
+                            return true
+                        }
+
+                        return [
+                            shift.employeeName,
+                            shift.employeeNumber,
+                            shift.clientName,
+                            shift.locationName,
+                            shift.siteName,
+                        ].some(
+                            (value) =>
+                                value
+                                    ?.toLowerCase()
+                                    .includes(term),
+                        )
+                    },
+                )
+            },
+            [
+                liveQuery.data?.shifts,
+                search,
+                status,
+                exceptionsOnly,
+            ],
+        )
+
+    function clearFilters() {
+        setSearch('')
+        setStatus('')
+        setExceptionsOnly(false)
+    }
+
+    return (
+        <section className="space-y-6">
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-semibold text-gray-900">
+                        Live Operations
+                    </h1>
+
+                    <p className="mt-1 text-sm text-gray-600">
+                        Monitor active shifts, attendance exceptions,
+                        tasks, patrols, and incidents.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => {
+                        void liveQuery.refetch()
+                    }}
+                    disabled={
+                        liveQuery.isFetching
+                    }
+                    className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {liveQuery.isFetching
+                        ? 'Refreshing...'
+                        : 'Refresh'}
+                </button>
+            </header>
+
+            <div className="rounded-xl border border-gray-200 bg-white p-4">
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <label className="text-sm font-medium text-gray-700">
+                        Operational date
+
+                        <input
+                            type="date"
+                            value={date}
+                            onChange={(
+                                event,
+                            ) => {
+                                setDate(
+                                    event.target.value,
+                                )
+                            }}
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
+                        />
+                    </label>
+
+                    <label className="text-sm font-medium text-gray-700">
+                        Operational status
+
+                        <select
+                            value={status}
+                            onChange={(
+                                event,
+                            ) => {
+                                setStatus(
+                                    event.target.value as
+                                        | LiveShiftStatus
+                                        | '',
+                                )
+                            }}
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
+                        >
+                            <option value="">
+                                All statuses
+                            </option>
+
+                            <option value="UPCOMING">
+                                Upcoming
+                            </option>
+
+                            <option value="CLOCKED_IN">
+                                Clocked In
+                            </option>
+
+                            <option value="ON_BREAK">
+                                On Break
+                            </option>
+
+                            <option value="COMPLETED">
+                                Completed
+                            </option>
+
+                            <option value="MISSING_CLOCK_IN">
+                                Missing Clock In
+                            </option>
+
+                            <option value="MISSING_CLOCK_OUT">
+                                Missing Clock Out
+                            </option>
+                        </select>
+                    </label>
+
+                    <label className="text-sm font-medium text-gray-700 xl:col-span-2">
+                        Search
+
+                        <div className="mt-1 flex gap-2">
+                            <input
+                                value={search}
+                                onChange={(
+                                    event,
+                                ) => {
+                                    setSearch(
+                                        event.target.value,
+                                    )
+                                }}
+                                placeholder="Employee, client, location or site..."
+                                className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 font-normal"
+                            />
+
+                            <button
+                                type="button"
+                                onClick={
+                                    clearFilters
+                                }
+                                className="rounded-lg border border-gray-300 px-4 py-2 font-medium text-gray-700 hover:bg-gray-50"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                    </label>
+                </div>
+
+                <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                    <input
+                        type="checkbox"
+                        checked={
+                            exceptionsOnly
+                        }
+                        onChange={(
+                            event,
+                        ) => {
+                            setExceptionsOnly(
+                                event.target.checked,
+                            )
+                        }}
+                        className="size-4 rounded border-gray-300"
+                    />
+
+                    Show shifts with exceptions only
+                </label>
+            </div>
+
+            {liveQuery.data && (
+                <SummaryGrid
+                    summary={
+                        liveQuery.data.summary
+                    }
+                />
+            )}
+
+            {liveQuery.data &&
+                liveQuery.data.shifts.some(
+                    (shift) =>
+                        shift.exceptions
+                            .length > 0,
+                ) && (
+                    <ExceptionsPanel
+                        shifts={
+                            liveQuery.data.shifts
+                        }
+                        onShiftClick={(
+                            shiftId,
+                        ) =>
+                            navigate(
+                                `/operations/shift-activity/${shiftId}`,
+                            )
+                        }
+                    />
+                )}
+
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                {liveQuery.isLoading ? (
+                    <div className="p-10 text-center text-sm text-gray-500">
+                        Loading Live Operations...
+                    </div>
+                ) : liveQuery.isError ? (
+                    <div className="p-10 text-center">
+                        <p className="text-sm font-medium text-red-700">
+                            Unable to load Live Operations.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                void liveQuery.refetch()
+                            }}
+                            className="mt-3 text-sm font-medium text-gray-900 underline"
+                        >
+                            Try again
+                        </button>
+                    </div>
+                ) : visibleShifts.length === 0 ? (
+                    <div className="p-10 text-center">
+                        <p className="font-medium text-gray-900">
+                            No shifts found
+                        </p>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                            There are no shifts matching the selected
+                            date and filters.
+                        </p>
+                    </div>
+                ) : (
+                    <LiveOperationsTable
+                        shifts={
+                            visibleShifts
+                        }
+                        onShiftClick={(
+                            shiftId,
+                        ) =>
+                            navigate(
+                                `/operations/shift-activity/${shiftId}`,
+                            )
+                        }
+                    />
+                )}
+            </div>
+
+            {liveQuery.data && (
+                <p className="text-right text-xs text-gray-500">
+                    Last generated{' '}
+                    {formatGeneratedAt(
+                        liveQuery.data
+                            .generatedAtUtc,
+                    )}
+                </p>
+            )}
+        </section>
+    )
+}
+
+type SummaryGridProps = {
+    summary: {
+        totalShifts: number
+        upcoming: number
+        clockedIn: number
+        onBreak: number
+        completed: number
+        late: number
+        missingClockIn: number
+        missingClockOut: number
+        overdueTasks: number
+        missedPatrols: number
+        incidents: number
+    }
+}
+
+function SummaryGrid({
+    summary,
+}: SummaryGridProps) {
+    return (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+            <SummaryCard
+                label="Total Shifts"
+                value={
+                    summary.totalShifts
+                }
+            />
+
+            <SummaryCard
+                label="Clocked In"
+                value={
+                    summary.clockedIn
+                }
+            />
+
+            <SummaryCard
+                label="On Break"
+                value={
+                    summary.onBreak
+                }
+            />
+
+            <SummaryCard
+                label="Upcoming"
+                value={
+                    summary.upcoming
+                }
+            />
+
+            <SummaryCard
+                label="Late"
+                value={
+                    summary.late
+                }
+                attention={
+                    summary.late > 0
+                }
+            />
+
+            <SummaryCard
+                label="Missing Clock In"
+                value={
+                    summary.missingClockIn
+                }
+                critical={
+                    summary.missingClockIn >
+                    0
+                }
+            />
+
+            <SummaryCard
+                label="Missing Clock Out"
+                value={
+                    summary.missingClockOut
+                }
+                attention={
+                    summary.missingClockOut >
+                    0
+                }
+            />
+
+            <SummaryCard
+                label="Overdue Tasks"
+                value={
+                    summary.overdueTasks
+                }
+                attention={
+                    summary.overdueTasks >
+                    0
+                }
+            />
+
+            <SummaryCard
+                label="Missed Patrols"
+                value={
+                    summary.missedPatrols
+                }
+                critical={
+                    summary.missedPatrols >
+                    0
+                }
+            />
+
+            <SummaryCard
+                label="Incidents"
+                value={
+                    summary.incidents
+                }
+                attention={
+                    summary.incidents > 0
+                }
+            />
+
+            <SummaryCard
+                label="Completed"
+                value={
+                    summary.completed
+                }
+            />
+        </div>
+    )
+}
+
+type SummaryCardProps = {
+    label: string
+    value: number
+    attention?: boolean
+    critical?: boolean
+}
+
+function SummaryCard({
+    label,
+    value,
+    attention = false,
+    critical = false,
+}: SummaryCardProps) {
+    let containerClass =
+        'border-gray-200 bg-white'
+
+    let valueClass =
+        'text-gray-900'
+
+    if (critical) {
+        containerClass =
+            'border-red-200 bg-red-50'
+
+        valueClass =
+            'text-red-700'
+    } else if (attention) {
+        containerClass =
+            'border-amber-200 bg-amber-50'
+
+        valueClass =
+            'text-amber-700'
+    }
+
+    return (
+        <div
+            className={`rounded-xl border p-4 shadow-xs ${containerClass}`}
+        >
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                {label}
+            </p>
+
+            <p
+                className={`mt-2 text-2xl font-semibold ${valueClass}`}
+            >
+                {value}
+            </p>
+        </div>
+    )
+}
+
+type ExceptionsPanelProps = {
+    shifts: LiveOperationShift[]
+    onShiftClick: (
+        shiftId: string,
+    ) => void
+}
+
+function ExceptionsPanel({
+    shifts,
+    onShiftClick,
+}: ExceptionsPanelProps) {
+    const exceptionShifts =
+        shifts
+            .filter(
+                (shift) =>
+                    shift.exceptions.length >
+                    0,
+            )
+            .sort(
+                (left, right) =>
+                    highestExceptionWeight(
+                        right,
+                    ) -
+                    highestExceptionWeight(
+                        left,
+                    ),
+            )
+
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white">
+            <div className="border-b border-gray-200 px-5 py-4">
+                <h2 className="font-semibold text-gray-900">
+                    Needs Attention
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                    Current operational exceptions requiring supervisor
+                    awareness.
+                </p>
+            </div>
+
+            <div className="divide-y divide-gray-100">
+                {exceptionShifts.map(
+                    (shift) => (
+                        <button
+                            key={
+                                shift.shiftId
+                            }
+                            type="button"
+                            onClick={() =>
+                                onShiftClick(
+                                    shift.shiftId,
+                                )
+                            }
+                            className="flex w-full flex-col gap-3 px-5 py-4 text-left hover:bg-gray-50 sm:flex-row sm:items-start sm:justify-between"
+                        >
+                            <div>
+                                <p className="font-medium text-gray-900">
+                                    {shift.employeeName ??
+                                        'Unassigned shift'}
+                                </p>
+
+                                <p className="mt-0.5 text-sm text-gray-500">
+                                    {
+                                        shift.clientName
+                                    }
+                                    {' · '}
+                                    {shift.siteName ??
+                                        shift.locationName}
+                                </p>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2 sm:max-w-lg sm:justify-end">
+                                {shift.exceptions.map(
+                                    (
+                                        exception,
+                                        index,
+                                    ) => (
+                                        <ExceptionBadge
+                                            key={`${exception.type}-${index}`}
+                                            severity={
+                                                exception.severity
+                                            }
+                                            message={
+                                                exception.message
+                                            }
+                                        />
+                                    ),
+                                )}
+                            </div>
+                        </button>
+                    ),
+                )}
+            </div>
+        </div>
+    )
+}
+
+type LiveOperationsTableProps = {
+    shifts: LiveOperationShift[]
+    onShiftClick: (
+        shiftId: string,
+    ) => void
+}
+
+function LiveOperationsTable({
+    shifts,
+    onShiftClick,
+}: LiveOperationsTableProps) {
+    return (
+        <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200 text-sm">
+                <thead className="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                    <tr>
+                        <th className="px-5 py-3">
+                            Employee
+                        </th>
+
+                        <th className="px-5 py-3">
+                            Client / Site
+                        </th>
+
+                        <th className="px-5 py-3">
+                            Shift
+                        </th>
+
+                        <th className="px-5 py-3">
+                            Attendance
+                        </th>
+
+                        <th className="px-5 py-3">
+                            Operations
+                        </th>
+
+                        <th className="px-5 py-3">
+                            Status
+                        </th>
+                    </tr>
+                </thead>
+
+                <tbody className="divide-y divide-gray-100">
+                    {shifts.map(
+                        (shift) => (
+                            <tr
+                                key={
+                                    shift.shiftId
+                                }
+                                tabIndex={0}
+                                role="link"
+                                onClick={() =>
+                                    onShiftClick(
+                                        shift.shiftId,
+                                    )
+                                }
+                                onKeyDown={(
+                                    event,
+                                ) => {
+                                    if (
+                                        event.key ===
+                                            'Enter' ||
+                                        event.key ===
+                                            ' '
+                                    ) {
+                                        event.preventDefault()
+
+                                        onShiftClick(
+                                            shift.shiftId,
+                                        )
+                                    }
+                                }}
+                                className="cursor-pointer hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
+                            >
+                                <td className="px-5 py-4">
+                                    <div className="font-medium text-gray-900">
+                                        {shift.employeeName ??
+                                            'Unassigned'}
+                                    </div>
+
+                                    {shift.employeeNumber && (
+                                        <div className="text-xs text-gray-500">
+                                            #
+                                            {
+                                                shift.employeeNumber
+                                            }
+                                        </div>
+                                    )}
+                                </td>
+
+                                <td className="px-5 py-4">
+                                    <div className="font-medium text-gray-900">
+                                        {
+                                            shift.clientName
+                                        }
+                                    </div>
+
+                                    <div className="text-xs text-gray-500">
+                                        {shift.siteName ??
+                                            shift.locationName}
+                                    </div>
+
+                                    {shift.siteName && (
+                                        <div className="text-xs text-gray-400">
+                                            {
+                                                shift.locationName
+                                            }
+                                        </div>
+                                    )}
+                                </td>
+
+                                <td className="whitespace-nowrap px-5 py-4">
+                                    <div className="font-medium text-gray-900">
+                                        {formatLocalTime(
+                                            shift
+                                                .scheduledStartLocalDateTime,
+                                        )}
+                                        {' – '}
+                                        {formatLocalTime(
+                                            shift
+                                                .scheduledEndLocalDateTime,
+                                        )}
+                                    </div>
+
+                                    <div className="mt-1 text-xs text-gray-500">
+                                        In:{' '}
+                                        {formatUtcTime(
+                                            shift.actualClockInUtc,
+                                        )}
+                                        {' · '}
+                                        Out:{' '}
+                                        {formatUtcTime(
+                                            shift.actualClockOutUtc,
+                                        )}
+                                    </div>
+                                </td>
+
+                                <td className="px-5 py-4">
+                                    <AttendanceBadge
+                                        status={
+                                            shift.attendanceStatus
+                                        }
+                                    />
+
+                                    {shift.lateMinutes >
+                                        0 && (
+                                        <div className="mt-1 text-xs font-medium text-amber-700">
+                                            {
+                                                shift.lateMinutes
+                                            }{' '}
+                                            min late
+                                        </div>
+                                    )}
+                                </td>
+
+                                <td className="px-5 py-4 text-xs text-gray-600">
+                                    <div>
+                                        Tasks{' '}
+                                        {
+                                            shift.tasks
+                                                .completed
+                                        }
+                                        /
+                                        {
+                                            shift.tasks
+                                                .total
+                                        }
+
+                                        {shift.tasks
+                                            .overdue >
+                                            0 &&
+                                            ` · ${shift.tasks.overdue} overdue`}
+                                    </div>
+
+                                    <div className="mt-1">
+                                        Patrols{' '}
+                                        {
+                                            shift
+                                                .patrols
+                                                .completed
+                                        }
+                                        /
+                                        {
+                                            shift
+                                                .patrols
+                                                .total
+                                        }
+
+                                        {shift.patrols
+                                            .missed >
+                                            0 &&
+                                            ` · ${shift.patrols.missed} missed`}
+                                    </div>
+
+                                    <div className="mt-1">
+                                        Incidents{' '}
+                                        {
+                                            shift
+                                                .incidents
+                                                .total
+                                        }
+
+                                        {shift.incidents
+                                            .highestSeverity &&
+                                            ` · ${enumLabel(
+                                                shift
+                                                    .incidents
+                                                    .highestSeverity,
+                                            )}`}
+                                    </div>
+                                </td>
+
+                                <td className="px-5 py-4">
+                                    <LiveStatusBadge
+                                        status={
+                                            shift.liveStatus
+                                        }
+                                    />
+
+                                    {shift.exceptions
+                                        .length >
+                                        0 && (
+                                        <div className="mt-2 text-xs font-medium text-amber-700">
+                                            {
+                                                shift
+                                                    .exceptions
+                                                    .length
+                                            }{' '}
+                                            exception
+                                            {shift
+                                                .exceptions
+                                                .length ===
+                                            1
+                                                ? ''
+                                                : 's'}
+                                        </div>
+                                    )}
+                                </td>
+                            </tr>
+                        ),
+                    )}
+                </tbody>
+            </table>
+        </div>
+    )
+}
+
+function LiveStatusBadge({
+    status,
+}: {
+    status: LiveShiftStatus
+}) {
+    const classes: Record<
+        LiveShiftStatus,
+        string
+    > = {
+        UPCOMING:
+            'bg-gray-100 text-gray-700 ring-gray-200',
+
+        CLOCKED_IN:
+            'bg-green-50 text-green-700 ring-green-200',
+
+        ON_BREAK:
+            'bg-blue-50 text-blue-700 ring-blue-200',
+
+        COMPLETED:
+            'bg-gray-100 text-gray-700 ring-gray-200',
+
+        MISSING_CLOCK_IN:
+            'bg-red-50 text-red-700 ring-red-200',
+
+        MISSING_CLOCK_OUT:
+            'bg-amber-50 text-amber-700 ring-amber-200',
+    }
+
+    return (
+        <span
+            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${classes[status]}`}
+        >
+            {enumLabel(status)}
+        </span>
+    )
+}
+
+function AttendanceBadge({
+    status,
+}: {
+    status: LiveAttendanceStatus
+}) {
+    const classes: Record<
+        LiveAttendanceStatus,
+        string
+    > = {
+        NOT_STARTED:
+            'bg-gray-100 text-gray-600 ring-gray-200',
+
+        ON_TIME:
+            'bg-green-50 text-green-700 ring-green-200',
+
+        LATE:
+            'bg-amber-50 text-amber-700 ring-amber-200',
+    }
+
+    return (
+        <span
+            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${classes[status]}`}
+        >
+            {enumLabel(status)}
+        </span>
+    )
+}
+
+function ExceptionBadge({
+    severity,
+    message,
+}: {
+    severity: LiveOperationExceptionSeverity
+    message: string
+}) {
+    const classes: Record<
+        LiveOperationExceptionSeverity,
+        string
+    > = {
+        INFO:
+            'bg-blue-50 text-blue-700 ring-blue-200',
+
+        WARNING:
+            'bg-amber-50 text-amber-700 ring-amber-200',
+
+        CRITICAL:
+            'bg-red-50 text-red-700 ring-red-200',
+    }
+
+    return (
+        <span
+            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${classes[severity]}`}
+        >
+            {message}
+        </span>
+    )
+}
+
+/**
+ * Returns the highest exception severity found on a shift.
+ *
+ * Used to keep critical exceptions at the top of the supervisor panel.
+ */
+function highestExceptionWeight(
+    shift: LiveOperationShift,
+): number {
+    return Math.max(
+        0,
+        ...shift.exceptions.map(
+            (exception) => {
+                switch (
+                    exception.severity
+                ) {
+                    case 'CRITICAL':
+                        return 3
+
+                    case 'WARNING':
+                        return 2
+
+                    case 'INFO':
+                        return 1
+                }
+            },
+        ),
+    )
+}
+
+function formatGeneratedAt(
+    value: string,
+): string {
+    const date =
+        new Date(value)
+
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
+
+    return new Intl.DateTimeFormat(
+        'en-US',
+        {
+            hour: 'numeric',
+            minute: '2-digit',
+            second: '2-digit',
+        },
+    ).format(date)
+}

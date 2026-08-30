@@ -107,28 +107,34 @@ export function Sidebar() {
           {hasPermission(
             'schedule.view',
           ) && (
-            <SidebarGroup
-              label="Operations"
-              icon={
-                <Calendar className="size-5" />
-              }
-              open={operationsOpen}
-              onToggle={() =>
-                setOperationsOpen(
-                  (current) => !current,
-                )
-              }
-            >
-              <SidebarSubLink
-                to="/schedule"
-                label="Schedule"
-              />
-              <SidebarSubLink
-                to="/operations/shift-activity"
-                label="Shift Activity"
-              />
-            </SidebarGroup>
-          )}
+              <SidebarGroup
+                label="Operations"
+                icon={
+                  <Calendar className="size-5" />
+                }
+                open={operationsOpen}
+                onToggle={() =>
+                  setOperationsOpen(
+                    (current) => !current,
+                  )
+                }
+              >
+                <SidebarSubLink
+                  to="/operations/live"
+                  label="Live Operations"
+                />
+
+                <SidebarSubLink
+                  to="/schedule"
+                  label="Schedule"
+                />
+
+                <SidebarSubLink
+                  to="/operations/shift-activity"
+                  label="Shift Activity"
+                />
+              </SidebarGroup>
+            )}
 
 
           {hasPermission(
