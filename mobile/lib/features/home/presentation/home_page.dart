@@ -9,28 +9,26 @@ import '../../schedule/models/employee_shift.dart';
 import '../../schedule/presentation/shift_details_page.dart';
 import '../../schedule/state/schedule_controller.dart';
 
-/// Employee dashboard.
+/// Lightweight employee landing dashboard.
 ///
-/// Home reuses the same [ScheduleController] as the Schedule tab. This avoids
-/// making two independent requests for the same employee shift data.
-///
-/// Comparable idea:
-/// - Android/Kotlin: two screens observing the same ViewModel/state holder.
-/// - SwiftUI: multiple views reading the same ObservableObject.
+/// Home answers "What is happening today?" and routes the employee to the
+/// deeper Schedule/My Shift tabs. Actual operational work stays in My Shift.
 class HomePage extends StatelessWidget {
   const HomePage({
     required this.scheduleController,
+    required this.onOpenSchedule,
+    required this.onOpenMyShift,
     super.key,
   });
 
   final ScheduleController scheduleController;
+  final VoidCallback onOpenSchedule;
+  final VoidCallback onOpenMyShift;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       child: RefreshIndicator(
-        // Pull-to-refresh updates the shared schedule state. Schedule sees the
-        // same refreshed data because both screens share this controller.
         onRefresh: scheduleController.refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -45,46 +43,210 @@ class HomePage extends StatelessWidget {
               title: 'Home',
               subtitle: 'Your day at a glance.',
             ),
-            const SizedBox(
-              height: GcTokens.space2xl,
-            ),
-
-            // Only the next-shift section rebuilds when ScheduleController
-            // changes loading/data/error state.
+            const SizedBox(height: GcTokens.space2xl),
             ListenableBuilder(
               listenable: scheduleController,
               builder: (context, _) {
-                return _NextShiftSection(
-                  controller: scheduleController,
+                if (scheduleController.isLoading &&
+                    !scheduleController.hasLoaded) {
+                  return const _DashboardLoading();
+                }
+
+                final activeShift =
+                    _findActiveShift(scheduleController.shifts);
+
+                return Column(
+                  children: [
+                    _CurrentStatusCard(
+                      activeShift: activeShift,
+                      nextShift: _nextScheduledShift(
+                        scheduleController.shifts,
+                      ),
+                      onOpenMyShift: onOpenMyShift,
+                    ),
+                    const SizedBox(height: GcTokens.spaceLg),
+                    _NextShiftSection(
+                      controller: scheduleController,
+                    ),
+                  ],
                 );
               },
             ),
-            const SizedBox(
-              height: GcTokens.spaceLg,
-            ),
-            const _DashboardItem(
-              icon: Icons.shield_outlined,
-              title: 'Current status',
-              message:
-                  'Clock status and active shift information will appear here.',
-            ),
-            const SizedBox(
-              height: GcTokens.spaceLg,
-            ),
-            const _DashboardItem(
-              icon: Icons.bolt_outlined,
-              title: 'Quick actions',
-              message:
-                  'Open shifts, availability, and other common actions will live here.',
+            const SizedBox(height: GcTokens.spaceLg),
+            _QuickActionsCard(
+              onOpenMyShift: onOpenMyShift,
+              onOpenSchedule: onOpenSchedule,
             ),
           ],
         ),
       ),
     );
   }
+
+  EmployeeShift? _findActiveShift(
+    List<EmployeeShift> shifts,
+  ) {
+    final active = shifts
+        .where((shift) => shift.isClockedIn)
+        .toList()
+      ..sort(
+        (a, b) => a.startLocalDateTime.compareTo(
+          b.startLocalDateTime,
+        ),
+      );
+
+    return active.isEmpty ? null : active.first;
+  }
+
+  EmployeeShift? _nextScheduledShift(
+    List<EmployeeShift> shifts,
+  ) {
+    final now = DateTime.now();
+
+    final candidates = shifts
+        .where(
+          (shift) =>
+              !shift.isClockedIn &&
+              shift.employeeClockOutUtc == null &&
+              shift.endLocalDateTime.isAfter(now),
+        )
+        .toList()
+      ..sort(
+        (a, b) => a.startLocalDateTime.compareTo(
+          b.startLocalDateTime,
+        ),
+      );
+
+    return candidates.isEmpty ? null : candidates.first;
+  }
 }
 
-/// Displays loading, empty/error, or the next available shift.
+class _CurrentStatusCard extends StatelessWidget {
+  const _CurrentStatusCard({
+    required this.activeShift,
+    required this.nextShift,
+    required this.onOpenMyShift,
+  });
+
+  final EmployeeShift? activeShift;
+  final EmployeeShift? nextShift;
+  final VoidCallback onOpenMyShift;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = activeShift;
+
+    if (active != null) {
+      return GcCard(
+        onTap: onOpenMyShift,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Current status',
+                    style: TextStyle(
+                      color: GcColors.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                GcBadge(
+                  label: 'Clocked in',
+                  tone: GcBadgeTone.success,
+                ),
+              ],
+            ),
+            const SizedBox(height: GcTokens.spaceLg),
+            Text(
+              active.site?.name ?? active.location.name,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: GcTokens.spaceXs),
+            Text(
+              active.client.name,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(
+                    color: GcColors.textTertiary,
+                  ),
+            ),
+            const SizedBox(height: GcTokens.spaceMd),
+            _InfoRow(
+              icon: Icons.login_outlined,
+              text: active.employeeClockInUtc == null
+                  ? 'Active shift'
+                  : 'Clocked in ${_formatTime(active.employeeClockInUtc!.toLocal())}',
+            ),
+            const SizedBox(height: GcTokens.spaceLg),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Text(
+                  'Open My Shift',
+                  style: TextStyle(
+                    color: GcColors.textSecondary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(width: GcTokens.spaceXs),
+                Icon(
+                  Icons.arrow_forward,
+                  size: 18,
+                  color: GcColors.textSecondary,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return GcCard(
+      onTap: nextShift == null ? null : onOpenMyShift,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Current status',
+                  style: TextStyle(
+                    color: GcColors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              GcBadge(
+                label: 'Off duty',
+                tone: GcBadgeTone.neutral,
+              ),
+            ],
+          ),
+          const SizedBox(height: GcTokens.spaceMd),
+          Text(
+            nextShift == null
+                ? 'You do not have an active shift.'
+                : 'Your next assignment is ${_relativeDateLabel(nextShift!.startLocalDateTime).toLowerCase()}.',
+            style: const TextStyle(
+              color: GcColors.textSecondary,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Displays loading, empty/error, or the next available scheduled shift.
 class _NextShiftSection extends StatelessWidget {
   const _NextShiftSection({
     required this.controller,
@@ -94,13 +256,22 @@ class _NextShiftSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (controller.isLoading && !controller.hasLoaded) {
-      return const _NextShiftLoadingCard();
-    }
+    final now = DateTime.now();
 
-    // ScheduleController already exposes upcomingShifts using the correct
-    // EmployeeShift fields (endLocalDateTime/startLocalDateTime).
-    final upcoming = controller.upcomingShifts;
+    final upcoming = controller.shifts
+        .where(
+          (shift) =>
+              !shift.isClockedIn &&
+              shift.employeeClockOutUtc == null &&
+              shift.endLocalDateTime.isAfter(now),
+        )
+        .toList()
+      ..sort(
+        (a, b) => a.startLocalDateTime.compareTo(
+          b.startLocalDateTime,
+        ),
+      );
+
     final nextShift =
         upcoming.isEmpty ? null : upcoming.first;
 
@@ -117,20 +288,16 @@ class _NextShiftSection extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(
-              height: GcTokens.spaceMd,
-            ),
+            const SizedBox(height: GcTokens.spaceMd),
             Text(
               controller.errorMessage ??
                   'You have no upcoming shifts.',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(
-                    color: controller.errorMessage == null
-                        ? GcColors.textTertiary
-                        : GcColors.errorPrimary,
-                  ),
+              style: TextStyle(
+                color: controller.errorMessage == null
+                    ? GcColors.textTertiary
+                    : GcColors.errorPrimary,
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -164,15 +331,12 @@ class _NextShiftCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locationLabel = _locationLabel(shift);
-
     return GcCard(
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Expanded(
                 child: Text(
@@ -194,20 +358,12 @@ class _NextShiftCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(
-            height: GcTokens.spaceLg,
-          ),
-
-          // Prefer the most specific assignment label available.
+          const SizedBox(height: GcTokens.spaceLg),
           Text(
             shift.site?.name ?? shift.location.name,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(
-            height: GcTokens.spaceXs,
-          ),
+          const SizedBox(height: GcTokens.spaceXs),
           Text(
             shift.client.name,
             style: Theme.of(context)
@@ -217,40 +373,30 @@ class _NextShiftCard extends StatelessWidget {
                   color: GcColors.textTertiary,
                 ),
           ),
-          const SizedBox(
-            height: GcTokens.spaceLg,
-          ),
+          const SizedBox(height: GcTokens.spaceLg),
           _InfoRow(
             icon: Icons.calendar_today_outlined,
             text: _formatDate(
               shift.startLocalDateTime,
             ),
           ),
-          const SizedBox(
-            height: GcTokens.spaceSm,
-          ),
+          const SizedBox(height: GcTokens.spaceSm),
           _InfoRow(
             icon: Icons.schedule_outlined,
             text:
                 '${_formatTime(shift.startLocalDateTime)} – '
                 '${_formatTime(shift.endLocalDateTime)}',
           ),
-          if (locationLabel != null) ...[
-            const SizedBox(
-              height: GcTokens.spaceSm,
-            ),
+          if (shift.location.formattedAddress != null) ...[
+            const SizedBox(height: GcTokens.spaceSm),
             _InfoRow(
               icon: Icons.location_on_outlined,
-              text: locationLabel,
+              text: shift.location.formattedAddress!,
             ),
           ],
-          const SizedBox(
-            height: GcTokens.spaceLg,
-          ),
+          const SizedBox(height: GcTokens.spaceLg),
           const Divider(),
-          const SizedBox(
-            height: GcTokens.spaceMd,
-          ),
+          const SizedBox(height: GcTokens.spaceMd),
           const Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -262,13 +408,11 @@ class _NextShiftCard extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              SizedBox(
-                width: GcTokens.spaceXs,
-              ),
+              SizedBox(width: GcTokens.spaceXs),
               Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: GcColors.textTertiary,
+                Icons.arrow_forward,
+                size: 18,
+                color: GcColors.textSecondary,
               ),
             ],
           ),
@@ -276,101 +420,76 @@ class _NextShiftCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Builds a compact site/location label without duplicating the same name.
-  String? _locationLabel(EmployeeShift shift) {
-    final locationName = shift.location.name;
-    final siteName = shift.site?.name;
+class _QuickActionsCard extends StatelessWidget {
+  const _QuickActionsCard({
+    required this.onOpenMyShift,
+    required this.onOpenSchedule,
+  });
 
-    if (siteName == null ||
-        siteName.trim().isEmpty ||
-        siteName == locationName) {
-      return locationName;
-    }
+  final VoidCallback onOpenMyShift;
+  final VoidCallback onOpenSchedule;
 
-    return '$locationName · $siteName';
-  }
-
-  String _relativeDateLabel(DateTime dateTime) {
-    final now = DateTime.now();
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
+  @override
+  Widget build(BuildContext context) {
+    return GcCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Quick actions',
+            style: TextStyle(
+              color: GcColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: GcTokens.spaceMd),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onOpenMyShift,
+                  icon: const Icon(
+                    Icons.shield_outlined,
+                  ),
+                  label: const Text('My Shift'),
+                ),
+              ),
+              const SizedBox(width: GcTokens.spaceMd),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onOpenSchedule,
+                  icon: const Icon(
+                    Icons.calendar_month_outlined,
+                  ),
+                  label: const Text('Schedule'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
-    final date = DateTime(
-      dateTime.year,
-      dateTime.month,
-      dateTime.day,
+  }
+}
+
+class _DashboardLoading extends StatelessWidget {
+  const _DashboardLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const GcCard(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: GcTokens.spaceLg,
+        ),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      ),
     );
-
-    final difference = date.difference(today).inDays;
-
-    if (difference == 0) {
-      return 'Today';
-    }
-
-    if (difference == 1) {
-      return 'Tomorrow';
-    }
-
-    return 'Upcoming';
-  }
-
-  GcBadgeTone _badgeTone(DateTime dateTime) {
-    final now = DateTime.now();
-
-    if (dateTime.year == now.year &&
-        dateTime.month == now.month &&
-        dateTime.day == now.day) {
-      return GcBadgeTone.success;
-    }
-
-    return GcBadgeTone.neutral;
-  }
-
-  String _formatDate(DateTime dateTime) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-
-    const weekdays = [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ];
-
-    return '${weekdays[dateTime.weekday - 1]}, '
-        '${months[dateTime.month - 1]} ${dateTime.day}';
-  }
-
-  String _formatTime(DateTime dateTime) {
-    final hour = dateTime.hour;
-    final minute =
-        dateTime.minute.toString().padLeft(2, '0');
-    final suffix = hour >= 12 ? 'PM' : 'AM';
-    final displayHour = hour == 0
-        ? 12
-        : hour > 12
-            ? hour - 12
-            : hour;
-
-    return '$displayHour:$minute $suffix';
   }
 }
 
@@ -393,18 +512,14 @@ class _InfoRow extends StatelessWidget {
           size: 18,
           color: GcColors.textTertiary,
         ),
-        const SizedBox(
-          width: GcTokens.spaceSm,
-        ),
+        const SizedBox(width: GcTokens.spaceSm),
         Expanded(
           child: Text(
             text,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(
-                  color: GcColors.textSecondary,
-                ),
+            style: const TextStyle(
+              color: GcColors.textSecondary,
+              fontSize: 13,
+            ),
           ),
         ),
       ],
@@ -412,86 +527,55 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _NextShiftLoadingCard extends StatelessWidget {
-  const _NextShiftLoadingCard();
+String _relativeDateLabel(DateTime value) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final date = DateTime(value.year, value.month, value.day);
+  final difference = date.difference(today).inDays;
 
-  @override
-  Widget build(BuildContext context) {
-    return const GcCard(
-      child: SizedBox(
-        height: 132,
-        child: Center(
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-          ),
-        ),
-      ),
-    );
+  if (difference == 0) {
+    return 'Today';
   }
+
+  if (difference == 1) {
+    return 'Tomorrow';
+  }
+
+  return _formatDate(value);
 }
 
-class _DashboardItem extends StatelessWidget {
-  const _DashboardItem({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
+GcBadgeTone _badgeTone(DateTime value) {
+  final now = DateTime.now();
 
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return GcCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: GcColors.backgroundTertiary,
-              borderRadius: BorderRadius.circular(
-                GcTokens.radiusLg,
-              ),
-            ),
-            child: Icon(
-              icon,
-              size: 20,
-              color: GcColors.textSecondary,
-            ),
-          ),
-          const SizedBox(
-            width: GcTokens.spaceMd,
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium,
-                ),
-                const SizedBox(
-                  height: GcTokens.spaceXs,
-                ),
-                Text(
-                  message,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(
-                        color: GcColors.textTertiary,
-                      ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+  if (value.year == now.year &&
+      value.month == now.month &&
+      value.day == now.day) {
+    return GcBadgeTone.warning;
   }
+
+  return GcBadgeTone.neutral;
+}
+
+String _formatDate(DateTime value) {
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  return '${months[value.month - 1]} ${value.day}, ${value.year}';
+}
+
+String _formatTime(DateTime value) {
+  final hour = value.hour == 0
+      ? 12
+      : value.hour > 12
+          ? value.hour - 12
+          : value.hour;
+
+  final minute =
+      value.minute.toString().padLeft(2, '0');
+  final period =
+      value.hour >= 12 ? 'PM' : 'AM';
+
+  return '$hour:$minute $period';
 }

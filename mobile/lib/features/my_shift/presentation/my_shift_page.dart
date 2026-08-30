@@ -14,6 +14,7 @@ import '../../schedule/models/employee_shift.dart';
 import '../../schedule/presentation/shift_details_page.dart';
 import '../../schedule/state/schedule_controller.dart';
 import 'widgets/post_orders_card.dart';
+import 'widgets/shift_operational_overview_card.dart';
 
 /// Operational screen centered around the employee's real attendance state.
 ///
@@ -185,6 +186,12 @@ class _ClockedInShiftView extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: GcTokens.spaceLg),
+
+        ShiftOperationalOverviewCard(
+          shift: shift,
+          controller: controller,
         ),
         const SizedBox(height: GcTokens.spaceLg),
 

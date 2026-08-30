@@ -35,10 +35,25 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _selectedIndex = 0;
 
+  /// Lets Home behave as a dashboard that can jump directly to a primary tab.
+  void _selectTab(int index) {
+    if (_selectedIndex == index) {
+      return;
+    }
+
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
   late final List<Widget> _pages = [
     HomePage(
       scheduleController:
           widget.scheduleController,
+      onOpenSchedule: () =>
+          _selectTab(1),
+      onOpenMyShift: () =>
+          _selectTab(2),
     ),
     SchedulePage(
       scheduleController:
@@ -80,11 +95,7 @@ class _MainShellState extends State<MainShell> {
         ),
         child: NavigationBar(
           selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) {
-            setState(() {
-              _selectedIndex = index;
-            });
-          },
+          onDestinationSelected: _selectTab,
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
