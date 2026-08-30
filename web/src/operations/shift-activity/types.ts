@@ -126,3 +126,81 @@ export type ShiftActivityDetail = {
     postOrderAcknowledgements: ShiftActivityPostOrderAcknowledgement[]
     timeline: ShiftActivityTimelineItem[]
 }
+
+
+export type ShiftActivityDarAttachment = {
+    id: string
+    attachmentType: string
+    originalFileName: string
+    mimeType: string
+    fileSizeBytes: number
+    createdAtUtc: string
+}
+
+export type ShiftActivityDarEntry = {
+    id: string
+    activityType: string
+    priority: string
+    occurredAtUtc: string
+    notes: string
+    createdAtUtc: string
+    updatedAtUtc: string
+    attachments: ShiftActivityDarAttachment[]
+}
+
+
+export type ShiftActivityIncidentAttachment = {
+    id: string
+    attachmentType: string
+    originalFileName: string
+    mimeType: string
+    fileSizeBytes: number
+    createdAtUtc: string
+}
+
+export type ShiftActivityIncident = {
+    id: string
+    incidentType: string
+    severity: ShiftActivityIncidentSeverity
+    status: string
+    occurredAtUtc: string
+    locationDetails: string | null
+    personsInvolved: string | null
+    description: string
+    actionTaken: string | null
+    submittedAtUtc: string | null
+    attachments: ShiftActivityIncidentAttachment[]
+}
+
+export type ShiftActivityPatrolCheckpoint = {
+    id: string
+    name: string
+    instructions: string | null
+    sortOrder: number
+    required: boolean
+    status: string
+    completedAtUtc: string | null
+}
+
+export type ShiftActivityPatrol = {
+    id: string
+    name: string
+    description: string | null
+    scheduledAtUtc: string | null
+    status: string
+    startedAtUtc: string | null
+    completedAtUtc: string | null
+    assignedAtUtc: string
+    checkpoints: ShiftActivityPatrolCheckpoint[]
+}
+
+export type ShiftActivityTask = {
+    id: string
+    title: string
+    instructions: string | null
+    sortOrder: number
+    dueAtUtc: string | null
+    required: boolean
+    status: string
+    completedAtUtc: string | null
+}

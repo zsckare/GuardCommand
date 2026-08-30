@@ -1,10 +1,22 @@
+import { useEffect, useState } from 'react'
 import { ArrowLeft } from '@untitledui/icons'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../../../api/apiError'
-import { useShiftActivityDetail } from '../hooks/useShiftActivity'
+import { getShiftActivityAttachmentBlob, type ShiftActivityAttachmentSource } from '../api/shiftActivityApi'
+import {
+    useShiftActivityDar,
+    useShiftActivityDetail,
+    useShiftActivityIncidents,
+    useShiftActivityPatrols,
+    useShiftActivityTasks,
+} from '../hooks/useShiftActivity'
 import type {
+    ShiftActivityDarEntry,
+    ShiftActivityIncident,
     ShiftActivityIncidentSeverity,
+    ShiftActivityPatrol,
+    ShiftActivityTask,
     ShiftActivityLifecycleStatus,
     ShiftActivityTimelineType,
 } from '../types'
@@ -17,7 +29,13 @@ import type {
  */
 export function ShiftActivityDetailPage() {
     const { shiftId = '' } = useParams()
+    const [searchParams, setSearchParams] = useSearchParams()
+    const activeTab = searchParams.get('tab') ?? 'overview'
     const detailQuery = useShiftActivityDetail(shiftId)
+    const darQuery = useShiftActivityDar(shiftId, activeTab === 'dar')
+    const incidentsQuery = useShiftActivityIncidents(shiftId, activeTab === 'incidents')
+    const patrolsQuery = useShiftActivityPatrols(shiftId, activeTab === 'patrols')
+    const tasksQuery = useShiftActivityTasks(shiftId, activeTab === 'tasks')
 
     if (detailQuery.isLoading) {
         return (
@@ -119,54 +137,604 @@ export function ShiftActivityDetailPage() {
             </header>
 
             <div className="border-b border-gray-200">
-                <nav className="flex gap-6" aria-label="Shift Activity sections">
-                    <span className="border-b-2 border-gray-900 px-1 pb-3 text-sm font-semibold text-gray-900">
-                        Overview
-                    </span>
-                    <span className="px-1 pb-3 text-sm font-medium text-gray-400">DAR</span>
-                    <span className="px-1 pb-3 text-sm font-medium text-gray-400">Incidents</span>
-                    <span className="px-1 pb-3 text-sm font-medium text-gray-400">Patrols</span>
-                    <span className="px-1 pb-3 text-sm font-medium text-gray-400">Tasks</span>
+                <nav className="flex gap-6 overflow-x-auto" aria-label="Shift Activity sections">
+                    <TabButton label="Overview" tab="overview" activeTab={activeTab} onSelect={setSearchParams} />
+                    <TabButton label="DAR" tab="dar" activeTab={activeTab} onSelect={setSearchParams} />
+                    <TabButton label="Incidents" tab="incidents" activeTab={activeTab} onSelect={setSearchParams} />
+                    <TabButton label="Patrols" tab="patrols" activeTab={activeTab} onSelect={setSearchParams} />
+                    <TabButton label="Tasks" tab="tasks" activeTab={activeTab} onSelect={setSearchParams} />
                 </nav>
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <div className="space-y-6">
-                    <AttendanceCard
-                        scheduledStart={attendance.scheduledStartLocalDateTime}
-                        scheduledEnd={attendance.scheduledEndLocalDateTime}
-                        actualClockIn={attendance.actualClockInUtc}
-                        actualClockOut={attendance.actualClockOutUtc}
-                        scheduledMinutes={attendance.scheduledMinutes}
-                        onSiteMinutes={attendance.onSiteMinutes}
-                        breakMinutes={attendance.breakMinutes}
-                        workedMinutes={attendance.workedMinutes}
-                    />
+            {activeTab === 'dar' ? (
+                <DarTab
+                    shiftId={shiftId}
+                    entries={darQuery.data ?? []}
+                    isLoading={darQuery.isLoading}
+                    isError={darQuery.isError}
+                />
+            ) : activeTab === 'incidents' ? (
+                <IncidentsTab
+                    shiftId={shiftId}
+                    incidents={incidentsQuery.data ?? []}
+                    isLoading={incidentsQuery.isLoading}
+                    isError={incidentsQuery.isError}
+                />
+            ) : activeTab === 'patrols' ? (
+                <PatrolsTab
+                    patrols={patrolsQuery.data ?? []}
+                    isLoading={patrolsQuery.isLoading}
+                    isError={patrolsQuery.isError}
+                />
+            ) : activeTab === 'tasks' ? (
+                <TasksTab
+                    tasks={tasksQuery.data ?? []}
+                    isLoading={tasksQuery.isLoading}
+                    isError={tasksQuery.isError}
+                />
+            ) : (
+                <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                    <div className="space-y-6">
+                        <AttendanceCard
+                            scheduledStart={attendance.scheduledStartLocalDateTime}
+                            scheduledEnd={attendance.scheduledEndLocalDateTime}
+                            actualClockIn={attendance.actualClockInUtc}
+                            actualClockOut={attendance.actualClockOutUtc}
+                            scheduledMinutes={attendance.scheduledMinutes}
+                            onSiteMinutes={attendance.onSiteMinutes}
+                            breakMinutes={attendance.breakMinutes}
+                            workedMinutes={attendance.workedMinutes}
+                        />
 
-                    <ActivityTimeline
-                        timeline={detail.timeline}
-                    />
+                        <ActivityTimeline timeline={detail.timeline} />
+                    </div>
+
+                    <aside className="space-y-6">
+                        <OperationalSummary
+                            taskCompletedCount={detail.taskCompletedCount}
+                            taskTotalCount={detail.taskTotalCount}
+                            requiredTaskIncompleteCount={detail.requiredTaskIncompleteCount}
+                            patrolCompletedCount={detail.patrolCompletedCount}
+                            patrolTotalCount={detail.patrolTotalCount}
+                            darCount={detail.darCount}
+                            incidentCount={detail.incidentCount}
+                            highestIncidentSeverity={detail.highestIncidentSeverity}
+                        />
+
+                        <PostOrdersCard acknowledgements={detail.postOrderAcknowledgements} />
+                    </aside>
                 </div>
-
-                <aside className="space-y-6">
-                    <OperationalSummary
-                        taskCompletedCount={detail.taskCompletedCount}
-                        taskTotalCount={detail.taskTotalCount}
-                        requiredTaskIncompleteCount={detail.requiredTaskIncompleteCount}
-                        patrolCompletedCount={detail.patrolCompletedCount}
-                        patrolTotalCount={detail.patrolTotalCount}
-                        darCount={detail.darCount}
-                        incidentCount={detail.incidentCount}
-                        highestIncidentSeverity={detail.highestIncidentSeverity}
-                    />
-
-                    <PostOrdersCard
-                        acknowledgements={detail.postOrderAcknowledgements}
-                    />
-                </aside>
-            </div>
+            )}
         </section>
     )
+}
+
+
+function TabButton({
+    label,
+    tab,
+    activeTab,
+    onSelect,
+    disabled = false,
+}: {
+    label: string
+    tab: string
+    activeTab: string
+    onSelect: (params: URLSearchParams) => void
+    disabled?: boolean
+}) {
+    const active = activeTab === tab
+
+    return (
+        <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+                const params = new URLSearchParams()
+                if (tab !== 'overview') params.set('tab', tab)
+                onSelect(params)
+            }}
+            className={[
+                'whitespace-nowrap border-b-2 px-1 pb-3 text-sm',
+                active
+                    ? 'border-gray-900 font-semibold text-gray-900'
+                    : disabled
+                        ? 'border-transparent font-medium text-gray-400'
+                        : 'border-transparent font-medium text-gray-600 hover:text-gray-900',
+            ].join(' ')}
+        >
+            {label}
+        </button>
+    )
+}
+
+function DarTab({
+    shiftId,
+    entries,
+    isLoading,
+    isError,
+}: {
+    shiftId: string
+    entries: ShiftActivityDarEntry[]
+    isLoading: boolean
+    isError: boolean
+}) {
+    if (isLoading) {
+        return (
+            <div className="rounded-xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-500 shadow-xs">
+                Loading DAR entries...
+            </div>
+        )
+    }
+
+    if (isError) {
+        return (
+            <div className="rounded-xl border border-gray-200 bg-white py-16 text-center text-sm text-red-600 shadow-xs">
+                Unable to load DAR entries.
+            </div>
+        )
+    }
+
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+                        Daily Activity Report
+                    </h2>
+                    <p className="mt-1 text-sm text-gray-500">
+                        Read-only activity recorded by the guard during this shift.
+                    </p>
+                </div>
+                <span className="text-sm font-semibold text-gray-900">
+                    {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+                </span>
+            </div>
+
+            {entries.length === 0 ? (
+                <div className="py-14 text-center text-sm text-gray-500">
+                    No DAR entries were recorded for this shift.
+                </div>
+            ) : (
+                <div className="mt-6 space-y-4">
+                    {entries.map((entry) => (
+                        <article key={entry.id} className="rounded-lg border border-gray-200 p-5">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700">
+                                        {humanizeEnum(entry.activityType)}
+                                    </span>
+                                    {entry.priority === 'IMPORTANT' && (
+                                        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                                            Important
+                                        </span>
+                                    )}
+                                </div>
+                                <time className="text-xs font-medium text-gray-500">
+                                    {formatUtcDateTime(entry.occurredAtUtc)}
+                                </time>
+                            </div>
+
+                            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-gray-700">
+                                {entry.notes}
+                            </p>
+
+                            {entry.attachments.length > 0 && (
+                                <AttachmentsList
+                                    shiftId={shiftId}
+                                    source="dar"
+                                    attachments={entry.attachments}
+                                />
+                            )}
+                        </article>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+
+function IncidentsTab({
+    shiftId,
+    incidents,
+    isLoading,
+    isError,
+}: {
+    shiftId: string
+    incidents: ShiftActivityIncident[]
+    isLoading: boolean
+    isError: boolean
+}) {
+    if (isLoading) return <TabLoading label="incidents" />
+    if (isError) return <TabError label="incidents" />
+
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
+            <TabHeader
+                title="Incidents"
+                description="Read-only incident reports associated with this shift."
+                count={incidents.length}
+                singular="report"
+                plural="reports"
+            />
+
+            {incidents.length === 0 ? (
+                <TabEmpty message="No incidents were reported for this shift." />
+            ) : (
+                <div className="mt-6 space-y-4">
+                    {incidents.map((incident) => (
+                        <article key={incident.id} className="rounded-lg border border-gray-200 p-5">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700">
+                                        {humanizeEnum(incident.incidentType)}
+                                    </span>
+                                    <span className={severityBadgeClass(incident.severity)}>
+                                        {humanizeEnum(incident.severity)}
+                                    </span>
+                                    <span className="rounded-full border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600">
+                                        {humanizeEnum(incident.status)}
+                                    </span>
+                                </div>
+                                <time className="text-xs font-medium text-gray-500">
+                                    {formatUtcDateTime(incident.occurredAtUtc)}
+                                </time>
+                            </div>
+
+                            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-gray-700">
+                                {incident.description}
+                            </p>
+
+                            {(incident.locationDetails || incident.personsInvolved || incident.actionTaken) && (
+                                <dl className="mt-4 grid gap-4 rounded-lg bg-gray-50 p-4 sm:grid-cols-2">
+                                    {incident.locationDetails && <TextFact label="Location details" value={incident.locationDetails} />}
+                                    {incident.personsInvolved && <TextFact label="Persons involved" value={incident.personsInvolved} />}
+                                    {incident.actionTaken && <TextFact label="Action taken" value={incident.actionTaken} />}
+                                    {incident.submittedAtUtc && <TextFact label="Submitted" value={formatUtcDateTime(incident.submittedAtUtc)} />}
+                                </dl>
+                            )}
+
+                            {incident.attachments.length > 0 && (
+                                <AttachmentsList shiftId={shiftId} source="incidents" attachments={incident.attachments} />
+                            )}
+                        </article>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+function PatrolsTab({ patrols, isLoading, isError }: { patrols: ShiftActivityPatrol[]; isLoading: boolean; isError: boolean }) {
+    if (isLoading) return <TabLoading label="patrols" />
+    if (isError) return <TabError label="patrols" />
+
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
+            <TabHeader title="Patrols" description="Patrol execution and checkpoint completion recorded for this shift." count={patrols.length} singular="patrol" plural="patrols" />
+            {patrols.length === 0 ? <TabEmpty message="No patrols were assigned to this shift." /> : (
+                <div className="mt-6 space-y-4">
+                    {patrols.map((patrol) => {
+                        const completed = patrol.checkpoints.filter((checkpoint) => checkpoint.status === 'COMPLETED').length
+                        return (
+                            <article key={patrol.id} className="rounded-lg border border-gray-200 p-5">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    <div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="font-semibold text-gray-900">{patrol.name}</h3>
+                                            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700">{humanizeEnum(patrol.status)}</span>
+                                        </div>
+                                        {patrol.description && <p className="mt-2 text-sm text-gray-600">{patrol.description}</p>}
+                                    </div>
+                                    <div className="text-xs text-gray-500 sm:text-right">
+                                        {patrol.scheduledAtUtc && <p>Scheduled {formatUtcDateTime(patrol.scheduledAtUtc)}</p>}
+                                        {patrol.startedAtUtc && <p className="mt-1">Started {formatUtcDateTime(patrol.startedAtUtc)}</p>}
+                                        {patrol.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(patrol.completedAtUtc)}</p>}
+                                    </div>
+                                </div>
+                                <div className="mt-5 border-t border-gray-100 pt-4">
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span className="font-medium text-gray-700">Checkpoints</span>
+                                        <span className="font-semibold text-gray-900">{completed} / {patrol.checkpoints.length}</span>
+                                    </div>
+                                    {patrol.checkpoints.length === 0 ? <p className="mt-3 text-sm text-gray-500">No checkpoints.</p> : (
+                                        <div className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">
+                                            {patrol.checkpoints.map((checkpoint) => (
+                                                <div key={checkpoint.id} className="flex items-start justify-between gap-4 p-4">
+                                                    <div>
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <p className="text-sm font-medium text-gray-900">{checkpoint.name}</p>
+                                                            {checkpoint.required && <span className="text-xs font-medium text-gray-500">Required</span>}
+                                                        </div>
+                                                        {checkpoint.instructions && <p className="mt-1 text-xs text-gray-500">{checkpoint.instructions}</p>}
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <span className="text-xs font-semibold text-gray-700">{humanizeEnum(checkpoint.status)}</span>
+                                                        {checkpoint.completedAtUtc && <p className="mt-1 text-xs text-gray-500">{formatUtcDateTime(checkpoint.completedAtUtc)}</p>}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </article>
+                        )
+                    })}
+                </div>
+            )}
+        </div>
+    )
+}
+
+function TasksTab({ tasks, isLoading, isError }: { tasks: ShiftActivityTask[]; isLoading: boolean; isError: boolean }) {
+    if (isLoading) return <TabLoading label="tasks" />
+    if (isError) return <TabError label="tasks" />
+
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
+            <TabHeader title="Tasks" description="Tasks assigned to the shift and their recorded completion state." count={tasks.length} singular="task" plural="tasks" />
+            {tasks.length === 0 ? <TabEmpty message="No tasks were assigned to this shift." /> : (
+                <div className="mt-6 divide-y divide-gray-100 rounded-lg border border-gray-200">
+                    {tasks.map((task) => (
+                        <article key={task.id} className="p-5">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="font-semibold text-gray-900">{task.title}</h3>
+                                        {task.required && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Required</span>}
+                                        <span className="rounded-full border border-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-700">{humanizeEnum(task.status)}</span>
+                                    </div>
+                                    {task.instructions && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-600">{task.instructions}</p>}
+                                </div>
+                                <div className="text-xs text-gray-500 sm:text-right">
+                                    {task.dueAtUtc && <p>Due {formatUtcDateTime(task.dueAtUtc)}</p>}
+                                    {task.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(task.completedAtUtc)}</p>}
+                                </div>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+function TabHeader({ title, description, count, singular, plural }: { title: string; description: string; count: number; singular: string; plural: string }) {
+    return (
+        <div className="flex items-center justify-between gap-4">
+            <div>
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">{title}</h2>
+                <p className="mt-1 text-sm text-gray-500">{description}</p>
+            </div>
+            <span className="text-sm font-semibold text-gray-900">{count} {count === 1 ? singular : plural}</span>
+        </div>
+    )
+}
+
+function TabLoading({ label }: { label: string }) {
+    return <div className="rounded-xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-500 shadow-xs">Loading {label}...</div>
+}
+
+function TabError({ label }: { label: string }) {
+    return <div className="rounded-xl border border-gray-200 bg-white py-16 text-center text-sm text-red-600 shadow-xs">Unable to load {label}.</div>
+}
+
+function TabEmpty({ message }: { message: string }) {
+    return <div className="py-14 text-center text-sm text-gray-500">{message}</div>
+}
+
+function TextFact({ label, value }: { label: string; value: string }) {
+    return <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{value}</dd></div>
+}
+
+function AttachmentsList({
+    shiftId,
+    source,
+    attachments,
+}: {
+    shiftId: string
+    source: ShiftActivityAttachmentSource
+    attachments: Array<{
+        id: string
+        originalFileName: string
+        mimeType: string
+        fileSizeBytes: number
+    }>
+}) {
+    const [preview, setPreview] = useState<{ url: string; name: string } | null>(null)
+
+    useEffect(() => {
+        if (!preview) return
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setPreview(null)
+        }
+
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [preview])
+
+    return (
+        <>
+            <div className="mt-4 border-t border-gray-100 pt-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                    Attachments
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-3">
+                    {attachments.map((attachment) => (
+                        attachment.mimeType.toLowerCase().startsWith('image/') ? (
+                            <AttachmentImageThumbnail
+                                key={attachment.id}
+                                shiftId={shiftId}
+                                source={source}
+                                attachment={attachment}
+                                onOpen={(url) => setPreview({
+                                    url,
+                                    name: attachment.originalFileName,
+                                })}
+                            />
+                        ) : (
+                            <div
+                                key={attachment.id}
+                                className="flex min-h-24 w-40 flex-col justify-between rounded-lg border border-gray-200 bg-gray-50 p-3"
+                                title={`${attachment.mimeType} · ${formatFileSize(attachment.fileSizeBytes)}`}
+                            >
+                                <p className="line-clamp-2 text-xs font-medium text-gray-700">
+                                    {attachment.originalFileName}
+                                </p>
+                                <p className="mt-2 text-[11px] text-gray-500">
+                                    {formatFileSize(attachment.fileSizeBytes)}
+                                </p>
+                            </div>
+                        )
+                    ))}
+                </div>
+            </div>
+
+            {preview && (
+                <ImagePreviewModal
+                    url={preview.url}
+                    name={preview.name}
+                    onClose={() => setPreview(null)}
+                />
+            )}
+        </>
+    )
+}
+
+function AttachmentImageThumbnail({
+    shiftId,
+    source,
+    attachment,
+    onOpen,
+}: {
+    shiftId: string
+    source: ShiftActivityAttachmentSource
+    attachment: {
+        id: string
+        originalFileName: string
+        mimeType: string
+        fileSizeBytes: number
+    }
+    onOpen: (url: string) => void
+}) {
+    const [imageUrl, setImageUrl] = useState<string | null>(null)
+    const [failed, setFailed] = useState(false)
+
+    useEffect(() => {
+        let active = true
+        let objectUrl: string | null = null
+
+        setImageUrl(null)
+        setFailed(false)
+
+        getShiftActivityAttachmentBlob(
+            shiftId,
+            source,
+            attachment.id,
+        )
+            .then((blob) => {
+                if (!active) return
+                objectUrl = URL.createObjectURL(blob)
+                setImageUrl(objectUrl)
+            })
+            .catch(() => {
+                if (active) setFailed(true)
+            })
+
+        return () => {
+            active = false
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [attachment.id, shiftId, source])
+
+    if (failed) {
+        return (
+            <div className="flex h-28 w-36 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-3 text-center text-xs text-gray-500">
+                Unable to load image
+            </div>
+        )
+    }
+
+    if (!imageUrl) {
+        return (
+            <div className="h-28 w-36 animate-pulse rounded-lg border border-gray-200 bg-gray-100" />
+        )
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={() => onOpen(imageUrl)}
+            className="group overflow-hidden rounded-lg border border-gray-200 bg-white text-left hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2"
+            title={`${attachment.originalFileName} · ${formatFileSize(attachment.fileSizeBytes)}`}
+        >
+            <img
+                src={imageUrl}
+                alt={attachment.originalFileName}
+                className="h-28 w-36 object-cover transition-transform duration-150 group-hover:scale-[1.02]"
+            />
+            <div className="w-36 border-t border-gray-100 px-2.5 py-2">
+                <p className="truncate text-xs font-medium text-gray-700">
+                    {attachment.originalFileName}
+                </p>
+            </div>
+        </button>
+    )
+}
+
+function ImagePreviewModal({
+    url,
+    name,
+    onClose,
+}: {
+    url: string
+    name: string
+    onClose: () => void
+}) {
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 sm:p-8"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${name}`}
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) onClose()
+            }}
+        >
+            <div className="flex max-h-[90vh] max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+                <div className="flex items-center justify-between gap-4 border-b border-gray-200 px-4 py-3">
+                    <p className="min-w-0 truncate text-sm font-semibold text-gray-900">
+                        {name}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="shrink-0 rounded-md border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                        Close
+                    </button>
+                </div>
+
+                <div className="min-h-0 overflow-auto bg-gray-950 p-2 sm:p-4">
+                    <img
+                        src={url}
+                        alt={name}
+                        className="mx-auto max-h-[78vh] max-w-full object-contain"
+                    />
+                </div>
+            </div>
+        </div>
+    )
+}
+
+function severityBadgeClass(severity: ShiftActivityIncidentSeverity) {
+    if (severity === 'CRITICAL') return 'rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200'
+    if (severity === 'HIGH') return 'rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700 ring-1 ring-inset ring-orange-200'
+    if (severity === 'MEDIUM') return 'rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200'
+    return 'rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700'
 }
 
 function BackLink() {
@@ -494,6 +1062,20 @@ function ActivityTimeline({ timeline }: ActivityTimelineProps) {
             )}
         </div>
     )
+}
+
+
+function humanizeEnum(value: string) {
+    return value
+        .split('_')
+        .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+        .join(' ')
+}
+
+function formatFileSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function StatusBadge({ status }: { status: ShiftActivityLifecycleStatus }) {

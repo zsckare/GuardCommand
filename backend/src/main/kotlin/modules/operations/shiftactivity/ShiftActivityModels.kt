@@ -109,6 +109,130 @@ data class ShiftActivityTimelineItem(
     val entityId: String? = null,
 )
 
+
+/** Read-only DAR evidence shown inside Shift Activity. */
+@Serializable
+data class ShiftActivityDarAttachment(
+    val id: String,
+    val attachmentType: String,
+    val originalFileName: String,
+    val mimeType: String,
+    val fileSizeBytes: Long,
+    val createdAtUtc: String,
+)
+
+@Serializable
+data class ShiftActivityDarEntry(
+    val id: String,
+    val activityType: String,
+    val priority: String,
+    val occurredAtUtc: String,
+    val notes: String,
+    val createdAtUtc: String,
+    val updatedAtUtc: String,
+    val attachments: List<ShiftActivityDarAttachment>,
+)
+
+internal data class ShiftActivityDarAttachmentRecord(
+    val id: String,
+    val attachmentType: String,
+    val originalFileName: String,
+    val mimeType: String,
+    val fileSizeBytes: Long,
+    val createdAt: Instant,
+)
+
+internal data class ShiftActivityDarEntryRecord(
+    val id: String,
+    val activityType: String,
+    val priority: String,
+    val occurredAt: Instant,
+    val notes: String,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val attachments: List<ShiftActivityDarAttachmentRecord>,
+)
+
+
+
+/** Read-only incident evidence shown inside Shift Activity. */
+@Serializable
+data class ShiftActivityIncidentAttachment(
+    val id: String,
+    val attachmentType: String,
+    val originalFileName: String,
+    val mimeType: String,
+    val fileSizeBytes: Long,
+    val createdAtUtc: String,
+)
+
+@Serializable
+data class ShiftActivityIncident(
+    val id: String,
+    val incidentType: String,
+    val severity: String,
+    val status: String,
+    val occurredAtUtc: String,
+    val locationDetails: String?,
+    val personsInvolved: String?,
+    val description: String,
+    val actionTaken: String?,
+    val submittedAtUtc: String?,
+    val attachments: List<ShiftActivityIncidentAttachment>,
+)
+
+/** Read-only Patrol snapshot shown inside Shift Activity. */
+@Serializable
+data class ShiftActivityPatrolCheckpoint(
+    val id: String,
+    val name: String,
+    val instructions: String?,
+    val sortOrder: Int,
+    val required: Boolean,
+    val status: String,
+    val completedAtUtc: String?,
+)
+
+@Serializable
+data class ShiftActivityPatrol(
+    val id: String,
+    val name: String,
+    val description: String?,
+    val scheduledAtUtc: String?,
+    val status: String,
+    val startedAtUtc: String?,
+    val completedAtUtc: String?,
+    val assignedAtUtc: String,
+    val checkpoints: List<ShiftActivityPatrolCheckpoint>,
+)
+
+/** Read-only Task snapshot shown inside Shift Activity. */
+@Serializable
+data class ShiftActivityTask(
+    val id: String,
+    val title: String,
+    val instructions: String?,
+    val sortOrder: Int,
+    val dueAtUtc: String?,
+    val required: Boolean,
+    val status: String,
+    val completedAtUtc: String?,
+)
+
+
+/** Internal file payload used by authenticated Operations attachment routes. */
+internal data class ShiftActivityAttachmentFileRecord(
+    val originalFileName: String,
+    val mimeType: String,
+    val storageKey: String,
+)
+
+data class ShiftActivityAttachmentContent(
+    val originalFileName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+)
+
 /** Full administrative read model for one Shift. */
 @Serializable
 data class ShiftActivityDetail(

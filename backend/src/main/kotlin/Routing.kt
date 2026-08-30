@@ -632,17 +632,6 @@ fun Application.configureRouting() {
     val shiftActivityRepository =
         ShiftActivityRepository()
 
-    val shiftActivityService =
-        ShiftActivityService(
-            repository = shiftActivityRepository,
-            branchScopeService = branchScopeService,
-            employeeRepository = employeeRepository,
-            clientRepository = clientRepository,
-            locationRepository = locationRepository,
-            siteRepository = siteRepository,
-        )
-
-
     val scheduleWeekStateService =
         ScheduleWeekStateService(
             repository =
@@ -806,6 +795,23 @@ fun Application.configureRouting() {
                 incidentReportRepository,
             fileStorage =
                 incidentReportFileStorage,
+        )
+
+    /*
+     * Operations -> Shift Activity can read DAR/Incident evidence using the
+     * same storage adapters, but applies administrative Branch Scope instead
+     * of the mobile guard-ownership boundary.
+     */
+    val shiftActivityService =
+        ShiftActivityService(
+            repository = shiftActivityRepository,
+            branchScopeService = branchScopeService,
+            employeeRepository = employeeRepository,
+            clientRepository = clientRepository,
+            locationRepository = locationRepository,
+            siteRepository = siteRepository,
+            darFileStorage = darFileStorage,
+            incidentReportFileStorage = incidentReportFileStorage,
         )
 
     /*

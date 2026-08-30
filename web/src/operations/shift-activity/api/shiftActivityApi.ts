@@ -1,8 +1,12 @@
 import { apiClient } from '../../../api/apiClient'
 import type {
+    ShiftActivityDarEntry,
     ShiftActivityDetail,
     ShiftActivityFilters,
+    ShiftActivityIncident,
     ShiftActivityPage,
+    ShiftActivityPatrol,
+    ShiftActivityTask,
 } from '../types'
 
 /** Loads the administrative Shift Activity projection from the backend. */
@@ -35,5 +39,48 @@ export async function getShiftActivityDetail(
 ): Promise<ShiftActivityDetail> {
     return apiClient.get<ShiftActivityDetail>(
         `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}`,
+    )
+}
+
+
+/** Loads DAR entries for one Shift Activity record. */
+export async function getShiftActivityDar(
+    shiftId: string,
+): Promise<ShiftActivityDarEntry[]> {
+    return apiClient.get<ShiftActivityDarEntry[]>(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/dar`,
+    )
+}
+
+
+export async function getShiftActivityIncidents(shiftId: string): Promise<ShiftActivityIncident[]> {
+    return apiClient.get<ShiftActivityIncident[]>(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/incidents`,
+    )
+}
+
+export async function getShiftActivityPatrols(shiftId: string): Promise<ShiftActivityPatrol[]> {
+    return apiClient.get<ShiftActivityPatrol[]>(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/patrols`,
+    )
+}
+
+export async function getShiftActivityTasks(shiftId: string): Promise<ShiftActivityTask[]> {
+    return apiClient.get<ShiftActivityTask[]>(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/tasks`,
+    )
+}
+
+
+export type ShiftActivityAttachmentSource = 'dar' | 'incidents'
+
+/** Loads protected Shift Activity evidence as a browser Blob. */
+export async function getShiftActivityAttachmentBlob(
+    shiftId: string,
+    source: ShiftActivityAttachmentSource,
+    attachmentId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/${source}/attachments/${encodeURIComponent(attachmentId)}`,
     )
 }

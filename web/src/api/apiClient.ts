@@ -176,7 +176,75 @@ async function request<T>(
   return response.json() as Promise<T>
 }
 
+async function requestBlob(
+  path: string,
+  options: RequestOptions = {},
+): Promise<Blob> {
+  const {
+    skipAuth = false,
+    skipRefresh = false,
+    ...fetchOptions
+  } = options
+
+  const headers = new Headers(fetchOptions.headers)
+
+  if (!skipAuth) {
+    const accessToken = authStorage.getAccessToken()
+
+    if (accessToken) {
+      headers.set('Authorization', `Bearer ${accessToken}`)
+    }
+  }
+
+  let response = await fetch(
+    `${API_BASE_URL}${path}`,
+    { ...fetchOptions, headers },
+  )
+
+  if (
+    response.status === 401 &&
+    !skipAuth &&
+    !skipRefresh
+  ) {
+    if (!refreshPromise) {
+      refreshPromise = refreshSession().finally(() => {
+        refreshPromise = null
+      })
+    }
+
+    const refreshed = await refreshPromise
+
+    if (refreshed) {
+      const newAccessToken = authStorage.getAccessToken()
+      if (newAccessToken) {
+        headers.set('Authorization', `Bearer ${newAccessToken}`)
+      }
+
+      response = await fetch(
+        `${API_BASE_URL}${path}`,
+        { ...fetchOptions, headers },
+      )
+    }
+  }
+
+  if (!response.ok) {
+    throw await getError(response)
+  }
+
+  return response.blob()
+}
+
 export const apiClient = {
+  getBlob(
+    path: string,
+    options?: RequestOptions,
+  ): Promise<Blob> {
+    return requestBlob(path, {
+      ...options,
+      method: 'GET',
+    })
+  },
+
   get<T>(
     path: string,
     options?: RequestOptions,

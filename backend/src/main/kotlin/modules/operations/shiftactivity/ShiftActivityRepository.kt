@@ -2,6 +2,8 @@ package com.modules.operations.shiftactivity
 
 import com.database.dbQuery
 import com.modules.dar.DarEntriesTable
+import com.modules.dar.DarEntryAttachmentsTable
+import com.modules.incidents.IncidentReportAttachmentsTable
 import com.modules.incidents.IncidentReportsTable
 import com.modules.incidents.IncidentSeverity
 import com.modules.patrols.ShiftPatrolCheckpointsTable
@@ -83,8 +85,7 @@ class ShiftActivityRepository {
             condition = condition and
                     (ShiftsTable.lifecycleStatus eq lifecycleStatus.name)
         } else {
-            // Cancelled shifts are hidden by default. They are only returned
-            // when CANCELLED is explicitly selected in the lifecycle filter.
+            // Cancelled shifts stay hidden unless the caller explicitly requests them.
             condition = condition and
                     (ShiftsTable.lifecycleStatus neq ShiftLifecycleStatus.CANCELLED.name)
         }
@@ -109,6 +110,104 @@ class ShiftActivityRepository {
             }
             .singleOrNull()
             ?.toActivityShift()
+    }
+
+
+    /** Loads DAR entries and their evidence for the administrative DAR tab. */
+    internal suspend fun findDarEntries(
+        companyId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityDarEntryRecord> = dbQuery {
+        val entries = DarEntriesTable
+            .selectAll()
+            .where {
+                (DarEntriesTable.companyId eq companyId) and
+                        (DarEntriesTable.shiftId eq shiftId)
+            }
+            .map { row ->
+                ShiftActivityDarEntryRecord(
+                    id = row[DarEntriesTable.id].toString(),
+                    activityType = row[DarEntriesTable.activityType],
+                    priority = row[DarEntriesTable.priority],
+                    occurredAt = row[DarEntriesTable.occurredAt].toInstant(),
+                    notes = row[DarEntriesTable.notes],
+                    createdAt = row[DarEntriesTable.createdAt].toInstant(),
+                    updatedAt = row[DarEntriesTable.updatedAt].toInstant(),
+                    attachments = emptyList(),
+                )
+            }
+            .sortedByDescending { it.occurredAt }
+
+        if (entries.isEmpty()) return@dbQuery emptyList()
+
+        val attachmentsByEntry = DarEntryAttachmentsTable
+            .selectAll()
+            .where {
+                (DarEntryAttachmentsTable.companyId eq companyId) and
+                        (DarEntryAttachmentsTable.shiftId eq shiftId)
+            }
+            .map { row ->
+                row[DarEntryAttachmentsTable.darEntryId].toString() to
+                        ShiftActivityDarAttachmentRecord(
+                            id = row[DarEntryAttachmentsTable.id].toString(),
+                            attachmentType = row[DarEntryAttachmentsTable.attachmentType],
+                            originalFileName = row[DarEntryAttachmentsTable.originalFileName],
+                            mimeType = row[DarEntryAttachmentsTable.mimeType],
+                            fileSizeBytes = row[DarEntryAttachmentsTable.fileSizeBytes],
+                            createdAt = row[DarEntryAttachmentsTable.createdAt].toInstant(),
+                        )
+            }
+            .groupBy({ it.first }, { it.second })
+
+        entries.map { entry ->
+            entry.copy(attachments = attachmentsByEntry[entry.id].orEmpty())
+        }
+    }
+
+    /** Finds one DAR attachment while preserving company + Shift isolation. */
+    internal suspend fun findDarAttachment(
+        companyId: UUID,
+        shiftId: UUID,
+        attachmentId: UUID,
+    ): ShiftActivityAttachmentFileRecord? = dbQuery {
+        DarEntryAttachmentsTable
+            .selectAll()
+            .where {
+                (DarEntryAttachmentsTable.companyId eq companyId) and
+                        (DarEntryAttachmentsTable.shiftId eq shiftId) and
+                        (DarEntryAttachmentsTable.id eq attachmentId)
+            }
+            .singleOrNull()
+            ?.let { row ->
+                ShiftActivityAttachmentFileRecord(
+                    originalFileName = row[DarEntryAttachmentsTable.originalFileName],
+                    mimeType = row[DarEntryAttachmentsTable.mimeType],
+                    storageKey = row[DarEntryAttachmentsTable.storageKey],
+                )
+            }
+    }
+
+    /** Finds one Incident attachment while preserving company + Shift isolation. */
+    internal suspend fun findIncidentAttachment(
+        companyId: UUID,
+        shiftId: UUID,
+        attachmentId: UUID,
+    ): ShiftActivityAttachmentFileRecord? = dbQuery {
+        IncidentReportAttachmentsTable
+            .selectAll()
+            .where {
+                (IncidentReportAttachmentsTable.companyId eq companyId) and
+                        (IncidentReportAttachmentsTable.shiftId eq shiftId) and
+                        (IncidentReportAttachmentsTable.id eq attachmentId)
+            }
+            .singleOrNull()
+            ?.let { row ->
+                ShiftActivityAttachmentFileRecord(
+                    originalFileName = row[IncidentReportAttachmentsTable.originalFileName],
+                    mimeType = row[IncidentReportAttachmentsTable.mimeType],
+                    storageKey = row[IncidentReportAttachmentsTable.storageKey],
+                )
+            }
     }
 
     /** Loads operational counters for the requested Shift IDs. */
@@ -472,6 +571,140 @@ class ShiftActivityRepository {
             postOrderAcknowledgements = postOrderAcknowledgements,
             timelineEvents = timeline,
         )
+    }
+
+
+
+    /** Returns read-only Incident reports for one Shift. */
+    suspend fun findIncidents(
+        companyId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityIncident> = dbQuery {
+        val reports = IncidentReportsTable
+            .selectAll()
+            .where {
+                (IncidentReportsTable.companyId eq companyId) and
+                        (IncidentReportsTable.shiftId eq shiftId)
+            }
+            .map { row ->
+                ShiftActivityIncident(
+                    id = row[IncidentReportsTable.id].toString(),
+                    incidentType = row[IncidentReportsTable.incidentType],
+                    severity = row[IncidentReportsTable.severity],
+                    status = row[IncidentReportsTable.status],
+                    occurredAtUtc = row[IncidentReportsTable.occurredAt].toInstant().toString(),
+                    locationDetails = row[IncidentReportsTable.locationDetails],
+                    personsInvolved = row[IncidentReportsTable.personsInvolved],
+                    description = row[IncidentReportsTable.description],
+                    actionTaken = row[IncidentReportsTable.actionTaken],
+                    submittedAtUtc = row[IncidentReportsTable.submittedAt]?.toInstant()?.toString(),
+                    attachments = emptyList(),
+                )
+            }
+            .sortedByDescending { it.occurredAtUtc }
+
+        if (reports.isEmpty()) return@dbQuery emptyList()
+
+        val attachmentsByReport = IncidentReportAttachmentsTable
+            .selectAll()
+            .where {
+                (IncidentReportAttachmentsTable.companyId eq companyId) and
+                        (IncidentReportAttachmentsTable.shiftId eq shiftId)
+            }
+            .map { row ->
+                row[IncidentReportAttachmentsTable.incidentReportId].toString() to
+                        ShiftActivityIncidentAttachment(
+                            id = row[IncidentReportAttachmentsTable.id].toString(),
+                            attachmentType = row[IncidentReportAttachmentsTable.attachmentType],
+                            originalFileName = row[IncidentReportAttachmentsTable.originalFileName],
+                            mimeType = row[IncidentReportAttachmentsTable.mimeType],
+                            fileSizeBytes = row[IncidentReportAttachmentsTable.fileSizeBytes],
+                            createdAtUtc = row[IncidentReportAttachmentsTable.createdAt].toInstant().toString(),
+                        )
+            }
+            .groupBy({ it.first }, { it.second })
+
+        reports.map { report ->
+            report.copy(attachments = attachmentsByReport[report.id].orEmpty())
+        }
+    }
+
+    /** Returns Patrols with their checkpoint snapshots for one Shift. */
+    suspend fun findPatrols(
+        companyId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityPatrol> = dbQuery {
+        val patrolRows = ShiftPatrolsTable
+            .selectAll()
+            .where {
+                (ShiftPatrolsTable.companyId eq companyId) and
+                        (ShiftPatrolsTable.shiftId eq shiftId)
+            }
+            .toList()
+
+        if (patrolRows.isEmpty()) return@dbQuery emptyList()
+
+        val patrolIds = patrolRows.map { it[ShiftPatrolsTable.id] }
+        val checkpointsByPatrol = ShiftPatrolCheckpointsTable
+            .selectAll()
+            .where {
+                (ShiftPatrolCheckpointsTable.companyId eq companyId) and
+                        (ShiftPatrolCheckpointsTable.shiftPatrolId inList patrolIds)
+            }
+            .map { row ->
+                row[ShiftPatrolCheckpointsTable.shiftPatrolId].toString() to
+                        ShiftActivityPatrolCheckpoint(
+                            id = row[ShiftPatrolCheckpointsTable.id].toString(),
+                            name = row[ShiftPatrolCheckpointsTable.name],
+                            instructions = row[ShiftPatrolCheckpointsTable.instructions],
+                            sortOrder = row[ShiftPatrolCheckpointsTable.sortOrder],
+                            required = row[ShiftPatrolCheckpointsTable.required],
+                            status = row[ShiftPatrolCheckpointsTable.status],
+                            completedAtUtc = row[ShiftPatrolCheckpointsTable.completedAt]?.toInstant()?.toString(),
+                        )
+            }
+            .groupBy({ it.first }, { it.second })
+
+        patrolRows.map { row ->
+            val id = row[ShiftPatrolsTable.id].toString()
+            ShiftActivityPatrol(
+                id = id,
+                name = row[ShiftPatrolsTable.name],
+                description = row[ShiftPatrolsTable.description],
+                scheduledAtUtc = row[ShiftPatrolsTable.scheduledAt]?.toInstant()?.toString(),
+                status = row[ShiftPatrolsTable.status],
+                startedAtUtc = row[ShiftPatrolsTable.startedAt]?.toInstant()?.toString(),
+                completedAtUtc = row[ShiftPatrolsTable.completedAt]?.toInstant()?.toString(),
+                assignedAtUtc = row[ShiftPatrolsTable.assignedAt].toInstant().toString(),
+                checkpoints = checkpointsByPatrol[id].orEmpty().sortedBy { it.sortOrder },
+            )
+        }.sortedWith(compareBy<ShiftActivityPatrol> { it.scheduledAtUtc ?: it.assignedAtUtc }.thenBy { it.name })
+    }
+
+    /** Returns Tasks assigned to one Shift. */
+    suspend fun findTasks(
+        companyId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityTask> = dbQuery {
+        ShiftTasksTable
+            .selectAll()
+            .where {
+                (ShiftTasksTable.companyId eq companyId) and
+                        (ShiftTasksTable.shiftId eq shiftId)
+            }
+            .map { row ->
+                ShiftActivityTask(
+                    id = row[ShiftTasksTable.id].toString(),
+                    title = row[ShiftTasksTable.title],
+                    instructions = row[ShiftTasksTable.instructions],
+                    sortOrder = row[ShiftTasksTable.sortOrder],
+                    dueAtUtc = row[ShiftTasksTable.dueAt]?.toInstant()?.toString(),
+                    required = row[ShiftTasksTable.required],
+                    status = row[ShiftTasksTable.status],
+                    completedAtUtc = row[ShiftTasksTable.completedAt]?.toInstant()?.toString(),
+                )
+            }
+            .sortedWith(compareBy<ShiftActivityTask> { it.sortOrder }.thenBy { it.title })
     }
 
     private fun ResultRow.toActivityShift(): Shift =

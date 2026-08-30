@@ -5,6 +5,8 @@ import com.common.ValidationException
 import com.modules.branch.BranchScopeService
 import com.modules.client.ClientRepository
 import com.modules.employee.EmployeeRepository
+import com.modules.dar.DarFileStorage
+import com.modules.incidents.IncidentReportFileStorage
 import com.modules.incidents.IncidentSeverity
 import com.modules.location.LocationRepository
 import com.modules.schedule.shift.ShiftLifecycleStatus
@@ -22,6 +24,8 @@ class ShiftActivityService(
     private val clientRepository: ClientRepository,
     private val locationRepository: LocationRepository,
     private val siteRepository: SiteRepository,
+    private val darFileStorage: DarFileStorage,
+    private val incidentReportFileStorage: IncidentReportFileStorage,
 ) {
 
     suspend fun find(
@@ -282,6 +286,54 @@ class ShiftActivityService(
         )
     }
 
+
+    /** Returns read-only DAR entries after applying the same Shift branch scope. */
+    suspend fun findDar(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityDarEntry> {
+        val shift = repository.findById(companyId, shiftId)
+            ?: throw NotFoundException(
+                code = "SHIFT_ACTIVITY_NOT_FOUND",
+                message = "Shift Activity was not found.",
+            )
+
+        val accessibleBranchIds = branchScopeService.findAccessibleBranchIds(
+            companyId = companyId,
+            employeeId = requestingEmployeeId,
+        )
+
+        if (shift.branchId !in accessibleBranchIds) {
+            throw NotFoundException(
+                code = "SHIFT_ACTIVITY_NOT_FOUND",
+                message = "Shift Activity was not found.",
+            )
+        }
+
+        return repository.findDarEntries(companyId, shiftId).map { entry ->
+            ShiftActivityDarEntry(
+                id = entry.id,
+                activityType = entry.activityType,
+                priority = entry.priority,
+                occurredAtUtc = entry.occurredAt.toString(),
+                notes = entry.notes,
+                createdAtUtc = entry.createdAt.toString(),
+                updatedAtUtc = entry.updatedAt.toString(),
+                attachments = entry.attachments.map { attachment ->
+                    ShiftActivityDarAttachment(
+                        id = attachment.id,
+                        attachmentType = attachment.attachmentType,
+                        originalFileName = attachment.originalFileName,
+                        mimeType = attachment.mimeType,
+                        fileSizeBytes = attachment.fileSizeBytes,
+                        createdAtUtc = attachment.createdAt.toString(),
+                    )
+                },
+            )
+        }
+    }
+
     private fun needsAttention(
         lifecycleStatus: ShiftLifecycleStatus,
         summary: ShiftActivityOperationalSummary,
@@ -298,6 +350,104 @@ class ShiftActivityService(
                             )
 
         return hasImportantIncident || hasIncompleteRequiredWork
+    }
+
+
+
+    suspend fun findIncidents(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityIncident> {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+        return repository.findIncidents(companyId, shiftId)
+    }
+
+    /** Reads one DAR attachment after enforcing the same administrative Shift scope. */
+    suspend fun readDarAttachment(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+        attachmentId: UUID,
+    ): ShiftActivityAttachmentContent {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+
+        val attachment = repository.findDarAttachment(companyId, shiftId, attachmentId)
+            ?: throw NotFoundException(
+                code = "SHIFT_ACTIVITY_ATTACHMENT_NOT_FOUND",
+                message = "Attachment was not found.",
+            )
+
+        return ShiftActivityAttachmentContent(
+            originalFileName = attachment.originalFileName,
+            mimeType = attachment.mimeType,
+            bytes = darFileStorage.read(attachment.storageKey),
+        )
+    }
+
+    /** Reads one Incident attachment after enforcing the same administrative Shift scope. */
+    suspend fun readIncidentAttachment(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+        attachmentId: UUID,
+    ): ShiftActivityAttachmentContent {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+
+        val attachment = repository.findIncidentAttachment(companyId, shiftId, attachmentId)
+            ?: throw NotFoundException(
+                code = "SHIFT_ACTIVITY_ATTACHMENT_NOT_FOUND",
+                message = "Attachment was not found.",
+            )
+
+        return ShiftActivityAttachmentContent(
+            originalFileName = attachment.originalFileName,
+            mimeType = attachment.mimeType,
+            bytes = incidentReportFileStorage.read(attachment.storageKey),
+        )
+    }
+
+    suspend fun findPatrols(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityPatrol> {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+        return repository.findPatrols(companyId, shiftId)
+    }
+
+    suspend fun findTasks(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): List<ShiftActivityTask> {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+        return repository.findTasks(companyId, shiftId)
+    }
+
+    /** Centralizes company + branch-scope checks for lazy-loaded tabs. */
+    private suspend fun requireShiftInScope(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ) {
+        val shift = repository.findById(companyId, shiftId)
+            ?: throw NotFoundException(
+                code = "SHIFT_ACTIVITY_NOT_FOUND",
+                message = "Shift Activity was not found.",
+            )
+
+        val accessibleBranchIds = branchScopeService.findAccessibleBranchIds(
+            companyId = companyId,
+            employeeId = requestingEmployeeId,
+        )
+
+        if (shift.branchId !in accessibleBranchIds) {
+            throw NotFoundException(
+                code = "SHIFT_ACTIVITY_NOT_FOUND",
+                message = "Shift Activity was not found.",
+            )
+        }
     }
 
     private fun validateRangeAndPage(

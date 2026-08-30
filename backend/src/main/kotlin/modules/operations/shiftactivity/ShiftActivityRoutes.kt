@@ -4,9 +4,13 @@ import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.security.authenticatedUser
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
@@ -62,6 +66,102 @@ fun Route.shiftActivityRoutes(
                 )
 
                 call.respond(HttpStatusCode.OK, result)
+            }
+
+
+            /** Read-only DAR entries for one Shift Activity record. */
+            get("/{shiftId}/dar") {
+                val user = call.authenticatedUser()
+
+                authorizationService.requirePermission(
+                    employeeId = user.employeeId,
+                    permission = "schedule.shift.view",
+                )
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId")
+                    ?: required("shiftId")
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    service.findDar(
+                        companyId = user.companyId,
+                        requestingEmployeeId = user.employeeId,
+                        shiftId = shiftId,
+                    ),
+                )
+            }
+
+
+
+            /** Streams one DAR attachment inline for authenticated Operations users. */
+            get("/{shiftId}/dar/attachments/{attachmentId}") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val attachmentId = call.parameters["attachmentId"]?.toUUID("attachmentId") ?: required("attachmentId")
+                val attachment = service.readDarAttachment(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                    attachmentId = attachmentId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "inline; filename=\"${attachment.originalFileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = attachment.bytes,
+                    contentType = ContentType.parse(attachment.mimeType),
+                    status = HttpStatusCode.OK,
+                )
+            }
+
+            /** Streams one Incident attachment inline for authenticated Operations users. */
+            get("/{shiftId}/incidents/attachments/{attachmentId}") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val attachmentId = call.parameters["attachmentId"]?.toUUID("attachmentId") ?: required("attachmentId")
+                val attachment = service.readIncidentAttachment(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                    attachmentId = attachmentId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "inline; filename=\"${attachment.originalFileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = attachment.bytes,
+                    contentType = ContentType.parse(attachment.mimeType),
+                    status = HttpStatusCode.OK,
+                )
+            }
+
+            get("/{shiftId}/incidents") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                call.respond(HttpStatusCode.OK, service.findIncidents(user.companyId, user.employeeId, shiftId))
+            }
+
+            get("/{shiftId}/patrols") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                call.respond(HttpStatusCode.OK, service.findPatrols(user.companyId, user.employeeId, shiftId))
+            }
+
+            get("/{shiftId}/tasks") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                call.respond(HttpStatusCode.OK, service.findTasks(user.companyId, user.employeeId, shiftId))
             }
 
             /** Read-only administrative detail for one operational Shift. */
@@ -120,3 +220,9 @@ private fun String.toPositiveInt(field: String): Int =
             message = "$field must be a positive integer.",
             details = mapOf(field to "invalid"),
         )
+
+
+private fun String.safeHeaderFileName(): String =
+    replace("\"", "")
+        .replace("\r", "")
+        .replace("\n", "")
