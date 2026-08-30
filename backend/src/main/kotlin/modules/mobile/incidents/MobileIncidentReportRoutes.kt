@@ -175,6 +175,8 @@ fun Route.mobileIncidentReportRoutes(
                             shiftId,
                         reportId =
                             reportId,
+                        clientGeneratedId =
+                            upload.clientGeneratedId,
                         originalFileName =
                             upload.fileName,
                         contentType =
@@ -287,6 +289,7 @@ fun Route.mobileIncidentReportRoutes(
 }
 
 private data class IncidentAttachmentUpload(
+    val clientGeneratedId: String?,
     val fileName: String,
     val contentType: String?,
     val bytes: ByteArray,
@@ -298,6 +301,10 @@ private suspend fun io.ktor.server.application.ApplicationCall
     val multipart =
         receiveMultipart()
 
+    var clientGeneratedId:
+            String? =
+        null
+
     var upload:
             IncidentAttachmentUpload? =
         null
@@ -305,6 +312,16 @@ private suspend fun io.ktor.server.application.ApplicationCall
     multipart.forEachPart { part ->
         try {
             if (
+                part is PartData.FormItem &&
+                part.name == "clientGeneratedId"
+            ) {
+                clientGeneratedId =
+                    part.value
+                        .trim()
+                        .takeIf {
+                            it.isNotEmpty()
+                        }
+            } else if (
                 part is PartData.FileItem &&
                 part.name == "file"
             ) {
@@ -319,6 +336,8 @@ private suspend fun io.ktor.server.application.ApplicationCall
 
                 upload =
                     IncidentAttachmentUpload(
+                        clientGeneratedId =
+                            clientGeneratedId,
                         fileName =
                             fileName,
                         contentType =
@@ -334,6 +353,10 @@ private suspend fun io.ktor.server.application.ApplicationCall
     }
 
     return upload
+        ?.copy(
+            clientGeneratedId =
+                clientGeneratedId,
+        )
         ?: throw ValidationException(
             message =
                 "A file attachment is required.",

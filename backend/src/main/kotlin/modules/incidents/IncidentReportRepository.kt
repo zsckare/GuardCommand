@@ -341,6 +341,25 @@ class IncidentReportRepository {
             )
         }
 
+    /**
+     * Global UUID lookup used only for idempotent mobile attachment creation.
+     * Ownership is validated by MobileIncidentReportService before an existing
+     * row is returned to the caller.
+     */
+    suspend fun findAttachmentById(
+        attachmentId: UUID,
+    ): IncidentAttachment? =
+        dbQuery {
+            IncidentReportAttachmentsTable
+                .selectAll()
+                .where {
+                    IncidentReportAttachmentsTable.id eq
+                            attachmentId
+                }
+                .singleOrNull()
+                ?.toIncidentAttachment()
+        }
+
     suspend fun findAttachment(
         companyId: UUID,
         shiftId: UUID,

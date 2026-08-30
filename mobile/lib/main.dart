@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app/app.dart';
 import 'core/api/api_client.dart';
 import 'core/offline/connectivity/connectivity_controller.dart';
+import 'core/offline/attachments/offline_attachment_store.dart';
 import 'core/offline/database/app_database.dart';
 import 'core/offline/scope/offline_scope_provider.dart';
 import 'core/offline/sync/offline_mutation_queue.dart';
@@ -36,6 +37,10 @@ Future<void> main() async {
     authController: authController,
   );
 
+  final offlineAttachmentStore = OfflineAttachmentStore(
+    scopeProvider: offlineScopeProvider,
+  );
+
   final syncStatusController = SyncStatusController(
     database: database,
     scopeProvider: offlineScopeProvider,
@@ -52,6 +57,7 @@ Future<void> main() async {
     apiClient: apiClient,
     scopeProvider: offlineScopeProvider,
     statusController: syncStatusController,
+    attachmentStore: offlineAttachmentStore,
   );
 
   final scheduleRepository = ScheduleRepository(
@@ -60,6 +66,7 @@ Future<void> main() async {
     connectivityController: connectivityController,
     mutationQueue: mutationQueue,
     scopeProvider: offlineScopeProvider,
+    attachmentStore: offlineAttachmentStore,
   );
   final scheduleController = ScheduleController(
     scheduleRepository: scheduleRepository,

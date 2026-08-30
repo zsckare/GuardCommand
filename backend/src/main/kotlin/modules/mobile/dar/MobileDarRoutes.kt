@@ -147,6 +147,8 @@ fun Route.mobileDarRoutes(
                             shiftId,
                         entryId =
                             entryId,
+                        clientGeneratedId =
+                            upload.clientGeneratedId,
                         originalFileName =
                             upload.fileName,
                         contentType =
@@ -271,6 +273,7 @@ fun Route.mobileDarRoutes(
 }
 
 private data class DarAttachmentUpload(
+    val clientGeneratedId: String?,
     val fileName: String,
     val contentType: String?,
     val bytes: ByteArray,
@@ -279,6 +282,10 @@ private data class DarAttachmentUpload(
 private suspend fun io.ktor.server.application.ApplicationCall
         .receiveDarAttachment():
         DarAttachmentUpload {
+
+    var clientGeneratedId:
+            String? =
+        null
 
     var fileName:
             String? =
@@ -300,6 +307,18 @@ private suspend fun io.ktor.server.application.ApplicationCall
 
         try {
             if (
+                part is
+                        PartData.FormItem &&
+                part.name ==
+                "clientGeneratedId"
+            ) {
+                clientGeneratedId =
+                    part.value
+                        .trim()
+                        .takeIf {
+                            it.isNotEmpty()
+                        }
+            } else if (
                 part is
                         PartData.FileItem &&
                 part.name ==
@@ -331,6 +350,8 @@ private suspend fun io.ktor.server.application.ApplicationCall
     }
 
     return DarAttachmentUpload(
+        clientGeneratedId =
+            clientGeneratedId,
         fileName =
             fileName
                 ?: throw ValidationException(

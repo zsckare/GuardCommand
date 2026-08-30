@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../api/api_client.dart';
+import '../attachments/offline_attachment_store.dart';
 import '../../api/api_exception.dart';
 import '../database/app_database.dart';
 import '../scope/offline_scope_provider.dart';
@@ -17,15 +18,18 @@ class SyncEngine {
     required ApiClient apiClient,
     required OfflineScopeProvider scopeProvider,
     required SyncStatusController statusController,
+    required OfflineAttachmentStore attachmentStore,
   })  : _database = database,
         _apiClient = apiClient,
         _scopeProvider = scopeProvider,
-        _statusController = statusController;
+        _statusController = statusController,
+        _attachmentStore = attachmentStore;
 
   final AppDatabase _database;
   final ApiClient _apiClient;
   final OfflineScopeProvider _scopeProvider;
   final SyncStatusController _statusController;
+  final OfflineAttachmentStore _attachmentStore;
 
   Future<void>? _flushInFlight;
 
@@ -100,6 +104,15 @@ class SyncEngine {
             id: entry.id,
             scopeKey: scopeKey,
           );
+
+          // Only delete queue-owned evidence after both the server upload and
+          // queue deletion succeeded. A failed replay keeps the bytes for retry.
+          if (entry.method.toUpperCase() == 'MULTIPART_POST') {
+            final filePath = body?['filePath'] as String?;
+            if (filePath != null && filePath.isNotEmpty) {
+              await _attachmentStore.deleteIfExists(filePath);
+            }
+          }
         } on ApiException catch (error) {
           if (error.statusCode == 0) {
             await _database.recordSyncOperationError(
@@ -161,6 +174,33 @@ class SyncEngine {
         return;
       case 'DELETE':
         await _apiClient.delete(path);
+        return;
+      case 'MULTIPART_POST':
+        if (body == null) {
+          throw StateError('Queued multipart upload is missing metadata.');
+        }
+
+        final attachmentId = body['clientGeneratedId'] as String?;
+        final filePath = body['filePath'] as String?;
+        final fileName = body['fileName'] as String?;
+        final mimeType = body['mimeType'] as String?;
+
+        if (attachmentId == null ||
+            filePath == null ||
+            fileName == null ||
+            mimeType == null) {
+          throw StateError('Queued multipart upload metadata is incomplete.');
+        }
+
+        await _apiClient.uploadFile(
+          path,
+          filePath: filePath,
+          fileName: fileName,
+          mimeType: mimeType,
+          fields: {
+            'clientGeneratedId': attachmentId,
+          },
+        );
         return;
       default:
         throw StateError('Unsupported queued HTTP method: $method');

@@ -11,8 +11,10 @@ enum SyncOperationType {
   completePatrol,
   createDar,
   updateDar,
+  uploadDarAttachment,
   createIncidentDraft,
-  updateIncidentDraft;
+  updateIncidentDraft,
+  uploadIncidentAttachment;
 
   String get storageValue => name;
 }

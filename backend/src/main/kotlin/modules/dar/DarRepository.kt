@@ -365,6 +365,28 @@ class DarRepository {
                 .toDarAttachment()
         }
 
+    /**
+     * Finds an attachment by its globally unique UUID without applying employee
+     * ownership filters.
+     *
+     * MobileDarService uses this only to make client-generated attachment IDs
+     * idempotent and to detect the extremely unlikely case where a UUID is
+     * already owned by another DAR context.
+     */
+    suspend fun findAttachmentById(
+        attachmentId: UUID,
+    ): DarAttachment? =
+        dbQuery {
+            DarEntryAttachmentsTable
+                .selectAll()
+                .where {
+                    DarEntryAttachmentsTable.id eq
+                            attachmentId
+                }
+                .singleOrNull()
+                ?.toDarAttachment()
+        }
+
     suspend fun findAttachment(
         companyId: UUID,
         shiftId: UUID,

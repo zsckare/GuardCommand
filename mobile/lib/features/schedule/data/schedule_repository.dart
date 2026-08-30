@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:math';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/offline/attachments/offline_attachment_store.dart';
 import '../../../core/offline/connectivity/connectivity_controller.dart';
 import '../../../core/offline/database/app_database.dart';
 import '../../../core/offline/scope/offline_scope_provider.dart';
@@ -25,17 +27,20 @@ class ScheduleRepository {
     required ConnectivityController connectivityController,
     required OfflineMutationQueue mutationQueue,
     required OfflineScopeProvider scopeProvider,
+    required OfflineAttachmentStore attachmentStore,
   })  : _apiClient = apiClient,
         _database = database,
         _connectivityController = connectivityController,
         _mutationQueue = mutationQueue,
-        _scopeProvider = scopeProvider;
+        _scopeProvider = scopeProvider,
+        _attachmentStore = attachmentStore;
 
   final ApiClient _apiClient;
   final AppDatabase _database;
   final ConnectivityController _connectivityController;
   final OfflineMutationQueue _mutationQueue;
   final OfflineScopeProvider _scopeProvider;
+  final OfflineAttachmentStore _attachmentStore;
 
   static const _postOrdersResource = 'post_orders';
   static const _tasksResource = 'tasks';
@@ -331,21 +336,62 @@ class ScheduleRepository {
     }
   }
 
+  /// Uploads DAR evidence online or queues a durable multipart replay.
   Future<DarAttachment> uploadDarAttachment({
     required String shiftId,
     required String entryId,
     required DarPendingAttachment attachment,
   }) async {
-    final response = await _apiClient.uploadFile(
-      '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments',
-      filePath: attachment.path,
-      fileName: attachment.fileName,
-      mimeType: attachment.mimeType,
-    );
+    final attachmentId = _newUuidV4();
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments';
 
-    return DarAttachment.fromJson(
-      response,
-    );
+    Future<DarAttachment> queueOffline() async {
+      final durablePath = await _attachmentStore.persist(
+        sourcePath: attachment.path,
+        attachmentId: attachmentId,
+        originalFileName: attachment.fileName,
+      );
+
+      await _mutationQueue.enqueueAttachmentUpload(
+        type: SyncOperationType.uploadDarAttachment,
+        shiftId: shiftId,
+        entityId: entryId,
+        path: path,
+        attachmentId: attachmentId,
+        filePath: durablePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+      );
+
+      return DarAttachment.fromJson({
+        'id': attachmentId,
+        'attachmentType':
+            attachment.mimeType.startsWith('image/') ? 'PHOTO' : 'FILE',
+        'originalFileName': attachment.fileName,
+        'mimeType': attachment.mimeType,
+        'fileSizeBytes': await File(durablePath).length(),
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+
+    if (_connectivityController.isOffline) {
+      return queueOffline();
+    }
+
+    try {
+      final response = await _apiClient.uploadFile(
+        path,
+        filePath: attachment.path,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        fields: {'clientGeneratedId': attachmentId},
+      );
+      return DarAttachment.fromJson(response);
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+      return queueOffline();
+    }
   }
 
   Future<void> deleteDarAttachment({
@@ -530,21 +576,62 @@ class ScheduleRepository {
     return IncidentReport.fromJson(response);
   }
 
+  /// Uploads Incident evidence online or queues a durable multipart replay.
   Future<IncidentAttachment> uploadIncidentAttachment({
     required String shiftId,
     required String reportId,
     required IncidentPendingAttachment attachment,
   }) async {
-    final response = await _apiClient.uploadFile(
-      '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments',
-      filePath: attachment.path,
-      fileName: attachment.fileName,
-      mimeType: attachment.mimeType,
-    );
+    final attachmentId = _newUuidV4();
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments';
 
-    return IncidentAttachment.fromJson(
-      response,
-    );
+    Future<IncidentAttachment> queueOffline() async {
+      final durablePath = await _attachmentStore.persist(
+        sourcePath: attachment.path,
+        attachmentId: attachmentId,
+        originalFileName: attachment.fileName,
+      );
+
+      await _mutationQueue.enqueueAttachmentUpload(
+        type: SyncOperationType.uploadIncidentAttachment,
+        shiftId: shiftId,
+        entityId: reportId,
+        path: path,
+        attachmentId: attachmentId,
+        filePath: durablePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+      );
+
+      return IncidentAttachment.fromJson({
+        'id': attachmentId,
+        'attachmentType':
+            attachment.mimeType.startsWith('image/') ? 'PHOTO' : 'FILE',
+        'originalFileName': attachment.fileName,
+        'mimeType': attachment.mimeType,
+        'fileSizeBytes': await File(durablePath).length(),
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+
+    if (_connectivityController.isOffline) {
+      return queueOffline();
+    }
+
+    try {
+      final response = await _apiClient.uploadFile(
+        path,
+        filePath: attachment.path,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        fields: {'clientGeneratedId': attachmentId},
+      );
+      return IncidentAttachment.fromJson(response);
+    } on ApiException catch (error) {
+      if (error.statusCode != 0) rethrow;
+      return queueOffline();
+    }
   }
 
   Future<void> deleteIncidentAttachment({

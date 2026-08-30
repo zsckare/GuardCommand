@@ -57,6 +57,35 @@ class OfflineMutationQueue {
     return id;
   }
 
+  /// Queues a multipart upload using a GuardCommand-owned durable file.
+  ///
+  /// Multipart metadata is encoded in bodyJson so the existing scoped queue
+  /// schema can replay uploads without a Drift migration.
+  Future<String> enqueueAttachmentUpload({
+    required SyncOperationType type,
+    required String shiftId,
+    required String entityId,
+    required String path,
+    required String attachmentId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+  }) {
+    return enqueue(
+      type: type,
+      shiftId: shiftId,
+      entityId: entityId,
+      method: 'MULTIPART_POST',
+      path: path,
+      body: {
+        'clientGeneratedId': attachmentId,
+        'filePath': filePath,
+        'fileName': fileName,
+        'mimeType': mimeType,
+      },
+    );
+  }
+
   String _newId() {
     final time = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     final random = List.generate(

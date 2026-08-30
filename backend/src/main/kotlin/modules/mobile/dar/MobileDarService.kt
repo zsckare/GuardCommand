@@ -196,6 +196,7 @@ class MobileDarService(
         employeeId: UUID,
         shiftId: UUID,
         entryId: UUID,
+        clientGeneratedId: String?,
         originalFileName: String,
         contentType: String?,
         bytes: ByteArray,
@@ -226,6 +227,57 @@ class MobileDarService(
                 message =
                     "The DAR entry does not exist.",
             )
+
+        /*
+         * Offline uploads need a stable server identity for the same reason as
+         * offline DAR creates: the server may commit the upload while the client
+         * loses the response. Replaying the same multipart request must return
+         * the same attachment instead of creating duplicate evidence.
+         */
+        val attachmentId =
+            clientGeneratedId
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?.let {
+                    try {
+                        UUID.fromString(it)
+                    } catch (
+                        _: IllegalArgumentException
+                    ) {
+                        throw ValidationException(
+                            message =
+                                "Invalid clientGeneratedId.",
+                        )
+                    }
+                }
+                ?: UUID.randomUUID()
+
+        val existingAttachment =
+            repository.findAttachmentById(
+                attachmentId
+            )
+
+        if (existingAttachment != null) {
+            if (
+                existingAttachment.companyId !=
+                companyId ||
+                existingAttachment.shiftId !=
+                shiftId ||
+                existingAttachment.darEntryId !=
+                entryId
+            ) {
+                throw ConflictException(
+                    code =
+                        "DAR_ATTACHMENT_CLIENT_ID_CONFLICT",
+                    message =
+                        "This attachment ID is already in use.",
+                )
+            }
+
+            return existingAttachment
+                .toMobileResponse()
+        }
 
         if (
             repository.countAttachments(
@@ -316,9 +368,6 @@ class MobileDarService(
             bytes =
                 bytes,
         )
-
-        val attachmentId =
-            UUID.randomUUID()
 
         val extension =
             extensionFor(

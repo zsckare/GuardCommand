@@ -221,6 +221,7 @@ class MobileIncidentReportService(
         employeeId: UUID,
         shiftId: UUID,
         reportId: UUID,
+        clientGeneratedId: String?,
         originalFileName: String,
         contentType: String?,
         bytes: ByteArray,
@@ -237,6 +238,56 @@ class MobileIncidentReportService(
             shiftId = shiftId,
             reportId = reportId,
         )
+
+        /*
+         * A stable client UUID makes multipart replay idempotent. If the server
+         * committed the first upload but the response was lost, the retry
+         * returns that same evidence row instead of storing a duplicate.
+         */
+        val attachmentId =
+            clientGeneratedId
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?.let {
+                    try {
+                        UUID.fromString(it)
+                    } catch (
+                        _: IllegalArgumentException
+                    ) {
+                        throw ValidationException(
+                            message =
+                                "Invalid clientGeneratedId.",
+                        )
+                    }
+                }
+                ?: UUID.randomUUID()
+
+        val existingAttachment =
+            repository.findAttachmentById(
+                attachmentId
+            )
+
+        if (existingAttachment != null) {
+            if (
+                existingAttachment.companyId !=
+                companyId ||
+                existingAttachment.shiftId !=
+                shiftId ||
+                existingAttachment.incidentReportId !=
+                reportId
+            ) {
+                throw ConflictException(
+                    code =
+                        "INCIDENT_ATTACHMENT_CLIENT_ID_CONFLICT",
+                    message =
+                        "This attachment ID is already in use.",
+                )
+            }
+
+            return existingAttachment
+                .toMobileResponse()
+        }
 
         if (
             repository.countAttachments(
@@ -316,9 +367,6 @@ class MobileIncidentReportService(
             normalizeFileName(
                 originalFileName,
             )
-
-        val attachmentId =
-            UUID.randomUUID()
 
         val storageKey =
             "$companyId/$shiftId/$reportId/$attachmentId${extensionFor(normalizedType)}"

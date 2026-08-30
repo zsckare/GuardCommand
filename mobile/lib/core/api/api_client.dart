@@ -116,6 +116,7 @@ class ApiClient {
     required String fileName,
     required String mimeType,
     String fieldName = 'file',
+    Map<String, String>? fields,
   }) async {
     Future<http.Response> sendUpload() async {
       final accessToken = await _secureStorage.getAccessToken();
@@ -123,6 +124,10 @@ class ApiClient {
       final request = http.MultipartRequest('POST', uri);
 
       request.headers['Accept'] = 'application/json';
+
+      if (fields != null) {
+        request.fields.addAll(fields);
+      }
 
       if (accessToken != null) {
         request.headers['Authorization'] = 'Bearer $accessToken';
