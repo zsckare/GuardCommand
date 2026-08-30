@@ -54,6 +54,8 @@ import {
 } from '@/payroll/overtime/pages/EditOvertimeSettingsPage'
 import { ScheduleSettingsPage } from '@/schedule/settings/pages/ScheduleSettingsPage'
 import { SchedulePage } from '@/schedule/pages/SchedulePage'
+import { ShiftActivityPage } from '@/operations/shift-activity/pages/ShiftActivityPage'
+import { ShiftActivityDetailPage } from '@/operations/shift-activity/pages/ShiftActivityDetailPage'
 
 export const router =
   createBrowserRouter([
@@ -706,6 +708,20 @@ export const router =
 
                   element:
                     <SchedulePage />,
+                },
+                {
+                  path:
+                    '/operations/shift-activity',
+
+                  element:
+                    <ShiftActivityPage />,
+                },
+                {
+                  path:
+                    '/operations/shift-activity/:shiftId',
+
+                  element:
+                    <ShiftActivityDetailPage />,
                 },
               ],
             },

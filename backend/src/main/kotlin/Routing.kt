@@ -55,6 +55,9 @@ import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
 import com.modules.location.locationRoutes
+import com.modules.operations.shiftactivity.ShiftActivityRepository
+import com.modules.operations.shiftactivity.ShiftActivityService
+import com.modules.operations.shiftactivity.shiftActivityRoutes
 import com.modules.mobile.dar.MobileDarService
 import com.modules.mobile.dar.mobileDarRoutes
 import com.modules.mobile.incidents.MobileIncidentReportService
@@ -620,6 +623,24 @@ fun Application.configureRouting() {
        */
     val shiftRepository =
         ShiftRepository()
+
+    /*
+     * Operations -> Shift Activity.
+     *
+     * This is a read-only operational projection over existing Shift data.
+     */
+    val shiftActivityRepository =
+        ShiftActivityRepository()
+
+    val shiftActivityService =
+        ShiftActivityService(
+            repository = shiftActivityRepository,
+            branchScopeService = branchScopeService,
+            employeeRepository = employeeRepository,
+            clientRepository = clientRepository,
+            locationRepository = locationRepository,
+            siteRepository = siteRepository,
+        )
 
 
     val scheduleWeekStateService =
@@ -1220,6 +1241,11 @@ fun Application.configureRouting() {
                 shiftTaskService,
             authorizationService =
                 authorizationService,
+        )
+
+        shiftActivityRoutes(
+            service = shiftActivityService,
+            authorizationService = authorizationService,
         )
 
         shiftRoutes(

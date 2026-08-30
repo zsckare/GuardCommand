@@ -24,6 +24,7 @@ export function Sidebar() {
     payrollOpen,
     setPayrollOpen,
   ] = useState(false)
+  const [operationsOpen, setOperationsOpen] = useState(true)
   const [companySettingsOpen, setCompanySettingsOpen] = useState(false)
 
   async function handleLogout() {
@@ -106,14 +107,28 @@ export function Sidebar() {
           {hasPermission(
             'schedule.view',
           ) && (
-              <SidebarLink
+            <SidebarGroup
+              label="Operations"
+              icon={
+                <Calendar className="size-5" />
+              }
+              open={operationsOpen}
+              onToggle={() =>
+                setOperationsOpen(
+                  (current) => !current,
+                )
+              }
+            >
+              <SidebarSubLink
                 to="/schedule"
                 label="Schedule"
-                icon={
-                  <Calendar className="size-5" />
-                }
               />
-            )}
+              <SidebarSubLink
+                to="/operations/shift-activity"
+                label="Shift Activity"
+              />
+            </SidebarGroup>
+          )}
 
 
           {hasPermission(
