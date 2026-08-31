@@ -140,8 +140,16 @@ export function Sidebar() {
             )}
 
 
-          {hasPermission(
-            'payroll.holiday.view',
+          {(
+            hasPermission(
+              'payroll.holiday.view',
+            ) ||
+            hasPermission(
+              'payroll.overtime.view',
+            ) ||
+            hasPermission(
+              'payroll.timekeeping.view',
+            )
           ) && (<SidebarGroup
             label="Payroll"
             icon={
@@ -169,9 +177,14 @@ export function Sidebar() {
               label="Pay Periods"
             />
 
-            <SidebarSubItem
-              label="Timesheets"
-            />
+            {hasPermission(
+              'payroll.timekeeping.view',
+            ) && (
+                <SidebarSubLink
+                  to="/payroll/timesheets"
+                  label="Timesheets"
+                />
+              )}
 
             <SidebarSubItem
               label="Payroll Runs"

@@ -108,6 +108,9 @@ import com.modules.payroll.overtime.OvertimeSettingsRepository
 import com.modules.payroll.overtime.OvertimeSettingsService
 import com.modules.payroll.overtime.UsStateRepository
 import com.modules.payroll.overtime.overtimeSettingsRoutes
+import com.modules.payroll.timekeeping.TimekeepingRepository
+import com.modules.payroll.timekeeping.TimekeepingService
+import com.modules.payroll.timekeeping.timekeepingRoutes
 import com.modules.schedule.breaktype.BreakTypeRepository
 import com.modules.schedule.breaktype.BreakTypeService
 import com.modules.schedule.breaktype.breakTypeRoutes
@@ -1175,6 +1178,15 @@ fun Application.configureRouting() {
             coverageService =
                 coverageService,
         )
+
+    val timekeepingRepository =
+        TimekeepingRepository()
+
+    val timekeepingService =
+        TimekeepingService(
+            repository =
+                timekeepingRepository,
+        )
     /*
      * Routes.
      */
@@ -1496,6 +1508,17 @@ fun Application.configureRouting() {
         dashboardOverviewRoutes(
             service =
                 dashboardOverviewService,
+
+            authorizationService =
+                authorizationService,
+
+            branchScopeService =
+                branchScopeService,
+        )
+
+        timekeepingRoutes(
+            service =
+                timekeepingService,
 
             authorizationService =
                 authorizationService,

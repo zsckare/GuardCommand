@@ -129,8 +129,7 @@ export function ShiftContextMenu({
         shift.employeeClockOutUtc == null
 
     const canCancelShift =
-        shift.lifecycleStatus !== 'CANCELLED' &&
-        shift.lifecycleStatus !== 'COMPLETED'
+        shift.lifecycleStatus !== 'CANCELLED'
 
     const position =
         clampMenuPosition(

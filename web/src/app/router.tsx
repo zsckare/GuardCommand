@@ -58,6 +58,7 @@ import { ShiftActivityPage } from '@/operations/shift-activity/pages/ShiftActivi
 import { ShiftActivityDetailPage } from '@/operations/shift-activity/pages/ShiftActivityDetailPage'
 import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage'
 import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
+import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
 
 export const router =
   createBrowserRouter([
@@ -672,6 +673,21 @@ export const router =
 
                   element:
                     <EditOvertimeSettingsPage />,
+                },
+              ],
+            },
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="payroll.timekeeping.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/payroll/timesheets',
+                  element: <TimesheetsPage />,
                 },
               ],
             },

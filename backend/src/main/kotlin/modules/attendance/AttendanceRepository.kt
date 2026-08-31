@@ -50,9 +50,12 @@ class AttendanceRepository {
                 }
         }
 
-
     /**
      * Records a normal Clock In using authoritative server time.
+     *
+     * Employee, Payroll, and Billing Clock In values are initialized with the
+     * exact same server timestamp. Payroll and Billing can later be adjusted
+     * independently through Timekeeping without modifying actual Attendance.
      */
     suspend fun clockIn(
         companyId: UUID,
@@ -85,7 +88,21 @@ class AttendanceRepository {
                         it[ShiftsTable.employeeClockInUtc] =
                             now
 
+                        /*
+                         * Payroll starts equal to actual Attendance.
+                         *
+                         * Any later payroll correction is handled separately by
+                         * the Timekeeping workflow.
+                         */
                         it[ShiftsTable.payrollClockInUtc] =
+                            now
+
+                        /*
+                         * Billing also starts equal to actual Attendance.
+                         *
+                         * Billing can later diverge independently from Payroll.
+                         */
+                        it[ShiftsTable.billingClockInUtc] =
                             now
 
                         it[ShiftsTable.lifecycleStatus] =
@@ -128,6 +145,9 @@ class AttendanceRepository {
 
     /**
      * Records a normal Clock Out using authoritative server time.
+     *
+     * Employee, Payroll, and Billing Clock Out values are finalized with the
+     * exact same server timestamp.
      */
     suspend fun clockOut(
         companyId: UUID,
@@ -160,7 +180,16 @@ class AttendanceRepository {
                         it[ShiftsTable.employeeClockOutUtc] =
                             now
 
+                        /*
+                         * Payroll initially mirrors actual Attendance.
+                         */
                         it[ShiftsTable.payrollClockOutUtc] =
+                            now
+
+                        /*
+                         * Billing initially mirrors actual Attendance as well.
+                         */
+                        it[ShiftsTable.billingClockOutUtc] =
                             now
 
                         it[ShiftsTable.lifecycleStatus] =
@@ -203,9 +232,11 @@ class AttendanceRepository {
 
     /**
      * Confirms a historical Shift using its scheduled start/end as the
-     * effective employee/payroll clocks.
+     * effective Employee, Payroll, and Billing clocks.
      *
-     * Both Shift clocks and both audit events are written in one transaction.
+     * All Shift clocks and both Attendance audit events are written in one
+     * transaction.
+     *
      * recordedAt remains the real time the administrator performed Confirm
      * Shift, while effectiveAt contains the historical scheduled time.
      */
@@ -234,16 +265,33 @@ class AttendanceRepository {
                                     ShiftsTable.employeeClockOutUtc.isNull()
                         },
                     ) {
+                        /*
+                         * Actual Attendance.
+                         */
                         it[ShiftsTable.employeeClockInUtc] =
                             effectiveClockInAt
 
                         it[ShiftsTable.employeeClockOutUtc] =
                             effectiveClockOutAt
 
+                        /*
+                         * Payroll initially mirrors the confirmed scheduled
+                         * Attendance values.
+                         */
                         it[ShiftsTable.payrollClockInUtc] =
                             effectiveClockInAt
 
                         it[ShiftsTable.payrollClockOutUtc] =
+                            effectiveClockOutAt
+
+                        /*
+                         * Billing also starts from the same confirmed values.
+                         * It may later be adjusted independently in Timekeeping.
+                         */
+                        it[ShiftsTable.billingClockInUtc] =
+                            effectiveClockInAt
+
+                        it[ShiftsTable.billingClockOutUtc] =
                             effectiveClockOutAt
 
                         it[ShiftsTable.lifecycleStatus] =
@@ -275,10 +323,15 @@ class AttendanceRepository {
                 shiftId = shiftId,
                 employeeId = employeeId,
                 action = AttendanceAction.CLOCK_IN,
-                source = AttendanceActionSource.WEB_SCHEDULE_CONFIRMATION,
-                performedByEmployeeId = performedByEmployeeId,
-                effectiveAt = effectiveClockInAt,
-                recordedAt = recordedAt,
+                source =
+                    AttendanceActionSource
+                        .WEB_SCHEDULE_CONFIRMATION,
+                performedByEmployeeId =
+                    performedByEmployeeId,
+                effectiveAt =
+                    effectiveClockInAt,
+                recordedAt =
+                    recordedAt,
             )
 
             insertEventInTransaction(
@@ -287,15 +340,23 @@ class AttendanceRepository {
                 shiftId = shiftId,
                 employeeId = employeeId,
                 action = AttendanceAction.CLOCK_OUT,
-                source = AttendanceActionSource.WEB_SCHEDULE_CONFIRMATION,
-                performedByEmployeeId = performedByEmployeeId,
-                effectiveAt = effectiveClockOutAt,
-                recordedAt = recordedAt,
+                source =
+                    AttendanceActionSource
+                        .WEB_SCHEDULE_CONFIRMATION,
+                performedByEmployeeId =
+                    performedByEmployeeId,
+                effectiveAt =
+                    effectiveClockOutAt,
+                recordedAt =
+                    recordedAt,
             )
 
             true
         }
 
+    /**
+     * Writes one immutable Attendance event inside the current transaction.
+     */
     private fun insertEventInTransaction(
         companyId: UUID,
         branchId: UUID,
@@ -344,6 +405,9 @@ class AttendanceRepository {
             }
     }
 
+    /**
+     * Resolves Branch inside the same transaction after the Shift update.
+     */
     private fun findBranchIdInTransaction(
         companyId: UUID,
         shiftId: UUID,
@@ -357,28 +421,59 @@ class AttendanceRepository {
             .single()[ShiftsTable.branchId]
 }
 
-
-private fun ResultRow.toAttendanceEvent(): AttendanceEvent =
+/**
+ * Maps one persisted Attendance audit row to the domain model.
+ */
+private fun ResultRow.toAttendanceEvent():
+        AttendanceEvent =
     AttendanceEvent(
-        id = this[AttendanceEventsTable.id],
-        companyId = this[AttendanceEventsTable.companyId],
-        branchId = this[AttendanceEventsTable.branchId],
-        shiftId = this[AttendanceEventsTable.shiftId],
-        employeeId = this[AttendanceEventsTable.employeeId],
+        id =
+            this[
+                AttendanceEventsTable.id
+            ],
+        companyId =
+            this[
+                AttendanceEventsTable.companyId
+            ],
+        branchId =
+            this[
+                AttendanceEventsTable.branchId
+            ],
+        shiftId =
+            this[
+                AttendanceEventsTable.shiftId
+            ],
+        employeeId =
+            this[
+                AttendanceEventsTable.employeeId
+            ],
         action =
             AttendanceAction.valueOf(
-                this[AttendanceEventsTable.action],
+                this[
+                    AttendanceEventsTable.action
+                ],
             ),
         source =
             AttendanceActionSource.valueOf(
-                this[AttendanceEventsTable.actionSource],
+                this[
+                    AttendanceEventsTable.actionSource
+                ],
             ),
         performedByEmployeeId =
-            this[AttendanceEventsTable.performedByEmployeeId],
+            this[
+                AttendanceEventsTable
+                    .performedByEmployeeId
+            ],
         effectiveAt =
-            this[AttendanceEventsTable.effectiveAt].toInstant(),
+            this[
+                AttendanceEventsTable.effectiveAt
+            ].toInstant(),
         recordedAt =
-            this[AttendanceEventsTable.recordedAt].toInstant(),
+            this[
+                AttendanceEventsTable.recordedAt
+            ].toInstant(),
         createdAt =
-            this[AttendanceEventsTable.createdAt].toInstant(),
+            this[
+                AttendanceEventsTable.createdAt
+            ].toInstant(),
     )

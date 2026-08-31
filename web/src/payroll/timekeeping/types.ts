@@ -1,0 +1,124 @@
+export type TimekeepingReviewStatus =
+    | 'MISSING_ATTENDANCE'
+    | 'PAYROLL_PENDING'
+    | 'READY'
+    | 'ADJUSTED'
+
+export type TimekeepingBillingStatus =
+    | 'PENDING'
+    | 'READY'
+    | 'ADJUSTED'
+
+export type TimekeepingShiftRow = {
+    shiftId: string
+    version: number
+    branchId: string
+
+    employeeId: string
+    employeeNumber: string
+    employeeName: string
+
+    clientId: string
+    clientName: string
+
+    locationId: string
+    locationName: string
+    locationTimeZone: string | null
+
+    scheduledStartLocalDateTime: string
+    scheduledEndLocalDateTime: string
+    scheduledMinutes: number
+
+    actualClockInUtc: string | null
+    actualClockOutUtc: string | null
+    actualMinutes: number | null
+
+    payrollClockInUtc: string | null
+    payrollClockOutUtc: string | null
+    payrollMinutes: number | null
+    clockInAdjustmentMinutes: number | null
+    clockOutAdjustmentMinutes: number | null
+    payrollVsActualMinutes: number | null
+
+    billingClockInUtc: string | null
+    billingClockOutUtc: string | null
+    billingMinutes: number | null
+    billingClockInAdjustmentMinutes: number | null
+    billingClockOutAdjustmentMinutes: number | null
+    billingVsActualMinutes: number | null
+
+    reviewStatus: TimekeepingReviewStatus
+    billingStatus: TimekeepingBillingStatus
+}
+
+export type TimekeepingSummary = {
+    shifts: number
+    scheduledMinutes: number
+    actualMinutes: number
+    payrollMinutes: number
+    billingMinutes: number
+
+    missingAttendance: number
+    payrollPending: number
+    adjusted: number
+
+    billingPending: number
+    billingAdjusted: number
+}
+
+export type TimekeepingResponse = {
+    from: string
+    to: string
+    branchId: string | null
+    generatedAtUtc: string
+    summary: TimekeepingSummary
+    shifts: TimekeepingShiftRow[]
+}
+
+export type GetTimekeepingRequest = {
+    from: string
+    to: string
+    branchId?: string
+}
+
+export type CorrectPayrollTimeRequest = {
+    expectedVersion: number
+    payrollClockInUtc: string
+    payrollClockOutUtc: string
+    reason: string
+}
+
+export type CorrectBillingTimeRequest = {
+    expectedVersion: number
+    billingClockInUtc: string
+    billingClockOutUtc: string
+    reason: string
+}
+
+export type PayrollTimeCorrectionResponse = {
+    id: string
+    shiftId: string
+    employeeId: string
+    previousPayrollClockInUtc: string | null
+    previousPayrollClockOutUtc: string | null
+    newPayrollClockInUtc: string
+    newPayrollClockOutUtc: string
+    reason: string
+    performedByEmployeeId: string
+    recordedAtUtc: string
+    shiftVersion: number
+}
+
+export type BillingTimeCorrectionResponse = {
+    id: string
+    shiftId: string
+    employeeId: string
+    previousBillingClockInUtc: string | null
+    previousBillingClockOutUtc: string | null
+    newBillingClockInUtc: string
+    newBillingClockOutUtc: string
+    reason: string
+    performedByEmployeeId: string
+    recordedAtUtc: string
+    shiftVersion: number
+}
