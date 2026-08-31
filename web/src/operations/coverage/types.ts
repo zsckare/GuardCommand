@@ -123,3 +123,93 @@ export type CoverageReplacementCandidate = {
     conflictingStartLocalDateTime: string | null
     conflictingEndLocalDateTime: string | null
 }
+
+/**
+ * Historical Coverage workflow enriched with Shift, organizational,
+ * Employee, and audit information.
+ *
+ * Unlike CoverageBoardItem, this read model represents a persisted
+ * Coverage Case that can already be COVERED or CANCELLED.
+ */
+export type CoverageHistoryItem = {
+    id: string
+    shiftId: string
+
+    reason: CoverageReason
+    status: CoverageStatus
+
+    shiftStartLocalDateTime: string
+    shiftEndLocalDateTime: string
+
+    branchId: string
+    branchCode: string
+    branchName: string
+
+    clientId: string
+    clientName: string
+
+    locationId: string
+    locationName: string
+    locationTimezone: string | null
+
+    siteId: string | null
+    siteName: string | null
+
+    originalEmployeeId: string | null
+    originalEmployeeNumber: string | null
+    originalEmployeeFirstName: string | null
+    originalEmployeeLastName: string | null
+
+    replacementEmployeeId: string | null
+    replacementEmployeeNumber: string | null
+    replacementEmployeeFirstName: string | null
+    replacementEmployeeLastName: string | null
+
+    openedAt: string
+    openedByEmployeeId: string
+    openedByEmployeeNumber: string | null
+    openedByEmployeeFirstName: string | null
+    openedByEmployeeLastName: string | null
+
+    coveredAt: string | null
+    coveredByEmployeeId: string | null
+    coveredByEmployeeNumber: string | null
+    coveredByEmployeeFirstName: string | null
+    coveredByEmployeeLastName: string | null
+
+    cancelledAt: string | null
+    cancelledByEmployeeId: string | null
+    cancelledByEmployeeNumber: string | null
+    cancelledByEmployeeFirstName: string | null
+    cancelledByEmployeeLastName: string | null
+
+    notes: string | null
+}
+
+/**
+ * Paginated response returned by the Coverage History endpoint.
+ */
+export type CoverageHistoryPage = {
+    items: CoverageHistoryItem[]
+    page: number
+    pageSize: number
+    totalItems: number
+    totalPages: number
+}
+
+/**
+ * Filters supported by the Coverage History endpoint.
+ *
+ * Date values are ISO-8601 Instant strings because Coverage audit
+ * timestamps are persisted in UTC.
+ */
+export type CoverageHistoryParams = {
+    from?: string
+    to?: string
+    status?: CoverageStatus
+    branchId?: string
+    clientId?: string
+    locationId?: string
+    page?: number
+    pageSize?: number
+}

@@ -4,6 +4,8 @@ import type {
     AssignCoverageReplacementRequest,
     CoverageBoardItem,
     CoverageCase,
+    CoverageHistoryPage,
+    CoverageHistoryParams,
     CoverageReplacementCandidate,
     OpenCoverageCaseRequest,
 } from '../types'
@@ -20,6 +22,88 @@ export async function getOpenCoverageCases():
     return apiClient.get<
         CoverageBoardItem[]
     >(BASE_URL)
+}
+
+/**
+ * Returns paginated Coverage History.
+ *
+ * The backend applies Company isolation, Branch Scope, filtering,
+ * ordering, and pagination.
+ */
+export async function getCoverageHistory(
+    params: CoverageHistoryParams = {},
+): Promise<CoverageHistoryPage> {
+
+    const searchParams =
+        new URLSearchParams()
+
+    if (params.from) {
+        searchParams.set(
+            'from',
+            params.from,
+        )
+    }
+
+    if (params.to) {
+        searchParams.set(
+            'to',
+            params.to,
+        )
+    }
+
+    if (params.status) {
+        searchParams.set(
+            'status',
+            params.status,
+        )
+    }
+
+    if (params.branchId) {
+        searchParams.set(
+            'branchId',
+            params.branchId,
+        )
+    }
+
+    if (params.clientId) {
+        searchParams.set(
+            'clientId',
+            params.clientId,
+        )
+    }
+
+    if (params.locationId) {
+        searchParams.set(
+            'locationId',
+            params.locationId,
+        )
+    }
+
+    if (params.page !== undefined) {
+        searchParams.set(
+            'page',
+            params.page.toString(),
+        )
+    }
+
+    if (params.pageSize !== undefined) {
+        searchParams.set(
+            'pageSize',
+            params.pageSize.toString(),
+        )
+    }
+
+    const queryString =
+        searchParams.toString()
+
+    const url =
+        queryString
+            ? `${BASE_URL}/history?${queryString}`
+            : `${BASE_URL}/history`
+
+    return apiClient.get<CoverageHistoryPage>(
+        url,
+    )
 }
 
 /**

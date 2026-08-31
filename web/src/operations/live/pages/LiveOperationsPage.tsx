@@ -20,6 +20,7 @@ import {
 } from '../../../locations/hooks/useLocations'
 
 import {
+    useOpenCoverageCase,
     useOpenCoverageCases,
     useRequireShiftReplacement,
 } from '../../coverage/hooks/useCoverage'
@@ -410,8 +411,6 @@ export function LiveOperationsPage() {
                                     event.target.value,
                                 )
 
-                                // A Client and Location belong to the previous
-                                // Branch selection, so both child filters reset.
                                 setClientId('')
                                 setLocationId('')
                             }}
@@ -450,7 +449,6 @@ export function LiveOperationsPage() {
                                     event.target.value,
                                 )
 
-                                // Locations are scoped to the selected Client.
                                 setLocationId('')
                             }}
                             disabled={
@@ -988,10 +986,6 @@ function SummaryCard({
             'text-amber-700'
     }
 
-    /*
-     * Preserve severity colors while clearly marking the
-     * currently selected summary filter.
-     */
     const activeClass =
         active
             ? 'ring-2 ring-gray-900 ring-offset-2'
@@ -1170,7 +1164,6 @@ function LiveOperationsTable({
                         <th className="px-5 py-3">
                             Status
                         </th>
-
                     </tr>
                 </thead>
 
@@ -1402,66 +1395,119 @@ function LiveOperationsTable({
 
 type ShiftCoverageActionsProps = {
     shift: LiveOperationShift
+
     coverageCase:
         | CoverageBoardItem
         | undefined
+
     onOpenCoverage: () => void
 }
 
 /**
  * Operational Coverage actions exposed by Live Operations.
  *
- * Missing Clock In is an automatically detected condition. A supervisor
- * must explicitly confirm that the Employee is a No Show before a
- * REPLACEMENT_REQUIRED Coverage Case is opened.
+ * There are two different supervisor decisions:
+ *
+ * CALL_OUT
+ * The assigned Employee reports before the Shift that they will not
+ * be able to work it.
+ *
+ * REPLACEMENT_REQUIRED / No Show
+ * The Employee was expected to be working already, has not Clocked In,
+ * and the supervisor explicitly determines that a replacement is needed.
+ *
+ * Both actions open a Coverage workflow. Dispatch / Coverage remains
+ * responsible for selecting and assigning the replacement Employee.
  */
 function ShiftCoverageActions({
     shift,
     coverageCase,
     onOpenCoverage,
 }: ShiftCoverageActionsProps) {
+    /**
+     * Generic Coverage mutation.
+     *
+     * Used for CALL_OUT because Live Operations explicitly supplies
+     * the Coverage reason.
+     */
+    const openCoverageMutation =
+        useOpenCoverageCase()
+
+    /**
+     * Specialized mutation for a confirmed No Show.
+     *
+     * This opens a REPLACEMENT_REQUIRED Coverage Case.
+     */
     const requireReplacementMutation =
         useRequireShiftReplacement()
 
     /**
-     * Missing Clock In is an automatically detected operational state.
-     *
-     * A supervisor must explicitly confirm the No Show decision before a
-     * REPLACEMENT_REQUIRED Coverage Case is opened. We intentionally do not
-     * infer assignment from employeeName/employeeNumber here because those
-     * are display fields and may be absent even for an assigned Shift.
-     *
-     * The backend remains authoritative and validates whether the Shift can
-     * actually open a replacement workflow.
+     * employeeId is the authoritative indication that this Shift currently
+     * has an Employee assigned.
      */
-    /**
-     * The Live Operations response includes employeeId for assigned Shifts.
-     * Keep a display-field fallback so the action remains available even if
-     * the frontend type temporarily lags behind the backend DTO.
-     */
-    const employeeId =
-        (shift as LiveOperationShift & {
-            employeeId?: string | null
-        }).employeeId
-
     const hasAssignedEmployee =
-        Boolean(
-            employeeId ??
-            shift.employeeName ??
-            shift.employeeNumber,
-        )
+        Boolean(shift.employeeId)
 
+    /**
+     * A Call Out represents an assigned Employee notifying Operations
+     * before the Shift starts that they cannot work it.
+     *
+     * For V1 this action is available only while the Shift is UPCOMING.
+     */
+    const canMarkCallOut =
+        shift.liveStatus ===
+            'UPCOMING' &&
+        hasAssignedEmployee &&
+        !coverageCase
+
+    /**
+     * Missing Clock In is detected automatically.
+     *
+     * A supervisor must explicitly confirm the No Show before opening
+     * REPLACEMENT_REQUIRED Coverage.
+     */
     const canMarkNoShow =
         shift.liveStatus ===
             'MISSING_CLOCK_IN' &&
         hasAssignedEmployee &&
         !coverageCase
 
+    const isMutationPending =
+        openCoverageMutation.isPending ||
+        requireReplacementMutation.isPending
+
+    /**
+     * Opens a CALL_OUT Coverage Case.
+     *
+     * The existing Shift assignment remains unchanged until Dispatch
+     * selects and assigns the replacement Employee.
+     */
+    async function handleMarkCallOut() {
+        await openCoverageMutation.mutateAsync(
+            {
+                shiftId:
+                    shift.shiftId,
+
+                request: {
+                    reason:
+                        'CALL_OUT',
+
+                    notes:
+                        'Marked as Call Out from Live Operations.',
+                },
+            },
+        )
+    }
+
+    /**
+     * Opens a REPLACEMENT_REQUIRED Coverage Case for a confirmed No Show.
+     */
     async function handleMarkNoShow() {
         await requireReplacementMutation.mutateAsync(
             {
                 shiftId:
                     shift.shiftId,
+
                 notes:
                     'Marked as No Show from Live Operations.',
             },
@@ -1469,8 +1515,8 @@ function ShiftCoverageActions({
     }
 
     /**
-     * Once Coverage exists, Dispatch / Coverage owns the replacement
-     * workflow. Live Operations simply sends the supervisor there.
+     * Once Coverage already exists, Dispatch / Coverage owns the
+     * replacement workflow.
      */
     if (coverageCase) {
         return (
@@ -1480,6 +1526,7 @@ function ShiftCoverageActions({
                     event,
                 ) => {
                     event.stopPropagation()
+
                     onOpenCoverage()
                 }}
                 className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
@@ -1489,44 +1536,84 @@ function ShiftCoverageActions({
         )
     }
 
-    if (!canMarkNoShow) {
+    /**
+     * UPCOMING + assigned Employee:
+     * the supervisor can record a Call Out.
+     */
+    if (canMarkCallOut) {
         return (
-            <span className="text-xs text-gray-400">
-                —
-            </span>
+            <div>
+                <button
+                    type="button"
+                    disabled={
+                        isMutationPending
+                    }
+                    onClick={(
+                        event,
+                    ) => {
+                        /**
+                         * The parent row navigates to Shift Activity,
+                         * so this action must not bubble into the row.
+                         */
+                        event.stopPropagation()
+
+                        void handleMarkCallOut()
+                    }}
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {openCoverageMutation.isPending
+                        ? 'Marking...'
+                        : 'Mark as Call Out'}
+                </button>
+
+                {openCoverageMutation.isError && (
+                    <p className="mt-1 max-w-40 text-xs text-red-600">
+                        Unable to create Coverage.
+                    </p>
+                )}
+            </div>
+        )
+    }
+
+    /**
+     * MISSING_CLOCK_IN + assigned Employee:
+     * the supervisor can confirm a No Show.
+     */
+    if (canMarkNoShow) {
+        return (
+            <div>
+                <button
+                    type="button"
+                    disabled={
+                        isMutationPending
+                    }
+                    onClick={(
+                        event,
+                    ) => {
+                        event.stopPropagation()
+
+                        void handleMarkNoShow()
+                    }}
+                    className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {requireReplacementMutation.isPending
+                        ? 'Marking...'
+                        : 'Mark as No Show'}
+                </button>
+
+                {requireReplacementMutation.isError && (
+                    <p className="mt-1 max-w-40 text-xs text-red-600">
+                        Unable to create Coverage.
+                    </p>
+                )}
+            </div>
         )
     }
 
     return (
-        <div>
-            <button
-                type="button"
-                disabled={
-                    requireReplacementMutation.isPending
-                }
-                onClick={(
-                    event,
-                ) => {
-                    /**
-                     * The parent row navigates to Shift Activity, so this
-                     * action must not bubble into the row click handler.
-                     */
-                    event.stopPropagation()
-                    void handleMarkNoShow()
-                }}
-                className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-                {requireReplacementMutation.isPending
-                    ? 'Marking...'
-                    : 'Mark as No Show'}
-            </button>
-
-            {requireReplacementMutation.isError && (
-                <p className="mt-1 max-w-40 text-xs text-red-600">
-                    Unable to create Coverage.
-                </p>
-            )}
-        </div>
+        <span className="text-xs text-gray-400">
+            —
+        </span>
     )
 }
 

@@ -1049,6 +1049,123 @@ class CoverageService(
             )
 
     /**
+     * Returns paginated Coverage History within the supplied Branch Scope.
+     *
+     * Coverage History is an administrative read model over persisted Coverage
+     * Cases. Unlike the active Dispatch / Coverage Board, History defaults to
+     * completed workflow states such as COVERED and CANCELLED.
+     *
+     * Branch Scope must already have been resolved by the caller. The repository
+     * applies that scope directly in SQL before pagination.
+     */
+    suspend fun findCoverageHistory(
+        companyId: UUID,
+        branchIds: List<UUID>,
+        from: java.time.Instant? = null,
+        to: java.time.Instant? = null,
+        status: CoverageStatus? = null,
+        branchId: UUID? = null,
+        clientId: UUID? = null,
+        locationId: UUID? = null,
+        page: Int = 1,
+        pageSize: Int = 25,
+    ): CoverageHistoryPageResponse {
+
+        /**
+         * Keep pagination predictable and prevent invalid SQL offsets.
+         */
+        if (page < 1) {
+            throw ValidationException(
+                message =
+                    "Page must be greater than or equal to 1.",
+                details =
+                    mapOf(
+                        "page" to
+                                "invalid_page",
+                    ),
+            )
+        }
+
+        /**
+         * Keep History queries bounded.
+         *
+         * 100 records per request is enough for administrative browsing while
+         * preventing accidental or intentionally oversized result sets.
+         */
+        if (
+            pageSize < 1 ||
+            pageSize > 100
+        ) {
+            throw ValidationException(
+                message =
+                    "Page size must be between 1 and 100.",
+                details =
+                    mapOf(
+                        "pageSize" to
+                                "invalid_page_size",
+                    ),
+            )
+        }
+
+        /**
+         * Reject inverted date ranges instead of silently returning no results.
+         */
+        if (
+            from != null &&
+            to != null &&
+            from > to
+        ) {
+            throw ValidationException(
+                message =
+                    "From date must be before or equal to To date.",
+                details =
+                    mapOf(
+                        "from" to
+                                "invalid_date_range",
+
+                        "to" to
+                                "invalid_date_range",
+                    ),
+            )
+        }
+
+        /**
+         * An Employee without any accessible Branches cannot see Coverage
+         * History for the Company.
+         */
+        if (branchIds.isEmpty()) {
+            return CoverageHistoryPage(
+                items = emptyList(),
+                page = page,
+                pageSize = pageSize,
+                totalItems = 0L,
+            ).toResponse()
+        }
+
+        /**
+         * OPEN Coverage belongs to the active Dispatch / Coverage workflow.
+         *
+         * We still allow an explicit OPEN filter because it can be useful for
+         * administrative auditing, while the repository defaults to COVERED and
+         * CANCELLED when no status is supplied.
+         */
+        return coverageRepository
+            .findHistory(
+                companyId = companyId,
+                accessibleBranchIds =
+                    branchIds,
+                from = from,
+                to = to,
+                status = status,
+                branchId = branchId,
+                clientId = clientId,
+                locationId = locationId,
+                page = page,
+                pageSize = pageSize,
+            )
+            .toResponse()
+    }
+    /**
      * Cancels an OPEN Coverage Case.
      *
      * Cancelling Coverage does not alter the Shift Employee assignment.

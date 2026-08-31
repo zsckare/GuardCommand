@@ -84,3 +84,78 @@ data class CoverageCase(
     val createdAt: Instant,
     val updatedAt: Instant,
 )
+
+/**
+ * Read model used by Coverage History.
+ *
+ * Unlike CoverageCase, this projection also includes the related Shift,
+ * Branch, Client, Location, Site and Employee information needed by the
+ * administrative history screen.
+ */
+data class CoverageHistoryItem(
+    val id: UUID,
+    val shiftId: UUID,
+
+    val reason: CoverageReason,
+    val status: CoverageStatus,
+
+    val shiftStartLocalDateTime:
+    java.time.LocalDateTime,
+
+    val shiftEndLocalDateTime:
+    java.time.LocalDateTime,
+
+    val branchId: UUID,
+    val branchCode: String,
+    val branchName: String,
+
+    val clientId: UUID,
+    val clientName: String,
+
+    val locationId: UUID,
+    val locationName: String,
+    val locationTimezone: String?,
+
+    val siteId: UUID?,
+    val siteName: String?,
+
+    val originalEmployeeId: UUID?,
+    val originalEmployeeNumber: String?,
+    val originalEmployeeFirstName: String?,
+    val originalEmployeeLastName: String?,
+
+    val replacementEmployeeId: UUID?,
+    val replacementEmployeeNumber: String?,
+    val replacementEmployeeFirstName: String?,
+    val replacementEmployeeLastName: String?,
+
+    val openedAt: Instant,
+    val openedByEmployeeId: UUID,
+    val openedByEmployeeNumber: String?,
+    val openedByEmployeeFirstName: String?,
+    val openedByEmployeeLastName: String?,
+
+    val coveredAt: Instant?,
+    val coveredByEmployeeId: UUID?,
+    val coveredByEmployeeNumber: String?,
+    val coveredByEmployeeFirstName: String?,
+    val coveredByEmployeeLastName: String?,
+
+    val cancelledAt: Instant?,
+    val cancelledByEmployeeId: UUID?,
+    val cancelledByEmployeeNumber: String?,
+    val cancelledByEmployeeFirstName: String?,
+    val cancelledByEmployeeLastName: String?,
+
+    val notes: String?,
+)
+
+/**
+ * Paginated Coverage History result returned by the repository/service layer.
+ */
+data class CoverageHistoryPage(
+    val items: List<CoverageHistoryItem>,
+    val page: Int,
+    val pageSize: Int,
+    val totalItems: Long,
+)

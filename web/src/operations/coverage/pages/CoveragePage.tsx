@@ -43,6 +43,10 @@ import type {
 
 } from '../types'
 
+import {
+    CoverageHistoryView,
+} from './components/CoverageHistoryView'
+
 
 /**
 
@@ -85,6 +89,10 @@ const coverageReasonLabels: Record<
  */
 
 export function CoveragePage() {
+
+    const [activeTab, setActiveTab] =
+
+        useState<CoverageTab>('OPEN')
 
     const coverageQuery =
 
@@ -140,20 +148,10 @@ export function CoveragePage() {
 
         >(null)
 
-/**
-
-     * Client-side filtering is sufficient for V1 because the backend already*
-
-     * restricts the result through Branch Scope.*
-
-     *
-
-     * Search includes the operational information Dispatch users are most*
-
-     * likely to know: Branch, Client, Location, Site, Employee, and notes.*
-
+    /**
+     * Client-side filtering is sufficient for the active Coverage board
+     * because the backend already restricts results through Branch Scope.
      */
-
     const filteredCoverageCases =
 
         useMemo(
@@ -302,58 +300,6 @@ export function CoveragePage() {
 
         ).length
 
-    if (coverageQuery.isLoading) {
-
-        return (
-
-            <div className="flex min-h-[300px] items-center justify-center">
-
-                <p className="text-sm text-gray-500">
-
-                    Loading coverage...
-
-                </p>
-
-            </div>
-
-        )
-
-    }
-
-    if (coverageQuery.isError) {
-
-        return (
-
-            <div className="rounded-xl border border-red-200 bg-red-50 p-6">
-
-                <div className="flex items-center gap-3">
-
-                    <AlertCircle className="size-5 text-red-600" />
-
-                    <div>
-
-                        <h2 className="font-semibold text-red-900">
-
-                            Unable to load Coverage
-
-                        </h2>
-
-                        <p className="mt-1 text-sm text-red-700">
-
-                            An error occurred while loading open Coverage Cases.
-
-                        </p>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        )
-
-    }
-
     return (
 
         <>
@@ -362,83 +308,159 @@ export function CoveragePage() {
 
                 <PageHeader />
 
-                <CoverageSummary
+                <CoverageTabs
 
-                    total={
+                    activeTab={
 
-                        coverageCases.length
-
-                    }
-
-                    callOutCount={
-
-                        callOutCount
+                        activeTab
 
                     }
 
-                    unassignedCount={
+                    onChange={
 
-                        unassignedCount
-
-                    }
-
-                    replacementCount={
-
-                        replacementCount
+                        setActiveTab
 
                     }
 
                 />
 
-                <CoverageFilters
+                {activeTab === 'OPEN' ? (
 
-                    search={
+                    <>
 
-                        search
+                        {coverageQuery.isLoading ? (
 
-                    }
+                            <div className="flex min-h-[300px] items-center justify-center rounded-xl border border-gray-200 bg-white">
 
-                    onSearchChange={
+                                <p className="text-sm text-gray-500">
 
-                        setSearch
+                                    Loading coverage...
 
-                    }
+                                </p>
 
-                    reasonFilter={
+                            </div>
 
-                        reasonFilter
+                        ) : coverageQuery.isError ? (
 
-                    }
+                            <div className="rounded-xl border border-red-200 bg-red-50 p-6">
 
-                    onReasonFilterChange={
+                                <div className="flex items-center gap-3">
 
-                        setReasonFilter
+                                    <AlertCircle className="size-5 text-red-600" />
 
-                    }
+                                    <div>
 
-                />
+                                        <h2 className="font-semibold text-red-900">
 
-                <CoverageTable
+                                            Unable to load Coverage
 
-                    coverageCases={
+                                        </h2>
 
-                        filteredCoverageCases
+                                        <p className="mt-1 text-sm text-red-700">
 
-                    }
+                                            An error occurred while loading open Coverage Cases.
 
-                    onFindReplacement={
+                                        </p>
 
-                        setSelectedCoverageCase
+                                    </div>
 
-                    }
+                                </div>
 
-                    onCancelCoverage={
+                            </div>
 
-                        setCancellingCoverageCase
+                        ) : (
 
-                    }
+                            <>
 
-                />
+                                <CoverageSummary
+
+                                    total={
+
+                                        coverageCases.length
+
+                                    }
+
+                                    callOutCount={
+
+                                        callOutCount
+
+                                    }
+
+                                    unassignedCount={
+
+                                        unassignedCount
+
+                                    }
+
+                                    replacementCount={
+
+                                        replacementCount
+
+                                    }
+
+                                />
+
+                                <CoverageFilters
+
+                                    search={
+
+                                        search
+
+                                    }
+
+                                    onSearchChange={
+
+                                        setSearch
+
+                                    }
+
+                                    reasonFilter={
+
+                                        reasonFilter
+
+                                    }
+
+                                    onReasonFilterChange={
+
+                                        setReasonFilter
+
+                                    }
+
+                                />
+
+                                <CoverageTable
+
+                                    coverageCases={
+
+                                        filteredCoverageCases
+
+                                    }
+
+                                    onFindReplacement={
+
+                                        setSelectedCoverageCase
+
+                                    }
+
+                                    onCancelCoverage={
+
+                                        setCancellingCoverageCase
+
+                                    }
+
+                                />
+
+                            </>
+
+                        )}
+
+                    </>
+
+                ) : (
+
+                    <CoverageHistoryView />
+
+                )}
 
             </div>
 
@@ -491,6 +513,100 @@ export function CoveragePage() {
             )}
 
         </>
+
+    )
+
+}
+
+type CoverageTab =
+
+    | 'OPEN'
+
+    | 'HISTORY'
+
+
+type CoverageTabsProps = {
+
+    activeTab: CoverageTab
+
+    onChange:
+
+        (tab: CoverageTab) => void
+
+}
+
+/**
+ * Separates active Dispatch work from completed Coverage audit history.
+ */
+function CoverageTabs({
+
+    activeTab,
+
+    onChange,
+
+}: CoverageTabsProps) {
+
+    return (
+
+        <div className="border-b border-gray-200">
+
+            <div className="flex gap-6">
+
+                <button
+
+                    type="button"
+
+                    onClick={() =>
+
+                        onChange('OPEN')
+
+                    }
+
+                    className={`border-b-2 px-1 pb-3 text-sm font-medium ${
+
+                        activeTab === 'OPEN'
+
+                            ? 'border-gray-900 text-gray-900'
+
+                            : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+
+                    }`}
+
+                >
+
+                    Open Coverage
+
+                </button>
+
+                <button
+
+                    type="button"
+
+                    onClick={() =>
+
+                        onChange('HISTORY')
+
+                    }
+
+                    className={`border-b-2 px-1 pb-3 text-sm font-medium ${
+
+                        activeTab === 'HISTORY'
+
+                            ? 'border-gray-900 text-gray-900'
+
+                            : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+
+                    }`}
+
+                >
+
+                    History
+
+                </button>
+
+            </div>
+
+        </div>
 
     )
 

@@ -22,6 +22,8 @@ import java.time.ZoneId
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.lessEq
 
 /**
  * Repository responsible for persisting and querying Coverage Cases.
@@ -156,6 +158,7 @@ class CoverageRepository {
                 }
         }
     }
+
 
     /**
      * Transaction-scoped Dispatch / Coverage board query.
@@ -438,6 +441,89 @@ class CoverageRepository {
             }
     }
 
+    /**
+     * Finds the latest COVERED Coverage Case for each supplied Shift.
+     *
+     * Live Operations uses this information to determine whether the Employee
+     * currently assigned to a Shift was assigned through the Coverage workflow.
+     *
+     * A Shift may have more than one historical Coverage Case over time, so this
+     * method returns only the most recently covered Case for each Shift.
+     *
+     * The caller must still verify that replacementEmployeeId matches the
+     * Employee currently assigned to the Shift. This prevents an old Coverage
+     * Case from affecting the Clock In grace period of a later assignment.
+     */
+    fun findLatestCoveredCasesByShiftIdsInTransaction(
+        companyId: UUID,
+        shiftIds: List<UUID>,
+    ): Map<UUID, CoverageCase> {
+
+        if (shiftIds.isEmpty()) {
+            return emptyMap()
+        }
+
+        return ShiftCoverageCasesTable
+            .selectAll()
+            .where {
+                (ShiftCoverageCasesTable.companyId eq companyId) and
+                        (ShiftCoverageCasesTable.shiftId inList shiftIds) and
+                        (
+                                ShiftCoverageCasesTable.status eq
+                                        CoverageStatus.COVERED.name
+                                )
+            }
+            .orderBy(
+                ShiftCoverageCasesTable.coveredAt,
+                SortOrder.DESC,
+            )
+            .map {
+                it.toCoverageCase()
+            }
+            /**
+             * Results are ordered newest first.
+             *
+             * associateBy keeps the last value for duplicate keys, so using it
+             * directly would accidentally preserve the oldest Coverage Case.
+             *
+             * Building the Map explicitly allows the first/newest Case for each
+             * Shift to win.
+             */
+            .fold(
+                mutableMapOf<UUID, CoverageCase>(),
+            ) { result, coverageCase ->
+
+                result.putIfAbsent(
+                    coverageCase.shiftId,
+                    coverageCase,
+                )
+
+                result
+            }
+    }
+    /**
+     * Finds the latest COVERED Coverage Case for each supplied Shift.
+     *
+     * This is primarily used by read-only operational projections such as
+     * Live Operations to determine when the Employee currently assigned to a
+     * Shift was assigned through the Coverage workflow.
+     */
+    suspend fun findLatestCoveredCasesByShiftIds(
+        companyId: UUID,
+        shiftIds: List<UUID>,
+    ): Map<UUID, CoverageCase> {
+
+        if (shiftIds.isEmpty()) {
+            return emptyMap()
+        }
+
+        return dbQuery {
+            findLatestCoveredCasesByShiftIdsInTransaction(
+                companyId = companyId,
+                shiftIds = shiftIds,
+            )
+        }
+    }
     /**
      * Creates an OPEN Coverage Case inside an existing transaction.
      *
@@ -851,11 +937,609 @@ class CoverageRepository {
                 )
             }
     }
+
+    /**
+     * Returns paginated Coverage History within the authenticated Branch Scope.
+     *
+     * By default, callers should request COVERED and CANCELLED cases because
+     * OPEN Coverage belongs to the active Dispatch / Coverage Board.
+     *
+     * All Company and Branch restrictions are applied directly in SQL before
+     * pagination occurs.
+     */
+    suspend fun findHistory(
+        companyId: UUID,
+        accessibleBranchIds: List<UUID>,
+        from: Instant? = null,
+        to: Instant? = null,
+        status: CoverageStatus? = null,
+        branchId: UUID? = null,
+        clientId: UUID? = null,
+        locationId: UUID? = null,
+        page: Int,
+        pageSize: Int,
+    ): CoverageHistoryPage =
+        dbQuery {
+
+            if (accessibleBranchIds.isEmpty()) {
+                return@dbQuery CoverageHistoryPage(
+                    items = emptyList(),
+                    page = page,
+                    pageSize = pageSize,
+                    totalItems = 0L,
+                )
+            }
+
+            /**
+             * Apply an explicitly requested Branch on top of the authenticated
+             * Employee's Branch Scope.
+             *
+             * Supplying a Branch outside that scope therefore produces no data
+             * instead of bypassing authorization.
+             */
+            val branchIds =
+                if (branchId == null) {
+                    accessibleBranchIds
+                } else {
+                    accessibleBranchIds.filter {
+                        it == branchId
+                    }
+                }
+
+            if (branchIds.isEmpty()) {
+                return@dbQuery CoverageHistoryPage(
+                    items = emptyList(),
+                    page = page,
+                    pageSize = pageSize,
+                    totalItems = 0L,
+                )
+            }
+
+            findHistoryInTransaction(
+                companyId = companyId,
+                branchIds = branchIds,
+                from = from,
+                to = to,
+                status = status,
+                clientId = clientId,
+                locationId = locationId,
+                page = page,
+                pageSize = pageSize,
+            )
+        }
+    /**
+     * Transaction-scoped Coverage History query.
+     *
+     * Coverage and Shift hierarchy data are paginated first. Employee details
+     * are then loaded in one additional query for only the Employees referenced
+     * by the current page.
+     *
+     * This avoids joining EmployeesTable multiple times for the original,
+     * replacement and audit Employees.
+     */
+    fun findHistoryInTransaction(
+        companyId: UUID,
+        branchIds: List<UUID>,
+        from: Instant?,
+        to: Instant?,
+        status: CoverageStatus?,
+        clientId: UUID?,
+        locationId: UUID?,
+        page: Int,
+        pageSize: Int,
+    ): CoverageHistoryPage {
+
+        if (branchIds.isEmpty()) {
+            return CoverageHistoryPage(
+                items = emptyList(),
+                page = page,
+                pageSize = pageSize,
+                totalItems = 0L,
+            )
+        }
+
+        val historyStatuses =
+            if (status == null) {
+                listOf(
+                    CoverageStatus.COVERED.name,
+                    CoverageStatus.CANCELLED.name,
+                )
+            } else {
+                listOf(
+                    status.name,
+                )
+            }
+
+        var condition =
+            (ShiftCoverageCasesTable.companyId eq companyId) and
+                    (
+                            ShiftCoverageCasesTable.branchId inList
+                                    branchIds
+                            ) and
+                    (
+                            ShiftCoverageCasesTable.status inList
+                                    historyStatuses
+                            )
+
+        if (from != null) {
+            condition =
+                condition and
+                        (
+                                ShiftCoverageCasesTable.openedAt greaterEq
+                                        OffsetDateTime.ofInstant(
+                                            from,
+                                            ZoneOffset.UTC,
+                                        )
+                                )
+        }
+
+        if (to != null) {
+            condition =
+                condition and
+                        (
+                                ShiftCoverageCasesTable.openedAt lessEq
+                                        OffsetDateTime.ofInstant(
+                                            to,
+                                            ZoneOffset.UTC,
+                                        )
+                                )
+        }
+
+        if (clientId != null) {
+            condition =
+                condition and
+                        (
+                                ShiftsTable.clientId eq
+                                        clientId
+                                )
+        }
+
+        if (locationId != null) {
+            condition =
+                condition and
+                        (
+                                ShiftsTable.locationId eq
+                                        locationId
+                                )
+        }
+
+        val query =
+            ShiftCoverageCasesTable
+                .join(
+                    otherTable = ShiftsTable,
+                    joinType = JoinType.INNER,
+                    onColumn =
+                        ShiftCoverageCasesTable.shiftId,
+                    otherColumn =
+                        ShiftsTable.id,
+                )
+                .join(
+                    otherTable = BranchesTable,
+                    joinType = JoinType.INNER,
+                    onColumn =
+                        ShiftsTable.branchId,
+                    otherColumn =
+                        BranchesTable.id,
+                )
+                .join(
+                    otherTable = ClientsTable,
+                    joinType = JoinType.INNER,
+                    onColumn =
+                        ShiftsTable.clientId,
+                    otherColumn =
+                        ClientsTable.id,
+                )
+                .join(
+                    otherTable = LocationsTable,
+                    joinType = JoinType.INNER,
+                    onColumn =
+                        ShiftsTable.locationId,
+                    otherColumn =
+                        LocationsTable.id,
+                )
+                .join(
+                    otherTable = SitesTable,
+                    joinType = JoinType.LEFT,
+                    onColumn =
+                        ShiftsTable.siteId,
+                    otherColumn =
+                        SitesTable.id,
+                )
+
+        /**
+         * Count is calculated before LIMIT/OFFSET so the API can expose the
+         * complete number of matching Coverage Cases.
+         */
+        val totalItems =
+            query
+                .selectAll()
+                .where {
+                    condition
+                }
+                .count()
+
+        val offset =
+            (page - 1L) *
+                    pageSize.toLong()
+
+        val rows =
+            query
+                .selectAll()
+                .where {
+                    condition
+                }
+                .orderBy(
+                    ShiftCoverageCasesTable.openedAt,
+                    SortOrder.DESC,
+                )
+                .limit(
+                    pageSize,
+                )
+                .offset(
+                    offset,
+                )
+                .toList()
+
+        if (rows.isEmpty()) {
+            return CoverageHistoryPage(
+                items = emptyList(),
+                page = page,
+                pageSize = pageSize,
+                totalItems = totalItems,
+            )
+        }
+
+        /**
+         * Collect every Employee referenced by the current History page.
+         *
+         * One Employee may appear in several roles, so distinct() prevents
+         * unnecessary duplicate IDs in the Employee query.
+         */
+        val employeeIds =
+            rows
+                .flatMap { row ->
+                    listOfNotNull(
+                        row[
+                            ShiftCoverageCasesTable
+                                .originalEmployeeId
+                        ],
+
+                        row[
+                            ShiftCoverageCasesTable
+                                .replacementEmployeeId
+                        ],
+
+                        row[
+                            ShiftCoverageCasesTable
+                                .openedByEmployeeId
+                        ],
+
+                        row[
+                            ShiftCoverageCasesTable
+                                .coveredByEmployeeId
+                        ],
+
+                        row[
+                            ShiftCoverageCasesTable
+                                .cancelledByEmployeeId
+                        ],
+                    )
+                }
+                .distinct()
+
+        val employees =
+            if (employeeIds.isEmpty()) {
+                emptyMap()
+            } else {
+                EmployeesTable
+                    .selectAll()
+                    .where {
+                        (EmployeesTable.companyId eq companyId) and
+                                (
+                                        EmployeesTable.id inList
+                                                employeeIds
+                                        )
+                    }
+                    .associate { row ->
+                        row[EmployeesTable.id] to
+                                CoverageHistoryEmployeeProjection(
+                                    employeeNumber =
+                                        row[
+                                            EmployeesTable
+                                                .employeeNumber
+                                        ],
+
+                                    firstName =
+                                        row[
+                                            EmployeesTable
+                                                .firstName
+                                        ],
+
+                                    lastName =
+                                        row[
+                                            EmployeesTable
+                                                .lastName
+                                        ],
+                                )
+                    }
+            }
+
+        val items =
+            rows.map { row ->
+
+                val originalEmployeeId =
+                    row[
+                        ShiftCoverageCasesTable
+                            .originalEmployeeId
+                    ]
+
+                val replacementEmployeeId =
+                    row[
+                        ShiftCoverageCasesTable
+                            .replacementEmployeeId
+                    ]
+
+                val openedByEmployeeId =
+                    row[
+                        ShiftCoverageCasesTable
+                            .openedByEmployeeId
+                    ]
+
+                val coveredByEmployeeId =
+                    row[
+                        ShiftCoverageCasesTable
+                            .coveredByEmployeeId
+                    ]
+
+                val cancelledByEmployeeId =
+                    row[
+                        ShiftCoverageCasesTable
+                            .cancelledByEmployeeId
+                    ]
+
+                val originalEmployee =
+                    originalEmployeeId
+                        ?.let(
+                            employees::get,
+                        )
+
+                val replacementEmployee =
+                    replacementEmployeeId
+                        ?.let(
+                            employees::get,
+                        )
+
+                val openedByEmployee =
+                    employees[
+                        openedByEmployeeId
+                    ]
+
+                val coveredByEmployee =
+                    coveredByEmployeeId
+                        ?.let(
+                            employees::get,
+                        )
+
+                val cancelledByEmployee =
+                    cancelledByEmployeeId
+                        ?.let(
+                            employees::get,
+                        )
+
+                CoverageHistoryItem(
+                    id =
+                        row[
+                            ShiftCoverageCasesTable.id
+                        ],
+
+                    shiftId =
+                        row[
+                            ShiftCoverageCasesTable
+                                .shiftId
+                        ],
+
+                    reason =
+                        CoverageReason.valueOf(
+                            row[
+                                ShiftCoverageCasesTable
+                                    .reason
+                            ],
+                        ),
+
+                    status =
+                        CoverageStatus.valueOf(
+                            row[
+                                ShiftCoverageCasesTable
+                                    .status
+                            ],
+                        ),
+
+                    shiftStartLocalDateTime =
+                        row[
+                            ShiftsTable
+                                .startLocalDateTime
+                        ],
+
+                    shiftEndLocalDateTime =
+                        row[
+                            ShiftsTable
+                                .endLocalDateTime
+                        ],
+
+                    branchId =
+                        row[
+                            BranchesTable.id
+                        ],
+
+                    branchCode =
+                        row[
+                            BranchesTable.code
+                        ],
+
+                    branchName =
+                        row[
+                            BranchesTable.name
+                        ],
+
+                    clientId =
+                        row[
+                            ClientsTable.id
+                        ],
+
+                    clientName =
+                        row[
+                            ClientsTable.name
+                        ],
+
+                    locationId =
+                        row[
+                            LocationsTable.id
+                        ],
+
+                    locationName =
+                        row[
+                            LocationsTable.name
+                        ],
+
+                    locationTimezone =
+                        row[
+                            LocationsTable.timezone
+                        ],
+
+                    siteId =
+                        row.getOrNull(
+                            SitesTable.id,
+                        ),
+
+                    siteName =
+                        row.getOrNull(
+                            SitesTable.name,
+                        ),
+
+                    originalEmployeeId =
+                        originalEmployeeId,
+
+                    originalEmployeeNumber =
+                        originalEmployee
+                            ?.employeeNumber,
+
+                    originalEmployeeFirstName =
+                        originalEmployee
+                            ?.firstName,
+
+                    originalEmployeeLastName =
+                        originalEmployee
+                            ?.lastName,
+
+                    replacementEmployeeId =
+                        replacementEmployeeId,
+
+                    replacementEmployeeNumber =
+                        replacementEmployee
+                            ?.employeeNumber,
+
+                    replacementEmployeeFirstName =
+                        replacementEmployee
+                            ?.firstName,
+
+                    replacementEmployeeLastName =
+                        replacementEmployee
+                            ?.lastName,
+
+                    openedAt =
+                        row[
+                            ShiftCoverageCasesTable
+                                .openedAt
+                        ].toInstant(),
+
+                    openedByEmployeeId =
+                        openedByEmployeeId,
+
+                    openedByEmployeeNumber =
+                        openedByEmployee
+                            ?.employeeNumber,
+
+                    openedByEmployeeFirstName =
+                        openedByEmployee
+                            ?.firstName,
+
+                    openedByEmployeeLastName =
+                        openedByEmployee
+                            ?.lastName,
+
+                    coveredAt =
+                        row[
+                            ShiftCoverageCasesTable
+                                .coveredAt
+                        ]?.toInstant(),
+
+                    coveredByEmployeeId =
+                        coveredByEmployeeId,
+
+                    coveredByEmployeeNumber =
+                        coveredByEmployee
+                            ?.employeeNumber,
+
+                    coveredByEmployeeFirstName =
+                        coveredByEmployee
+                            ?.firstName,
+
+                    coveredByEmployeeLastName =
+                        coveredByEmployee
+                            ?.lastName,
+
+                    cancelledAt =
+                        row[
+                            ShiftCoverageCasesTable
+                                .cancelledAt
+                        ]?.toInstant(),
+
+                    cancelledByEmployeeId =
+                        cancelledByEmployeeId,
+
+                    cancelledByEmployeeNumber =
+                        cancelledByEmployee
+                            ?.employeeNumber,
+
+                    cancelledByEmployeeFirstName =
+                        cancelledByEmployee
+                            ?.firstName,
+
+                    cancelledByEmployeeLastName =
+                        cancelledByEmployee
+                            ?.lastName,
+
+                    notes =
+                        row[
+                            ShiftCoverageCasesTable.notes
+                        ],
+                )
+            }
+
+        return CoverageHistoryPage(
+            items = items,
+            page = page,
+            pageSize = pageSize,
+            totalItems = totalItems,
+        )
+    }
     /**
      * Maps an Exposed ResultRow into the Coverage domain model.
      *
      * This mapper belongs exclusively to the repository layer.
      */
+
+    /**
+     * Minimal Employee projection used while building Coverage History.
+     *
+     * The same Employee table is referenced by several Coverage audit roles,
+     * so History loads Employees once and resolves each role from this map.
+     */
+    private data class CoverageHistoryEmployeeProjection(
+        val employeeNumber: String,
+        val firstName: String,
+        val lastName: String,
+    )
     private fun ResultRow.toCoverageCase():
             CoverageCase =
         CoverageCase(

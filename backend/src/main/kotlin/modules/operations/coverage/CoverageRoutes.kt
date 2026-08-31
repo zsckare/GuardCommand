@@ -15,6 +15,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import java.util.UUID
+import java.time.Instant
 
 /**
  * HTTP routes for Operations -> Dispatch / Coverage.
@@ -99,6 +100,235 @@ fun Route.coverageRoutes(
                 call.respond(
                     HttpStatusCode.OK,
                     coverageBoard,
+                )
+            }
+
+            /**
+             * GET
+             * /api/v1/operations/coverage/history
+             *
+             * Returns paginated historical Coverage Cases visible to the
+             * authenticated Employee according to Branch Scope.
+             *
+             * By default, History includes COVERED and CANCELLED cases.
+             *
+             * Optional filters:
+             *
+             * - from
+             * - to
+             * - status
+             * - branchId
+             * - clientId
+             * - locationId
+             * - page
+             * - pageSize
+             */
+            get(
+                "/history",
+            ) {
+
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "schedule.shift.view",
+                    )
+
+                /**
+                 * Resolve Branch Scope before querying History.
+                 *
+                 * CoverageRepository applies these Branch IDs directly in SQL before
+                 * pagination so inaccessible Coverage Cases never enter the result set.
+                 */
+                val accessibleBranchIds =
+                    branchScopeService
+                        .findAccessibleBranchIds(
+                            companyId =
+                                user.companyId,
+
+                            employeeId =
+                                user.employeeId,
+                        )
+
+                /**
+                 * Coverage timestamps are persisted as UTC Instants.
+                 *
+                 * Query parameters therefore use ISO-8601 Instant values such as:
+                 *
+                 * 2026-08-01T00:00:00Z
+                 */
+                val from =
+                    call.request
+                        .queryParameters[
+                        "from"
+                    ]
+                        ?.let { value ->
+                            value.toInstantOrNull()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid From date.",
+
+                                    details =
+                                        mapOf(
+                                            "from" to
+                                                    "invalid_format",
+                                        ),
+                                )
+                        }
+
+                val to =
+                    call.request
+                        .queryParameters[
+                        "to"
+                    ]
+                        ?.let { value ->
+                            value.toInstantOrNull()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid To date.",
+
+                                    details =
+                                        mapOf(
+                                            "to" to
+                                                    "invalid_format",
+                                        ),
+                                )
+                        }
+
+                val status =
+                    call.request
+                        .queryParameters[
+                        "status"
+                    ]
+                        ?.let { value ->
+                            value.toCoverageStatusOrNull()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid Coverage status.",
+
+                                    details =
+                                        mapOf(
+                                            "status" to
+                                                    "invalid_value",
+                                        ),
+                                )
+                        }
+
+                val branchId =
+                    call.request
+                        .queryParameters[
+                        "branchId"
+                    ]
+                        ?.let { value ->
+                            value.toUUID()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid Branch ID.",
+
+                                    details =
+                                        mapOf(
+                                            "branchId" to
+                                                    "invalid_format",
+                                        ),
+                                )
+                        }
+
+                val clientId =
+                    call.request
+                        .queryParameters[
+                        "clientId"
+                    ]
+                        ?.let { value ->
+                            value.toUUID()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid Client ID.",
+
+                                    details =
+                                        mapOf(
+                                            "clientId" to
+                                                    "invalid_format",
+                                        ),
+                                )
+                        }
+
+                val locationId =
+                    call.request
+                        .queryParameters[
+                        "locationId"
+                    ]
+                        ?.let { value ->
+                            value.toUUID()
+                                ?: throw ValidationException(
+                                    message =
+                                        "Invalid Location ID.",
+
+                                    details =
+                                        mapOf(
+                                            "locationId" to
+                                                    "invalid_format",
+                                        ),
+                                )
+                        }
+
+                val page =
+                    call.request
+                        .queryParameters[
+                        "page"
+                    ]
+                        ?.toIntOrNull()
+                        ?: 1
+
+                val pageSize =
+                    call.request
+                        .queryParameters[
+                        "pageSize"
+                    ]
+                        ?.toIntOrNull()
+                        ?: 25
+
+                val history =
+                    service
+                        .findCoverageHistory(
+                            companyId =
+                                user.companyId,
+
+                            branchIds =
+                                accessibleBranchIds,
+
+                            from =
+                                from,
+
+                            to =
+                                to,
+
+                            status =
+                                status,
+
+                            branchId =
+                                branchId,
+
+                            clientId =
+                                clientId,
+
+                            locationId =
+                                locationId,
+
+                            page =
+                                page,
+
+                            pageSize =
+                                pageSize,
+                        )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    history,
                 )
             }
 
@@ -548,6 +778,37 @@ private fun String.toUUID():
     try {
         UUID.fromString(
             trim(),
+        )
+    } catch (
+        _: IllegalArgumentException,
+    ) {
+        null
+    }
+
+/**
+ * Parses an ISO-8601 UTC timestamp without exposing DateTimeParseException
+ * to the HTTP layer.
+ */
+private fun String.toInstantOrNull():
+        Instant? =
+    try {
+        Instant.parse(
+            trim(),
+        )
+    } catch (
+        _: Exception,
+    ) {
+        null
+    }
+
+/**
+ * Parses CoverageStatus query parameters case-insensitively.
+ */
+private fun String.toCoverageStatusOrNull():
+        CoverageStatus? =
+    try {
+        CoverageStatus.valueOf(
+            trim().uppercase(),
         )
     } catch (
         _: IllegalArgumentException,

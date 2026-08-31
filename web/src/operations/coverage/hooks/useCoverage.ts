@@ -8,6 +8,7 @@ import {
     assignCoverageReplacement,
     assignUnassignedShift,
     cancelCoverageCase,
+    getCoverageHistory,
     getOpenCoverageCases,
     getReplacementCandidates,
     openCoverageCase,
@@ -16,6 +17,7 @@ import {
 
 import type {
     AssignCoverageReplacementRequest,
+    CoverageHistoryParams,
     OpenCoverageCaseRequest,
 } from '../types'
 
@@ -36,6 +38,21 @@ export const coverageKeys = {
         [
             ...coverageKeys.all,
             'open',
+        ] as const,
+
+    /**
+     * Cache key for paginated Coverage History.
+     *
+     * Filters and pagination are part of the key so React Query keeps
+     * independent cache entries for each History query.
+     */
+    history: (
+        params: CoverageHistoryParams,
+    ) =>
+        [
+            ...coverageKeys.all,
+            'history',
+            params,
         ] as const,
 
     /**
@@ -66,6 +83,40 @@ export function useOpenCoverageCases() {
             getOpenCoverageCases,
 
         refetchInterval:
+            30_000,
+    })
+}
+
+/**
+ * Loads paginated Coverage History.
+ *
+ * Company isolation and Branch Scope are enforced by the backend.
+ *
+ * Filters and pagination are included in the React Query cache key so
+ * navigating between pages or changing filters maintains independent
+ * cached results.
+ */
+export function useCoverageHistory(
+    params: CoverageHistoryParams,
+) {
+    return useQuery({
+        queryKey:
+            coverageKeys.history(
+                params,
+            ),
+
+        queryFn:
+            () =>
+                getCoverageHistory(
+                    params,
+                ),
+
+        /**
+         * Historical Coverage changes less frequently than the active
+         * Dispatch board, so a short stale window avoids unnecessary
+         * network requests while navigating between History pages.
+         */
+        staleTime:
             30_000,
     })
 }
@@ -176,6 +227,19 @@ export function useAssignCoverageReplacement() {
             })
 
             /**
+             * The completed Coverage Case now belongs to History.
+             *
+             * Using the History key prefix invalidates every cached History
+             * page/filter combination without affecting unrelated queries.
+             */
+            queryClient.invalidateQueries({
+                queryKey: [
+                    ...coverageKeys.all,
+                    'history',
+                ],
+            })
+
+            /**
              * The replacement candidate list for this Shift is now stale.
              */
             queryClient.invalidateQueries({
@@ -205,6 +269,8 @@ export function useAssignCoverageReplacement() {
  *
  * Once cancelled, the Case disappears from both Dispatch / Coverage
  * and Live Operations because both consume the OPEN Coverage query.
+ *
+ * It also becomes part of Coverage History.
  */
 export function useCancelCoverageCase() {
     const queryClient =
@@ -225,6 +291,16 @@ export function useCancelCoverageCase() {
             queryClient.invalidateQueries({
                 queryKey:
                     coverageKeys.open(),
+            })
+
+            /**
+             * The cancelled Coverage Case now belongs to History.
+             */
+            queryClient.invalidateQueries({
+                queryKey: [
+                    ...coverageKeys.all,
+                    'history',
+                ],
             })
 
             /**
@@ -276,6 +352,19 @@ export function useAssignUnassignedShift() {
             queryClient.invalidateQueries({
                 queryKey:
                     coverageKeys.open(),
+            })
+
+            /**
+             * Assigning an Employee to an implicit UNASSIGNED Shift creates
+             * and completes a persisted Coverage Case in one transaction.
+             *
+             * The newly COVERED Case must therefore appear in History.
+             */
+            queryClient.invalidateQueries({
+                queryKey: [
+                    ...coverageKeys.all,
+                    'history',
+                ],
             })
 
             queryClient.invalidateQueries({

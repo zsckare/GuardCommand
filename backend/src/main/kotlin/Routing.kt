@@ -643,6 +643,8 @@ fun Application.configureRouting() {
  * Read-only real-time operational projection over Schedule,
  * attendance, tasks, patrols and incidents.
  */
+    val coverageRepository =
+        CoverageRepository()
     val liveOperationsRepository =
         LiveOperationsRepository()
 
@@ -652,6 +654,7 @@ fun Application.configureRouting() {
                 liveOperationsRepository,
             scheduleSettingsRepository =
                 companyScheduleSettingsRepository,
+            coverageRepository =   coverageRepository,
         )
 
     /*
@@ -1057,8 +1060,7 @@ fun Application.configureRouting() {
  * assignment or replacement. The actual Employee assignment remains
  * persisted on ShiftsTable.
  */
-    val coverageRepository =
-        CoverageRepository()
+
 
     val coverageService =
         CoverageService(

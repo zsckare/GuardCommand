@@ -1,5 +1,6 @@
 package com.modules.operations.live
 
+import com.modules.operations.coverage.CoverageRepository
 import com.modules.schedule.settings.CompanyScheduleSettingsRepository
 import java.time.Duration
 import java.time.Instant
@@ -21,11 +22,21 @@ import java.util.UUID
  * Attendance calculations use the company-level Schedule Settings
  * grace periods so Live Operations follows the same rules configured
  * by administrators.
+ *
+ * When the Employee currently assigned to a Shift was assigned through
+ * Coverage, the Clock In grace period starts from the later of:
+ *
+ * 1. The scheduled Shift start.
+ * 2. The Coverage replacement assignment time.
+ *
+ * This prevents a replacement assigned after the scheduled start from being
+ * immediately marked as MISSING_CLOCK_IN.
  */
 class LiveOperationsService(
     private val repository: LiveOperationsRepository,
     private val scheduleSettingsRepository:
     CompanyScheduleSettingsRepository,
+    private val coverageRepository: CoverageRepository,
 ) {
 
     /**
@@ -67,7 +78,7 @@ class LiveOperationsService(
         val scheduleSettings =
             scheduleSettingsRepository
                 .findByCompany(
-                    companyId
+                    companyId,
                 )
 
         val clockInGraceMinutes =
@@ -91,8 +102,57 @@ class LiveOperationsService(
                 locationId = locationId,
             )
 
+        /**
+         * Load the latest completed Coverage assignment for every Shift in
+         * this Live Operations response.
+         *
+         * Coverage history remains authoritative for knowing when a
+         * replacement Employee was assigned.
+         */
+        val latestCoveredCases =
+            coverageRepository
+                .findLatestCoveredCasesByShiftIds(
+                    companyId = companyId,
+
+                    shiftIds =
+                        records.map {
+                            UUID.fromString(
+                                it.shiftId,
+                            )
+                        },
+                )
+
         val shifts =
             records.map { record ->
+
+                val shiftId =
+                    UUID.fromString(
+                        record.shiftId,
+                    )
+
+                val latestCoveredCase =
+                    latestCoveredCases[
+                        shiftId
+                    ]
+
+                /**
+                 * A historical Coverage Case affects the Clock In grace
+                 * period only when its replacement Employee is still the
+                 * Employee currently assigned to the Shift.
+                 *
+                 * This prevents an older Coverage Case from influencing a
+                 * later Employee assignment.
+                 */
+                val replacementAssignedAt =
+                    latestCoveredCase
+                        ?.takeIf { coverageCase ->
+                            coverageCase
+                                .replacementEmployeeId
+                                ?.toString() ==
+                                    record.employeeId
+                        }
+                        ?.coveredAt
+
                 mapShift(
                     record = record,
                     now = now,
@@ -102,6 +162,8 @@ class LiveOperationsService(
                         clockInGraceMinutes,
                     clockOutGraceMinutes =
                         clockOutGraceMinutes,
+                    replacementAssignedAt =
+                        replacementAssignedAt,
                 )
             }
 
@@ -122,6 +184,7 @@ class LiveOperationsService(
         fallbackZoneId: ZoneId,
         clockInGraceMinutes: Int,
         clockOutGraceMinutes: Int,
+        replacementAssignedAt: Instant?,
     ): LiveOperationShift {
 
         /**
@@ -157,22 +220,52 @@ class LiveOperationsService(
                 .toInstant()
 
         /**
-         * The grace boundaries are calculated once for the Shift.
+         * Normally the Clock In grace period starts at the scheduled Shift
+         * start.
          *
-         * Clock In at or before clockInGraceDeadline is considered
-         * on time.
+         * When the current Employee was assigned later through Coverage, the
+         * replacement cannot reasonably be expected to have clocked in before
+         * they were assigned.
          *
-         * Missing Clock Out is reported only after the Clock Out
-         * grace deadline has passed.
+         * Therefore the effective Clock In start is the later of:
+         *
+         * - Scheduled Shift start.
+         * - Coverage replacement assignment time.
+         *
+         * maxOf() is important for replacements assigned before the Shift.
+         * In that scenario the scheduled start remains the beginning of the
+         * Clock In grace period.
+         */
+        val effectiveClockInStart =
+            replacementAssignedAt
+                ?.let { assignedAt ->
+                    maxOf(
+                        scheduledStart,
+                        assignedAt,
+                    )
+                }
+                ?: scheduledStart
+
+        /**
+         * Clock In at or before this deadline is considered on time.
          */
         val clockInGraceDeadline =
-            scheduledStart.plusSeconds(
-                clockInGraceMinutes.toLong() * 60L
-            )
+            effectiveClockInStart
+                .plusSeconds(
+                    clockInGraceMinutes
+                        .toLong() * 60L,
+                )
 
+        /**
+         * Missing Clock Out is still based exclusively on the scheduled
+         * Shift end.
+         *
+         * Replacement assignment does not change the scheduled Shift end.
+         */
         val clockOutGraceDeadline =
             scheduledEnd.plusSeconds(
-                clockOutGraceMinutes.toLong() * 60L
+                clockOutGraceMinutes
+                    .toLong() * 60L,
             )
 
         val clockIn =
@@ -213,21 +306,23 @@ class LiveOperationsService(
             )
 
         /**
-         * lateMinutes continues to represent the real difference
-         * between scheduled start and actual Clock In.
+         * lateMinutes continues to represent the real difference between the
+         * scheduled Shift start and the actual Clock In.
          *
-         * Example:
+         * This intentionally remains independent from replacement assignment.
          *
-         * Scheduled: 08:00
-         * Grace:     5 minutes
-         * Clock In:  08:07
+         * For example:
          *
-         * Attendance = LATE
-         * lateMinutes = 7
+         * Scheduled Shift start:       08:00
+         * Replacement assigned:        08:20
+         * Replacement clocks in:       08:23
          *
-         * We intentionally do not report only the two minutes beyond
-         * the grace period because the field represents actual lateness
-         * relative to the scheduled start.
+         * Attendance may be ON_TIME because the replacement is within their
+         * replacement grace period, while lateMinutes remains 23.
+         *
+         * Whether replacement lateness should eventually use a different
+         * semantic is a separate business rule and is intentionally not
+         * changed here.
          */
         val lateMinutes =
             calculateLateMinutes(
@@ -403,7 +498,8 @@ class LiveOperationsService(
      * 08:05 -> ON_TIME
      * 08:06 -> LATE
      *
-     * Lateness remains independent from the current Live Shift status.
+     * For Coverage replacements, the same grace duration starts from the
+     * effective Clock In start calculated above.
      */
     private fun calculateAttendanceStatus(
         clockIn: Instant?,
