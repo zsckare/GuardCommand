@@ -1423,17 +1423,9 @@ function ShiftCoverageActions({
     const requireReplacementMutation =
         useRequireShiftReplacement()
 
-    /**
-     * Missing Clock In is an automatically detected operational state.
-     *
-     * A supervisor must explicitly confirm the No Show decision before a
-     * REPLACEMENT_REQUIRED Coverage Case is opened. We intentionally do not
-     * infer assignment from employeeName/employeeNumber here because those
-     * are display fields and may be absent even for an assigned Shift.
-     *
-     * The backend remains authoritative and validates whether the Shift can
-     * actually open a replacement workflow.
-     */
+    const [isConfirmingNoShow, setIsConfirmingNoShow] =
+        useState(false)
+
     /**
      * The Live Operations response includes employeeId for assigned Shifts.
      * Keep a display-field fallback so the action remains available even if
@@ -1451,21 +1443,35 @@ function ShiftCoverageActions({
             shift.employeeNumber,
         )
 
+    /**
+     * Missing Clock In is detected automatically. Marking a Shift as No Show
+     * remains an explicit supervisor decision and is only available while the
+     * Shift does not already have an OPEN Coverage item.
+     */
     const canMarkNoShow =
         shift.liveStatus ===
             'MISSING_CLOCK_IN' &&
         hasAssignedEmployee &&
         !coverageCase
 
-    async function handleMarkNoShow() {
-        await requireReplacementMutation.mutateAsync(
-            {
-                shiftId:
-                    shift.shiftId,
-                notes:
-                    'Marked as No Show from Live Operations.',
-            },
-        )
+    async function handleConfirmNoShow() {
+        try {
+            await requireReplacementMutation.mutateAsync(
+                {
+                    shiftId:
+                        shift.shiftId,
+                    notes:
+                        'Marked as No Show from Live Operations.',
+                },
+            )
+
+            setIsConfirmingNoShow(false)
+        } catch {
+            /**
+             * React Query exposes the mutation error below. Keep the modal
+             * open so the supervisor can see the failure and retry or cancel.
+             */
+        }
     }
 
     /**
@@ -1476,11 +1482,12 @@ function ShiftCoverageActions({
         return (
             <button
                 type="button"
-                onClick={(
-                    event,
-                ) => {
+                onClick={(event) => {
                     event.stopPropagation()
                     onOpenCoverage()
+                }}
+                onKeyDown={(event) => {
+                    event.stopPropagation()
                 }}
                 className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
             >
@@ -1498,35 +1505,107 @@ function ShiftCoverageActions({
     }
 
     return (
-        <div>
+        <>
             <button
                 type="button"
-                disabled={
-                    requireReplacementMutation.isPending
-                }
-                onClick={(
-                    event,
-                ) => {
-                    /**
-                     * The parent row navigates to Shift Activity, so this
-                     * action must not bubble into the row click handler.
-                     */
+                onClick={(event) => {
                     event.stopPropagation()
-                    void handleMarkNoShow()
+                    requireReplacementMutation.reset()
+                    setIsConfirmingNoShow(true)
                 }}
-                className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                onKeyDown={(event) => {
+                    event.stopPropagation()
+                }}
+                className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
             >
-                {requireReplacementMutation.isPending
-                    ? 'Marking...'
-                    : 'Mark as No Show'}
+                Mark as No Show
             </button>
 
-            {requireReplacementMutation.isError && (
-                <p className="mt-1 max-w-40 text-xs text-red-600">
-                    Unable to create Coverage.
-                </p>
+            {isConfirmingNoShow && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+                    role="presentation"
+                    onClick={(event) => {
+                        event.stopPropagation()
+                    }}
+                    onKeyDown={(event) => {
+                        event.stopPropagation()
+                    }}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby={`no-show-title-${shift.shiftId}`}
+                        className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+                    >
+                        <h2
+                            id={`no-show-title-${shift.shiftId}`}
+                            className="text-lg font-semibold text-gray-900"
+                        >
+                            Mark as No Show?
+                        </h2>
+
+                        <p className="mt-2 text-sm text-gray-600">
+                            This will create a replacement requirement in
+                            Dispatch / Coverage for{' '}
+                            <span className="font-semibold text-gray-900">
+                                {shift.employeeName ??
+                                    shift.employeeNumber ??
+                                    'this employee'}
+                            </span>
+                            .
+                        </p>
+
+                        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                            This action does not modify Clock In, Clock Out, or
+                            attendance data. The current employee remains
+                            assigned to the Shift until Dispatch assigns a
+                            replacement.
+                        </div>
+
+                        {requireReplacementMutation.isError && (
+                            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                Unable to create the replacement requirement.
+                                Please try again.
+                            </div>
+                        )}
+
+                        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                            <button
+                                type="button"
+                                disabled={
+                                    requireReplacementMutation.isPending
+                                }
+                                onClick={(event) => {
+                                    event.stopPropagation()
+                                    requireReplacementMutation.reset()
+                                    setIsConfirmingNoShow(false)
+                                }}
+                                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={
+                                    requireReplacementMutation.isPending
+                                }
+                                onClick={(event) => {
+                                    event.stopPropagation()
+                                    void handleConfirmNoShow()
+                                }}
+                                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {requireReplacementMutation.isPending
+                                    ? 'Marking as No Show...'
+                                    : 'Confirm No Show'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
-        </div>
+        </>
     )
 }
 
