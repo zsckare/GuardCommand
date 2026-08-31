@@ -454,6 +454,21 @@ class CoverageService(
     }
 
     /**
+     * Returns the enriched OPEN Coverage Cases used by the Dispatch board.
+     *
+     * Branch Scope must already have been resolved by the caller.
+     */
+    suspend fun findOpenCoverageBoard(
+        companyId: UUID,
+        branchIds: List<UUID>,
+    ): List<CoverageBoardItem> =
+        coverageRepository
+            .findOpenBoardByCompanyAndBranches(
+                companyId = companyId,
+                branchIds = branchIds,
+            )
+
+    /**
      * Cancels an OPEN Coverage Case.
      *
      * Cancelling Coverage does not alter the Shift Employee assignment.

@@ -2,6 +2,7 @@ import { apiClient } from '../../../api/apiClient'
 
 import type {
     AssignCoverageReplacementRequest,
+    CoverageBoardItem,
     CoverageCase,
     OpenCoverageCaseRequest,
 } from '../types'
@@ -12,14 +13,9 @@ const BASE_URL =
 /**
  * Returns all currently OPEN Coverage Cases.
  */
-export async function getOpenCoverageCases(): Promise<
-    CoverageCase[]
-> {
-    return apiClient.get<CoverageCase[]>(
-        BASE_URL,
-    )
+export async function getOpenCoverageCases(): Promise<CoverageBoardItem[]> {
+    return apiClient.get<CoverageBoardItem[]>(BASE_URL)
 }
-
 /**
  * Opens a Coverage Case for a Shift.
  */

@@ -1,6 +1,13 @@
 package com.modules.operations.coverage
 
 import com.database.dbQuery
+import com.modules.branch.BranchesTable
+import com.modules.client.ClientsTable
+import com.modules.employee.EmployeesTable
+import com.modules.location.LocationsTable
+import com.modules.schedule.shift.ShiftsTable
+import com.modules.site.SitesTable
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -92,6 +99,188 @@ class CoverageRepository {
                 branchIds = branchIds,
             )
         }
+    }
+
+    suspend fun findOpenBoardByCompanyAndBranches(
+        companyId: UUID,
+        branchIds: List<UUID>,
+    ): List<CoverageBoardItem> {
+
+        if (branchIds.isEmpty()) {
+            return emptyList()
+        }
+
+        return dbQuery {
+            findOpenBoardByCompanyAndBranchesInTransaction(
+                companyId = companyId,
+                branchIds = branchIds,
+            )
+        }
+    }
+
+    /**
+     * Transaction-scoped Dispatch / Coverage board query.
+     *
+     * Site and original Employee use LEFT JOIN because both relationships can
+     * legitimately be NULL on a Shift.
+     */
+    fun findOpenBoardByCompanyAndBranchesInTransaction(
+        companyId: UUID,
+        branchIds: List<UUID>,
+    ): List<CoverageBoardItem> {
+
+        if (branchIds.isEmpty()) {
+            return emptyList()
+        }
+
+        val query =
+            ShiftCoverageCasesTable
+                .join(
+                    otherTable = ShiftsTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftCoverageCasesTable.shiftId,
+                    otherColumn = ShiftsTable.id,
+                )
+                .join(
+                    otherTable = BranchesTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftsTable.branchId,
+                    otherColumn = BranchesTable.id,
+                )
+                .join(
+                    otherTable = ClientsTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftsTable.clientId,
+                    otherColumn = ClientsTable.id,
+                )
+                .join(
+                    otherTable = LocationsTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftsTable.locationId,
+                    otherColumn = LocationsTable.id,
+                )
+                .join(
+                    otherTable = SitesTable,
+                    joinType = JoinType.LEFT,
+                    onColumn = ShiftsTable.siteId,
+                    otherColumn = SitesTable.id,
+                )
+                .join(
+                    otherTable = EmployeesTable,
+                    joinType = JoinType.LEFT,
+                    onColumn = ShiftCoverageCasesTable.originalEmployeeId,
+                    otherColumn = EmployeesTable.id,
+                )
+
+        return query
+            .selectAll()
+            .where {
+                (ShiftCoverageCasesTable.companyId eq companyId) and
+                        (
+                                ShiftCoverageCasesTable.status eq
+                                        CoverageStatus.OPEN.name
+                                ) and
+                        (
+                                ShiftCoverageCasesTable.branchId inList
+                                        branchIds
+                                )
+            }
+            .orderBy(
+                ShiftsTable.startLocalDateTime,
+                SortOrder.ASC,
+            )
+            .map { row ->
+                CoverageBoardItem(
+                    coverageCase =
+                        row.toCoverageCase(),
+
+                    shiftStartLocalDateTime =
+                        row[
+                            ShiftsTable
+                                .startLocalDateTime
+                        ],
+
+                    shiftEndLocalDateTime =
+                        row[
+                            ShiftsTable
+                                .endLocalDateTime
+                        ],
+
+                    branchId =
+                        row[
+                            BranchesTable.id
+                        ],
+
+                    branchCode =
+                        row[
+                            BranchesTable.code
+                        ],
+
+                    branchName =
+                        row[
+                            BranchesTable.name
+                        ],
+
+                    clientId =
+                        row[
+                            ClientsTable.id
+                        ],
+
+                    clientName =
+                        row[
+                            ClientsTable.name
+                        ],
+
+                    locationId =
+                        row[
+                            LocationsTable.id
+                        ],
+
+                    locationName =
+                        row[
+                            LocationsTable.name
+                        ],
+
+                    locationTimezone =
+                        row[
+                            LocationsTable.timezone
+                        ],
+
+                    siteId =
+                        row.getOrNull(
+                            SitesTable.id,
+                        ),
+
+                    siteName =
+                        row.getOrNull(
+                            SitesTable.name,
+                        ),
+
+                    originalEmployeeId =
+                        row[
+                            ShiftCoverageCasesTable
+                                .originalEmployeeId
+                        ],
+
+                    originalEmployeeNumber =
+                        row.getOrNull(
+                            EmployeesTable
+                                .employeeNumber,
+                        ),
+
+                    originalEmployeeFirstName =
+                        row.getOrNull(
+                            EmployeesTable
+                                .firstName,
+                        ),
+
+                    originalEmployeeLastName =
+                        row.getOrNull(
+                            EmployeesTable
+                                .lastName,
+                        ),
+                )
+            }
     }
 
     /**

@@ -10,7 +10,6 @@ import {
     Shield01,
     UserCheck01,
     Users01,
-    
 } from '@untitledui/icons'
 
 import {
@@ -19,7 +18,7 @@ import {
 } from '../hooks/useCoverage'
 
 import type {
-    CoverageCase,
+    CoverageBoardItem,
     CoverageReason,
 } from '../types'
 
@@ -47,10 +46,8 @@ const coverageReasonLabels: Record<
 /**
  * Main Dispatch / Coverage page.
  *
- * This page is intentionally focused on OPEN Coverage Cases.
- *
- * The backend already applies Branch Scope, so the frontend only receives
- * Coverage Cases the authenticated Employee is allowed to see.
+ * The backend already applies Branch Scope and returns an enriched read model
+ * containing the Shift and organizational information required by Dispatch.
  */
 export function CoveragePage() {
     const coverageQuery =
@@ -62,7 +59,10 @@ export function CoveragePage() {
     const [search, setSearch] =
         useState('')
 
-    const [reasonFilter, setReasonFilter] =
+    const [
+        reasonFilter,
+        setReasonFilter,
+    ] =
         useState<
             CoverageReason | 'ALL'
         >('ALL')
@@ -71,13 +71,16 @@ export function CoveragePage() {
         selectedCoverageCase,
         setSelectedCoverageCase,
     ] =
-        useState<CoverageCase | null>(
-            null,
-        )
+        useState<
+            CoverageBoardItem | null
+        >(null)
 
     /**
-     * Client-side filtering is sufficient for V1 because the backend returns
-     * only OPEN Coverage Cases visible through Branch Scope.
+     * Client-side filtering is sufficient for V1 because the backend already
+     * restricts the result through Branch Scope.
+     *
+     * Search includes the operational information Dispatch users are most
+     * likely to know: Branch, Client, Location, Site, Employee, and notes.
      */
     const filteredCoverageCases =
         useMemo(
@@ -106,8 +109,18 @@ export function CoveragePage() {
                         }
 
                         return [
-                            coverageCase.id,
-                            coverageCase.shiftId,
+                            coverageCase.branchCode,
+                            coverageCase.branchName,
+                            coverageCase.clientName,
+                            coverageCase.locationName,
+                            coverageCase.siteName ??
+                                '',
+                            coverageCase.originalEmployeeNumber ??
+                                '',
+                            coverageCase.originalEmployeeFirstName ??
+                                '',
+                            coverageCase.originalEmployeeLastName ??
+                                '',
                             coverageCase.notes ??
                                 '',
                             coverageReasonLabels[
@@ -391,7 +404,7 @@ function CoverageFilters({
                                 event.target.value,
                             )
                     }
-                    placeholder="Search coverage..."
+                    placeholder="Search employee, client, location, site, or branch..."
                     className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-gray-400"
                 />
             </div>
@@ -433,15 +446,20 @@ function CoverageFilters({
 
 type CoverageTableProps = {
     coverageCases:
-        CoverageCase[]
+        CoverageBoardItem[]
 
     onFindReplacement:
         (
             coverageCase:
-                CoverageCase,
+                CoverageBoardItem,
         ) => void
 }
 
+/**
+ * Operational Dispatch table.
+ *
+ * Rows are ordered by Shift start time by the backend.
+ */
 function CoverageTable({
     coverageCases,
     onFindReplacement,
@@ -479,11 +497,15 @@ function CoverageTable({
                             </TableHeader>
 
                             <TableHeader>
+                                Client / Location
+                            </TableHeader>
+
+                            <TableHeader>
                                 Original Employee
                             </TableHeader>
 
                             <TableHeader>
-                                Opened
+                                Branch
                             </TableHeader>
 
                             <TableHeader>
@@ -534,22 +556,30 @@ function TableHeader({
 
 type CoverageRowProps = {
     coverageCase:
-        CoverageCase
+        CoverageBoardItem
 
     onFindReplacement:
         (
             coverageCase:
-                CoverageCase,
+                CoverageBoardItem,
         ) => void
 }
 
+/**
+ * Single Dispatch row.
+ */
 function CoverageRow({
     coverageCase,
     onFindReplacement,
 }: CoverageRowProps) {
+    const originalEmployeeName =
+        getOriginalEmployeeName(
+            coverageCase,
+        )
+
     return (
         <tr>
-            <td className="whitespace-nowrap px-4 py-4">
+            <td className="whitespace-nowrap px-4 py-4 align-top">
                 <ReasonBadge
                     reason={
                         coverageCase.reason
@@ -557,33 +587,80 @@ function CoverageRow({
                 />
             </td>
 
-            <td className="px-4 py-4">
-                <p className="max-w-[180px] truncate text-sm font-medium text-gray-900">
-                    {coverageCase.shiftId}
+            <td className="whitespace-nowrap px-4 py-4 align-top">
+                <p className="text-sm font-medium text-gray-900">
+                    {formatShiftDate(
+                        coverageCase
+                            .shiftStartLocalDateTime,
+                    )}
+                </p>
+
+                <p className="mt-1 text-sm text-gray-500">
+                    {formatShiftTimeRange(
+                        coverageCase
+                            .shiftStartLocalDateTime,
+
+                        coverageCase
+                            .shiftEndLocalDateTime,
+                    )}
                 </p>
             </td>
 
-            <td className="px-4 py-4">
-                <p className="max-w-[180px] truncate text-sm text-gray-600">
-                    {coverageCase.originalEmployeeId ??
-                        'Unassigned'}
+            <td className="px-4 py-4 align-top">
+                <p className="text-sm font-medium text-gray-900">
+                    {coverageCase.clientName}
                 </p>
-            </td>
 
-            <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
-                {formatDateTime(
-                    coverageCase.openedAt,
+                <p className="mt-1 text-sm text-gray-600">
+                    {coverageCase.locationName}
+                </p>
+
+                {coverageCase.siteName && (
+                    <p className="mt-1 text-xs text-gray-500">
+                        {coverageCase.siteName}
+                    </p>
                 )}
             </td>
 
-            <td className="px-4 py-4">
-                <p className="max-w-[240px] truncate text-sm text-gray-600">
+            <td className="px-4 py-4 align-top">
+                <p className="text-sm font-medium text-gray-900">
+                    {originalEmployeeName}
+                </p>
+
+                {coverageCase.originalEmployeeNumber && (
+                    <p className="mt-1 text-xs text-gray-500">
+                        {
+                            coverageCase
+                                .originalEmployeeNumber
+                        }
+                    </p>
+                )}
+            </td>
+
+            <td className="px-4 py-4 align-top">
+                <p className="text-sm font-medium text-gray-900">
+                    {coverageCase.branchName}
+                </p>
+
+                <p className="mt-1 text-xs text-gray-500">
+                    {coverageCase.branchCode}
+                </p>
+            </td>
+
+            <td className="px-4 py-4 align-top">
+                <p
+                    className="max-w-[240px] text-sm text-gray-600"
+                    title={
+                        coverageCase.notes ??
+                        undefined
+                    }
+                >
                     {coverageCase.notes ??
                         '—'}
                 </p>
             </td>
 
-            <td className="whitespace-nowrap px-4 py-4">
+            <td className="whitespace-nowrap px-4 py-4 align-top">
                 <button
                     type="button"
                     onClick={() =>
@@ -629,7 +706,7 @@ function ReasonBadge({
 
 type ReplacementModalProps = {
     coverageCase:
-        CoverageCase
+        CoverageBoardItem
 
     onClose:
         () => void
@@ -638,8 +715,8 @@ type ReplacementModalProps = {
 /**
  * Replacement selector.
  *
- * Employees are loaded by Coverage Case Branch so the user is not presented
- * with unrelated Employees from other Branches.
+ * Employees are loaded using the Coverage Case Branch so the dispatcher is
+ * not presented with Employees from unrelated Branches.
  *
  * Schedule conflicts remain authoritative on the backend.
  */
@@ -707,6 +784,7 @@ function ReplacementModal({
                             [
                                 employee.firstName,
                                 employee.lastName,
+                                employee.employeeNumber,
                             ]
                                 .filter(
                                     Boolean,
@@ -761,6 +839,35 @@ function ReplacementModal({
                     <p className="mt-1 text-sm text-gray-500">
                         Select an active employee from the same branch.
                     </p>
+
+                    <div className="mt-4 rounded-lg bg-gray-50 p-3">
+                        <p className="text-sm font-medium text-gray-900">
+                            {coverageCase.clientName}
+                        </p>
+
+                        <p className="mt-1 text-sm text-gray-600">
+                            {coverageCase.locationName}
+
+                            {coverageCase.siteName
+                                ? ` · ${coverageCase.siteName}`
+                                : ''}
+                        </p>
+
+                        <p className="mt-1 text-xs text-gray-500">
+                            {formatShiftDate(
+                                coverageCase
+                                    .shiftStartLocalDateTime,
+                            )}
+                            {' · '}
+                            {formatShiftTimeRange(
+                                coverageCase
+                                    .shiftStartLocalDateTime,
+
+                                coverageCase
+                                    .shiftEndLocalDateTime,
+                            )}
+                        </p>
+                    </div>
                 </div>
 
                 <div className="space-y-4 p-5">
@@ -826,6 +933,14 @@ function ReplacementModal({
                                                         employee.lastName
                                                     }
                                                 </p>
+
+                                                {employee.employeeNumber && (
+                                                    <p className="mt-1 text-xs text-gray-500">
+                                                        {
+                                                            employee.employeeNumber
+                                                        }
+                                                    </p>
+                                                )}
                                             </div>
 
                                             {selected && (
@@ -881,21 +996,135 @@ function ReplacementModal({
 }
 
 /**
- * Formats backend ISO timestamps using the browser's local timezone.
+ * Returns the original Employee's display name.
+ *
+ * UNASSIGNED Coverage Cases legitimately have no original Employee.
  */
-function formatDateTime(
+function getOriginalEmployeeName(
+    coverageCase:
+        CoverageBoardItem,
+): string {
+    const name =
+        [
+            coverageCase
+                .originalEmployeeFirstName,
+
+            coverageCase
+                .originalEmployeeLastName,
+        ]
+            .filter(Boolean)
+            .join(' ')
+            .trim()
+
+    return name || 'Unassigned'
+}
+
+/**
+ * Formats a Shift local date without timezone conversion.
+ *
+ * Scheduled Shift values are LocalDateTime values representing the
+ * Location's local wall-clock time. Appending a timezone or using Date here
+ * could incorrectly shift the displayed scheduled time.
+ */
+function formatShiftDate(
     value: string,
 ): string {
-    const date =
-        new Date(value)
+    const [
+        datePart,
+    ] =
+        value.split('T')
+
+    if (!datePart) {
+        return value
+    }
+
+    const [
+        year,
+        month,
+        day,
+    ] =
+        datePart
+            .split('-')
+            .map(Number)
 
     if (
-        Number.isNaN(
-            date.getTime(),
-        )
+        !year ||
+        !month ||
+        !day
     ) {
         return value
     }
 
-    return date.toLocaleString()
+    return new Intl.DateTimeFormat(
+        undefined,
+        {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+        },
+    ).format(
+        new Date(
+            year,
+            month - 1,
+            day,
+        ),
+    )
+}
+
+/**
+ * Formats the scheduled local Shift time without timezone conversion.
+ */
+function formatShiftTime(
+    value: string,
+): string {
+    const [
+        ,
+        timePart,
+    ] =
+        value.split('T')
+
+    if (!timePart) {
+        return value
+    }
+
+    const [
+        hour,
+        minute,
+    ] =
+        timePart
+            .split(':')
+            .map(Number)
+
+    if (
+        Number.isNaN(hour) ||
+        Number.isNaN(minute)
+    ) {
+        return value
+    }
+
+    const period =
+        hour >= 12
+            ? 'PM'
+            : 'AM'
+
+    const displayHour =
+        hour % 12 || 12
+
+    return `${displayHour}:${String(
+        minute,
+    ).padStart(2, '0')} ${period}`
+}
+
+/**
+ * Formats a scheduled Shift time range.
+ */
+function formatShiftTimeRange(
+    start: string,
+    end: string,
+): string {
+    return `${formatShiftTime(
+        start,
+    )} – ${formatShiftTime(
+        end,
+    )}`
 }

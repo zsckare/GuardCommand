@@ -61,3 +61,42 @@ export type OpenCoverageCaseRequest = {
 export type AssignCoverageReplacementRequest = {
     replacementEmployeeId: string
 }
+
+/**
+ * Enriched read model returned by the Dispatch / Coverage board endpoint.
+ *
+ * This type is intentionally separate from CoverageCase because the board
+ * needs operational information from the Shift and related entities.
+ */
+export type CoverageBoardItem = {
+    id: string
+    shiftId: string
+
+    reason: CoverageReason
+    status: CoverageStatus
+
+    shiftStartLocalDateTime: string
+    shiftEndLocalDateTime: string
+
+    branchId: string
+    branchCode: string
+    branchName: string
+
+    clientId: string
+    clientName: string
+
+    locationId: string
+    locationName: string
+    locationTimezone: string | null
+
+    siteId: string | null
+    siteName: string | null
+
+    originalEmployeeId: string | null
+    originalEmployeeNumber: string | null
+    originalEmployeeFirstName: string | null
+    originalEmployeeLastName: string | null
+
+    openedAt: string
+    notes: string | null
+}

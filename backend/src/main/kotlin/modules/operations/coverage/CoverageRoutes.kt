@@ -51,19 +51,23 @@ fun Route.coverageRoutes(
              * Employee according to Branch Scope.
              */
             get {
-
                 val user =
                     call.authenticatedUser()
 
-                authorizationService
-                    .requirePermission(
-                        employeeId =
-                            user.employeeId,
+                authorizationService.requirePermission(
+                    employeeId =
+                        user.employeeId,
 
-                        permission =
-                            "schedule.shift.view",
-                    )
+                    permission =
+                        "schedule.shift.view",
+                )
 
+                /**
+                 * Resolve the authenticated Employee's Branch Scope before querying
+                 * the Dispatch board.
+                 *
+                 * CoverageRepository applies these Branch IDs directly in SQL.
+                 */
                 val accessibleBranchIds =
                     branchScopeService
                         .findAccessibleBranchIds(
@@ -74,9 +78,13 @@ fun Route.coverageRoutes(
                                 user.employeeId,
                         )
 
-                val coverageCases =
+                /**
+                 * The Dispatch board uses the enriched Coverage read model instead of
+                 * the workflow-oriented CoverageCase model.
+                 */
+                val coverageBoard =
                     service
-                        .findOpenCoverageCases(
+                        .findOpenCoverageBoard(
                             companyId =
                                 user.companyId,
 
@@ -89,7 +97,7 @@ fun Route.coverageRoutes(
 
                 call.respond(
                     HttpStatusCode.OK,
-                    coverageCases,
+                    coverageBoard,
                 )
             }
 

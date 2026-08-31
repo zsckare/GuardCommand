@@ -117,3 +117,115 @@ fun CoverageCase.toResponse(): CoverageCaseResponse =
         updatedAt =
             updatedAt.toString(),
     )
+
+@Serializable
+data class CoverageBoardItemResponse(
+    val id: String,
+    val shiftId: String,
+
+    val reason: CoverageReason,
+    val status: CoverageStatus,
+
+    val shiftStartLocalDateTime: String,
+    val shiftEndLocalDateTime: String,
+
+    val branchId: String,
+    val branchCode: String,
+    val branchName: String,
+
+    val clientId: String,
+    val clientName: String,
+
+    val locationId: String,
+    val locationName: String,
+    val locationTimezone: String?,
+
+    val siteId: String?,
+    val siteName: String?,
+
+    val originalEmployeeId: String?,
+    val originalEmployeeNumber: String?,
+    val originalEmployeeFirstName: String?,
+    val originalEmployeeLastName: String?,
+
+    val openedAt: String,
+    val notes: String?,
+)
+
+
+/**
+ * Converts the Dispatch / Coverage read model into its API representation.
+ *
+ * Date/time values are returned as ISO strings. Shift times intentionally
+ * remain local because Shifts store scheduled time in the Location's local
+ * timezone.
+ */
+fun CoverageBoardItem.toResponse():
+        CoverageBoardItemResponse =
+    CoverageBoardItemResponse(
+        id =
+            coverageCase.id.toString(),
+
+        shiftId =
+            coverageCase.shiftId.toString(),
+
+        reason =
+            coverageCase.reason,
+
+        status =
+            coverageCase.status,
+
+        shiftStartLocalDateTime =
+            shiftStartLocalDateTime.toString(),
+
+        shiftEndLocalDateTime =
+            shiftEndLocalDateTime.toString(),
+
+        branchId =
+            branchId.toString(),
+
+        branchCode =
+            branchCode,
+
+        branchName =
+            branchName,
+
+        clientId =
+            clientId.toString(),
+
+        clientName =
+            clientName,
+
+        locationId =
+            locationId.toString(),
+
+        locationName =
+            locationName,
+
+        locationTimezone =
+            locationTimezone,
+
+        siteId =
+            siteId?.toString(),
+
+        siteName =
+            siteName,
+
+        originalEmployeeId =
+            originalEmployeeId?.toString(),
+
+        originalEmployeeNumber =
+            originalEmployeeNumber,
+
+        originalEmployeeFirstName =
+            originalEmployeeFirstName,
+
+        originalEmployeeLastName =
+            originalEmployeeLastName,
+
+        openedAt =
+            coverageCase.openedAt.toString(),
+
+        notes =
+            coverageCase.notes,
+    )
