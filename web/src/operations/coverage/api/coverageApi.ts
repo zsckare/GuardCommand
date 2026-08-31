@@ -70,3 +70,27 @@ export async function assignUnassignedShift(
         },
     )
 }
+
+/**
+ * Marks a Shift as requiring a replacement Employee.
+ *
+ * This is used by Live Operations when a supervisor determines that the
+ * currently assigned Employee is a No Show.
+ *
+ * The Shift assignment itself is not changed here. Coverage remains
+ * responsible for assigning the replacement Employee.
+ */
+export async function requireShiftReplacement(
+    shiftId: string,
+    notes?: string,
+): Promise<CoverageCase> {
+    return openCoverageCase(
+        shiftId,
+        {
+            reason:
+                'REPLACEMENT_REQUIRED',
+            notes:
+                notes ?? null,
+        },
+    )
+}

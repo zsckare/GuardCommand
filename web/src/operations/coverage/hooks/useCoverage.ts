@@ -10,6 +10,7 @@ import {
     cancelCoverageCase,
     getOpenCoverageCases,
     openCoverageCase,
+    requireShiftReplacement,
 } from '../api/coverageApi'
 
 import type {
@@ -184,6 +185,52 @@ export function useAssignUnassignedShift() {
                     coverageKeys.open(),
             })
 
+            queryClient.invalidateQueries({
+                queryKey:
+                    liveOperationsKeys.all,
+            })
+        },
+    })
+}
+
+type RequireShiftReplacementVariables = {
+    shiftId: string
+    notes?: string
+}
+
+/**
+ * Opens a REPLACEMENT_REQUIRED Coverage Case for a Shift.
+ *
+ * Live Operations uses this when an assigned Employee is confirmed as
+ * a No Show and Dispatch needs to find another Employee.
+ */
+export function useRequireShiftReplacement() {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            shiftId,
+            notes,
+        }: RequireShiftReplacementVariables) =>
+            requireShiftReplacement(
+                shiftId,
+                notes,
+            ),
+
+        onSuccess: () => {
+            /**
+             * The new Coverage Case must appear immediately in Dispatch.
+             */
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.open(),
+            })
+
+            /**
+             * Refresh Live Operations so the page can react to the new
+             * operational state without waiting for the polling interval.
+             */
             queryClient.invalidateQueries({
                 queryKey:
                     liveOperationsKeys.all,
