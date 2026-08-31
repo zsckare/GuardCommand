@@ -1,9 +1,11 @@
+
 package com.modules.operations.coverage
 
 import com.common.ValidationException
 import com.database.dbQuery
 import com.modules.branch.BranchScopeService
 import com.modules.employee.EmployeeRepository
+import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftPublicationStatus
 import com.modules.schedule.shift.ShiftRepository
@@ -22,6 +24,8 @@ class CoverageService(
     private val coverageRepository: CoverageRepository,
     private val shiftRepository: ShiftRepository,
     private val employeeRepository: EmployeeRepository,
+    private val employeeBranchAccessRepository:
+    EmployeeBranchAccessRepository,
     private val branchScopeService: BranchScopeService,
 ) {
 
@@ -274,6 +278,32 @@ class CoverageService(
                     ),
             )
 
+        /**
+         * Replacement eligibility is based on explicit Employee -> Branch access.
+         *
+         * BranchScopeService is intentionally not used here because administrative
+         * full-company access represents authorization, not operational eligibility
+         * to work a Shift in a specific Branch.
+         */
+        if (
+            !employeeBranchAccessRepository
+                .hasBranchAccess(
+                    companyId = companyId,
+                    employeeId = replacementEmployeeId,
+                    branchId = coverageCaseForAccess.branchId,
+                )
+        ) {
+            throw ValidationException(
+                message =
+                    "Replacement Employee is not assigned to the Shift Branch.",
+                details =
+                    mapOf(
+                        "replacementEmployeeId" to
+                                "branch_not_allowed",
+                    ),
+            )
+        }
+
         return dbQuery {
 
             val coverageCase =
@@ -338,6 +368,34 @@ class CoverageService(
                         mapOf(
                             "shiftId" to
                                     "shift_not_active",
+                        ),
+                )
+            }
+
+            /**
+             * Assigning the original Employee again would not actually resolve
+             * a Call Out or Replacement Required workflow.
+             */
+            /**
+             * Re-check Branch eligibility inside the assignment transaction.
+             *
+             * Employee Branch Access may have changed after the initial validation.
+             */
+            if (
+                !employeeBranchAccessRepository
+                    .hasBranchAccessInTransaction(
+                        companyId = companyId,
+                        employeeId = replacementEmployeeId,
+                        branchId = shift.branchId,
+                    )
+            ) {
+                throw ValidationException(
+                    message =
+                        "Replacement Employee is not assigned to the Shift Branch.",
+                    details =
+                        mapOf(
+                            "replacementEmployeeId" to
+                                    "branch_not_allowed",
                         ),
                 )
             }

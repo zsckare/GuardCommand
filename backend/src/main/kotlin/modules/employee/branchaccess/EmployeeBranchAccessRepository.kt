@@ -41,6 +41,47 @@ class EmployeeBranchAccessRepository {
             }
     }
 
+
+    /**
+     * Returns whether an Employee has explicit operational access to a Branch.
+     *
+     * This checks employee_branch_access directly instead of BranchScopeService.
+     * Administrative full-company access must not make an Employee eligible to
+     * work a Shift in a Branch where they have no explicit assignment.
+     */
+    suspend fun hasBranchAccess(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID,
+    ): Boolean =
+        dbQuery {
+            hasBranchAccessInTransaction(
+                companyId = companyId,
+                employeeId = employeeId,
+                branchId = branchId,
+            )
+        }
+
+    /**
+     * Transaction-aware version used by workflows that must validate Branch
+     * eligibility atomically with another database mutation.
+     */
+    fun hasBranchAccessInTransaction(
+        companyId: UUID,
+        employeeId: UUID,
+        branchId: UUID,
+    ): Boolean =
+        EmployeeBranchAccessTable
+            .selectAll()
+            .where {
+                (EmployeeBranchAccessTable.companyId eq companyId) and
+                        (EmployeeBranchAccessTable.employeeId eq employeeId) and
+                        (EmployeeBranchAccessTable.branchId eq branchId)
+            }
+            .limit(1)
+            .any()
+
+
     suspend fun findEmployeeIdsByBranches(
         companyId: UUID,
         branchIds: List<UUID>,

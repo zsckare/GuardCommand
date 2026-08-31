@@ -1070,7 +1070,12 @@ fun Application.configureRouting() {
 
             employeeRepository =
                 employeeRepository,
-            branchScopeService = branchScopeService,
+
+            employeeBranchAccessRepository =
+                employeeBranchAccessRepository,
+
+            branchScopeService =
+                branchScopeService,
         )
     /*
      * Routes.
