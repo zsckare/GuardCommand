@@ -23,7 +23,7 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
-
+import java.time.ZoneId
 /**
  * Database projection used only inside Timekeeping.
  */
@@ -75,7 +75,6 @@ data class TimekeepingCorrectionShift(
 )
 
 class TimekeepingRepository {
-
     suspend fun findForPeriod(
         companyId: UUID,
         accessibleBranchIds: List<UUID>,
@@ -98,6 +97,16 @@ class TimekeepingRepository {
                 } else {
                     accessibleBranchIds
                 }
+
+            /*
+             * Capture the current instant once for the entire query.
+             *
+             * Shift schedule timestamps are stored as local date/time values, so
+             * determining whether a Shift has actually ended requires the
+             * Location timezone.
+             */
+            val nowUtc =
+                Instant.now()
 
             val joined =
                 ShiftsTable
@@ -143,8 +152,48 @@ class TimekeepingRepository {
                     EmployeesTable.firstName to SortOrder.ASC,
                 )
                 .map(::toTimekeepingShiftRecord)
+                .filter { record ->
+                    hasScheduledShiftEnded(
+                        record = record,
+                        nowUtc = nowUtc,
+                    )
+                }
         }
 
+    /**
+     * Returns true when the Shift's scheduled end has already occurred.
+     *
+     * Schedule timestamps are stored as local date/time values. Therefore the
+     * Location timezone must be applied before comparing the scheduled end
+     * against the current UTC instant.
+     *
+     * A missing or invalid timezone falls back to UTC so that malformed Location
+     * data does not cause the complete Timekeeping request to fail.
+     */
+    private fun hasScheduledShiftEnded(
+        record: TimekeepingShiftRecord,
+        nowUtc: Instant,
+    ): Boolean {
+        val zoneId =
+            try {
+                ZoneId.of(
+                    record.locationTimeZone
+                        ?: "UTC",
+                )
+            } catch (_: Exception) {
+                ZoneOffset.UTC
+            }
+
+        val scheduledEndUtc =
+            record
+                .scheduledEndLocalDateTime
+                .atZone(zoneId)
+                .toInstant()
+
+        return !scheduledEndUtc.isAfter(
+            nowUtc,
+        )
+    }
     /**
      * Loads the state used to validate a correction before the atomic update.
      */
