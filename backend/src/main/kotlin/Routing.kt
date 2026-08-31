@@ -1070,6 +1070,7 @@ fun Application.configureRouting() {
 
             employeeRepository =
                 employeeRepository,
+            branchScopeService = branchScopeService,
         )
     /*
      * Routes.
@@ -1369,6 +1370,8 @@ fun Application.configureRouting() {
                 authorizationService,
             branchScopeService =
                 branchScopeService,
+            realtimeHub =
+                scheduleRealtimeHub,
         )
     }
 }

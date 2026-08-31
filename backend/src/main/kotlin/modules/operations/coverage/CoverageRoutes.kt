@@ -3,6 +3,8 @@ package com.modules.operations.coverage
 import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
 import com.modules.branch.BranchScopeService
+import com.modules.schedule.realtime.ScheduleRealtimeEvent
+import com.modules.schedule.realtime.ScheduleRealtimeHub
 import com.security.authenticatedUser
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
@@ -15,29 +17,41 @@ import io.ktor.server.routing.route
 import java.util.UUID
 
 /**
- * Administrative Dispatch / Coverage routes.
+ * HTTP routes for Operations -> Dispatch / Coverage.
  *
- * Coverage represents the workflow around Shifts that require assignment
- * or replacement. The Shift remains the source of truth for the actual
- * Employee assignment.
+ * Coverage represents the operational workflow around Shifts that require
+ * assignment or replacement.
+ *
+ * Branch Scope is applied both:
+ *
+ * - when listing OPEN Coverage Cases
+ * - when mutating Coverage through CoverageService
+ *
+ * Shift assignment changes also publish Schedule realtime events so connected
+ * Schedule clients can immediately refresh the affected Branch.
  */
 fun Route.coverageRoutes(
     service: CoverageService,
     authorizationService: AuthorizationService,
     branchScopeService: BranchScopeService,
+    realtimeHub: ScheduleRealtimeHub,
 ) {
+
     authenticate("auth-jwt") {
+
         route(
             "/api/v1/operations/coverage",
         ) {
 
             /**
-             * GET /api/v1/operations/coverage
+             * GET
+             * /api/v1/operations/coverage
              *
-             * Returns only OPEN Coverage Cases that belong to Branches the
-             * authenticated Employee is allowed to access.
+             * Returns OPEN Coverage Cases visible to the authenticated
+             * Employee according to Branch Scope.
              */
             get {
+
                 val user =
                     call.authenticatedUser()
 
@@ -45,22 +59,17 @@ fun Route.coverageRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "schedule.shift.view",
                     )
 
-                /**
-                 * Resolve the Branches visible to the authenticated Employee.
-                 *
-                 * SUPER_ADMIN and TENANT_ADMINISTRATOR receive all Company
-                 * Branches. Other Employees receive only their explicitly
-                 * assigned Branches.
-                 */
                 val accessibleBranchIds =
                     branchScopeService
                         .findAccessibleBranchIds(
                             companyId =
                                 user.companyId,
+
                             employeeId =
                                 user.employeeId,
                         )
@@ -70,6 +79,7 @@ fun Route.coverageRoutes(
                         .findOpenCoverageCases(
                             companyId =
                                 user.companyId,
+
                             branchIds =
                                 accessibleBranchIds,
                         )
@@ -84,13 +94,21 @@ fun Route.coverageRoutes(
             }
 
             /**
-             * POST /api/v1/operations/coverage/shifts/{shiftId}
+             * POST
+             * /api/v1/operations/coverage/shifts/{shiftId}
              *
              * Opens a Coverage Case for a Shift.
+             *
+             * Examples:
+             *
+             * CALL_OUT
+             * REPLACEMENT_REQUIRED
+             * UNASSIGNED
              */
             post(
                 "/shifts/{shiftId}",
             ) {
+
                 val user =
                     call.authenticatedUser()
 
@@ -98,6 +116,7 @@ fun Route.coverageRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "schedule.shift.update",
                     )
@@ -109,7 +128,8 @@ fun Route.coverageRoutes(
                         ?.toUUID()
                         ?: throw ValidationException(
                             message =
-                                "Invalid shift ID.",
+                                "Invalid Shift ID.",
+
                             details =
                                 mapOf(
                                     "shiftId" to
@@ -127,12 +147,16 @@ fun Route.coverageRoutes(
                         .openCoverageCase(
                             companyId =
                                 user.companyId,
+
                             shiftId =
                                 shiftId,
+
                             openedByEmployeeId =
                                 user.employeeId,
+
                             reason =
                                 request.reason,
+
                             notes =
                                 request.notes,
                         )
@@ -144,14 +168,21 @@ fun Route.coverageRoutes(
             }
 
             /**
-             * POST /api/v1/operations/coverage/{coverageCaseId}/assign
+             * POST
+             * /api/v1/operations/coverage/{coverageCaseId}/assign
              *
              * Assigns a replacement Employee to the Shift and marks the
              * Coverage Case as COVERED.
+             *
+             * Both database operations are atomic inside CoverageService.
+             *
+             * Once committed, SHIFT_UPDATED is published so connected
+             * Schedule clients immediately know the Shift assignment changed.
              */
             post(
                 "/{coverageCaseId}/assign",
             ) {
+
                 val user =
                     call.authenticatedUser()
 
@@ -159,6 +190,7 @@ fun Route.coverageRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "schedule.shift.update",
                     )
@@ -171,6 +203,7 @@ fun Route.coverageRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid Coverage Case ID.",
+
                             details =
                                 mapOf(
                                     "coverageCaseId" to
@@ -190,6 +223,7 @@ fun Route.coverageRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid replacement Employee ID.",
+
                             details =
                                 mapOf(
                                     "replacementEmployeeId" to
@@ -202,13 +236,47 @@ fun Route.coverageRoutes(
                         .assignReplacement(
                             companyId =
                                 user.companyId,
+
                             coverageCaseId =
                                 coverageCaseId,
+
                             replacementEmployeeId =
                                 replacementEmployeeId,
+
                             assignedByEmployeeId =
                                 user.employeeId,
                         )
+
+                /**
+                 * The Coverage transaction has completed successfully at this
+                 * point, meaning the Shift employee assignment is committed.
+                 *
+                 * Publish the standard Schedule SHIFT_UPDATED event rather than
+                 * introducing a Coverage-specific Shift event.
+                 *
+                 * Existing Schedule realtime consumers already understand this
+                 * event and can simply refresh the affected Shift/Branch.
+                 */
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+
+                    branchId =
+                        coverageCase.branchId,
+
+                    event =
+                        ScheduleRealtimeEvent
+                            .shiftUpdated(
+                                branchId =
+                                    coverageCase.branchId,
+
+                                shiftId =
+                                    coverageCase.shiftId,
+
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
 
                 call.respond(
                     HttpStatusCode.OK,
@@ -217,14 +285,18 @@ fun Route.coverageRoutes(
             }
 
             /**
-             * POST /api/v1/operations/coverage/{coverageCaseId}/cancel
+             * POST
+             * /api/v1/operations/coverage/{coverageCaseId}/cancel
              *
-             * Cancels an OPEN Coverage Case without modifying the current
-             * Shift Employee assignment.
+             * Cancels an OPEN Coverage Case.
+             *
+             * Cancelling Coverage does not alter the Shift assignment, so no
+             * Schedule SHIFT_UPDATED event is required here.
              */
             post(
                 "/{coverageCaseId}/cancel",
             ) {
+
                 val user =
                     call.authenticatedUser()
 
@@ -232,6 +304,7 @@ fun Route.coverageRoutes(
                     .requirePermission(
                         employeeId =
                             user.employeeId,
+
                         permission =
                             "schedule.shift.update",
                     )
@@ -244,6 +317,7 @@ fun Route.coverageRoutes(
                         ?: throw ValidationException(
                             message =
                                 "Invalid Coverage Case ID.",
+
                             details =
                                 mapOf(
                                     "coverageCaseId" to
@@ -256,8 +330,10 @@ fun Route.coverageRoutes(
                         .cancelCoverageCase(
                             companyId =
                                 user.companyId,
+
                             coverageCaseId =
                                 coverageCaseId,
+
                             cancelledByEmployeeId =
                                 user.employeeId,
                         )
@@ -272,14 +348,17 @@ fun Route.coverageRoutes(
 }
 
 /**
- * Parses a String as UUID without leaking IllegalArgumentException
- * into the HTTP route.
+ * Parses a UUID path/body value without exposing IllegalArgumentException to
+ * the HTTP layer.
  */
-private fun String.toUUID(): UUID? =
+private fun String.toUUID():
+        UUID? =
     try {
-        UUID.fromString(this)
+        UUID.fromString(
+            trim(),
+        )
     } catch (
-        _: IllegalArgumentException
+        _: IllegalArgumentException,
     ) {
         null
     }

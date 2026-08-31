@@ -57,6 +57,7 @@ import { SchedulePage } from '@/schedule/pages/SchedulePage'
 import { ShiftActivityPage } from '@/operations/shift-activity/pages/ShiftActivityPage'
 import { ShiftActivityDetailPage } from '@/operations/shift-activity/pages/ShiftActivityDetailPage'
 import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage'
+import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
 
 export const router =
   createBrowserRouter([
@@ -714,6 +715,10 @@ export const router =
                 {
                   path: '/operations/live',
                   element: <LiveOperationsPage />,
+                },
+                {
+                  path: '/operations/coverage',
+                  element: <CoveragePage />,
                 },
                 {
                   path:

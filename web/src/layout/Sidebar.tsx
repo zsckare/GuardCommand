@@ -123,7 +123,10 @@ export function Sidebar() {
                   to="/operations/live"
                   label="Live Operations"
                 />
-
+                <SidebarSubLink
+                  to="/operations/coverage"
+                  label="Dispatch / Coverage"
+                />
                 <SidebarSubLink
                   to="/schedule"
                   label="Schedule"

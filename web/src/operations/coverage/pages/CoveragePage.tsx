@@ -1,0 +1,901 @@
+import {
+    useMemo,
+    useState,
+} from 'react'
+
+import {
+    AlertCircle,
+    CheckCircle,
+    SearchMd,
+    Shield01,
+    UserCheck01,
+    Users01,
+    
+} from '@untitledui/icons'
+
+import {
+    useAssignCoverageReplacement,
+    useOpenCoverageCases,
+} from '../hooks/useCoverage'
+
+import type {
+    CoverageCase,
+    CoverageReason,
+} from '../types'
+
+import {
+    useEmployees,
+} from '../../../employees/hooks/useEmployees'
+
+/**
+ * Human-readable labels for Coverage reasons.
+ */
+const coverageReasonLabels: Record<
+    CoverageReason,
+    string
+> = {
+    UNASSIGNED:
+        'Unassigned',
+
+    CALL_OUT:
+        'Call Out',
+
+    REPLACEMENT_REQUIRED:
+        'Replacement Required',
+}
+
+/**
+ * Main Dispatch / Coverage page.
+ *
+ * This page is intentionally focused on OPEN Coverage Cases.
+ *
+ * The backend already applies Branch Scope, so the frontend only receives
+ * Coverage Cases the authenticated Employee is allowed to see.
+ */
+export function CoveragePage() {
+    const coverageQuery =
+        useOpenCoverageCases()
+
+    const coverageCases =
+        coverageQuery.data ?? []
+
+    const [search, setSearch] =
+        useState('')
+
+    const [reasonFilter, setReasonFilter] =
+        useState<
+            CoverageReason | 'ALL'
+        >('ALL')
+
+    const [
+        selectedCoverageCase,
+        setSelectedCoverageCase,
+    ] =
+        useState<CoverageCase | null>(
+            null,
+        )
+
+    /**
+     * Client-side filtering is sufficient for V1 because the backend returns
+     * only OPEN Coverage Cases visible through Branch Scope.
+     */
+    const filteredCoverageCases =
+        useMemo(
+            () => {
+                const normalizedSearch =
+                    search
+                        .trim()
+                        .toLowerCase()
+
+                return coverageCases.filter(
+                    coverageCase => {
+                        if (
+                            reasonFilter !==
+                                'ALL' &&
+                            coverageCase.reason !==
+                                reasonFilter
+                        ) {
+                            return false
+                        }
+
+                        if (
+                            normalizedSearch
+                                .length === 0
+                        ) {
+                            return true
+                        }
+
+                        return [
+                            coverageCase.id,
+                            coverageCase.shiftId,
+                            coverageCase.notes ??
+                                '',
+                            coverageReasonLabels[
+                                coverageCase.reason
+                            ],
+                        ]
+                            .join(' ')
+                            .toLowerCase()
+                            .includes(
+                                normalizedSearch,
+                            )
+                    },
+                )
+            },
+            [
+                coverageCases,
+                reasonFilter,
+                search,
+            ],
+        )
+
+    const callOutCount =
+        coverageCases.filter(
+            coverageCase =>
+                coverageCase.reason ===
+                'CALL_OUT',
+        ).length
+
+    const unassignedCount =
+        coverageCases.filter(
+            coverageCase =>
+                coverageCase.reason ===
+                'UNASSIGNED',
+        ).length
+
+    const replacementCount =
+        coverageCases.filter(
+            coverageCase =>
+                coverageCase.reason ===
+                'REPLACEMENT_REQUIRED',
+        ).length
+
+    if (coverageQuery.isLoading) {
+        return (
+            <div className="flex min-h-[300px] items-center justify-center">
+                <p className="text-sm text-gray-500">
+                    Loading coverage...
+                </p>
+            </div>
+        )
+    }
+
+    if (coverageQuery.isError) {
+        return (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-6">
+                <div className="flex items-center gap-3">
+                    <AlertCircle className="size-5 text-red-600" />
+
+                    <div>
+                        <h2 className="font-semibold text-red-900">
+                            Unable to load Coverage
+                        </h2>
+
+                        <p className="mt-1 text-sm text-red-700">
+                            An error occurred while loading open Coverage Cases.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        )
+    }
+
+    return (
+        <>
+            <div className="space-y-6">
+                <PageHeader />
+
+                <CoverageSummary
+                    total={
+                        coverageCases.length
+                    }
+                    callOutCount={
+                        callOutCount
+                    }
+                    unassignedCount={
+                        unassignedCount
+                    }
+                    replacementCount={
+                        replacementCount
+                    }
+                />
+
+                <CoverageFilters
+                    search={
+                        search
+                    }
+                    onSearchChange={
+                        setSearch
+                    }
+                    reasonFilter={
+                        reasonFilter
+                    }
+                    onReasonFilterChange={
+                        setReasonFilter
+                    }
+                />
+
+                <CoverageTable
+                    coverageCases={
+                        filteredCoverageCases
+                    }
+                    onFindReplacement={
+                        setSelectedCoverageCase
+                    }
+                />
+            </div>
+
+            {selectedCoverageCase && (
+                <ReplacementModal
+                    coverageCase={
+                        selectedCoverageCase
+                    }
+                    onClose={() =>
+                        setSelectedCoverageCase(
+                            null,
+                        )
+                    }
+                />
+            )}
+        </>
+    )
+}
+
+/**
+ * Page title and operational context.
+ */
+function PageHeader() {
+    return (
+        <div>
+            <h1 className="text-2xl font-semibold text-gray-900">
+                Dispatch / Coverage
+            </h1>
+
+            <p className="mt-1 text-sm text-gray-500">
+                Review open coverage requirements and assign replacement employees.
+            </p>
+        </div>
+    )
+}
+
+type CoverageSummaryProps = {
+    total: number
+    callOutCount: number
+    unassignedCount: number
+    replacementCount: number
+}
+
+/**
+ * High-level operational counters.
+ */
+function CoverageSummary({
+    total,
+    callOutCount,
+    unassignedCount,
+    replacementCount,
+}: CoverageSummaryProps) {
+    return (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard
+                label="Open Coverage"
+                value={total}
+                icon={
+                    <Shield01 className="size-5" />
+                }
+            />
+
+            <SummaryCard
+                label="Call Outs"
+                value={
+                    callOutCount
+                }
+                icon={
+                    <AlertCircle className="size-5" />
+                }
+            />
+
+            <SummaryCard
+                label="Unassigned"
+                value={
+                    unassignedCount
+                }
+                icon={
+                    <Users01 className="size-5" />
+                }
+            />
+
+            <SummaryCard
+                label="Replacement Required"
+                value={
+                    replacementCount
+                }
+                icon={
+                    <UserCheck01 className="size-5" />
+                }
+            />
+        </div>
+    )
+}
+
+type SummaryCardProps = {
+    label: string
+    value: number
+    icon: React.ReactNode
+}
+
+function SummaryCard({
+    label,
+    value,
+    icon,
+}: SummaryCardProps) {
+    return (
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+                <div>
+                    <p className="text-sm text-gray-500">
+                        {label}
+                    </p>
+
+                    <p className="mt-2 text-2xl font-semibold text-gray-900">
+                        {value}
+                    </p>
+                </div>
+
+                <div className="rounded-lg bg-gray-100 p-3 text-gray-600">
+                    {icon}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+type CoverageFiltersProps = {
+    search: string
+
+    onSearchChange:
+        (value: string) => void
+
+    reasonFilter:
+        CoverageReason | 'ALL'
+
+    onReasonFilterChange:
+        (
+            value:
+                CoverageReason |
+                'ALL',
+        ) => void
+}
+
+/**
+ * Local V1 filtering.
+ */
+function CoverageFilters({
+    search,
+    onSearchChange,
+    reasonFilter,
+    onReasonFilterChange,
+}: CoverageFiltersProps) {
+    return (
+        <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 md:flex-row">
+            <div className="relative flex-1">
+                <SearchMd className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+
+                <input
+                    type="text"
+                    value={
+                        search
+                    }
+                    onChange={
+                        event =>
+                            onSearchChange(
+                                event.target.value,
+                            )
+                    }
+                    placeholder="Search coverage..."
+                    className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-gray-400"
+                />
+            </div>
+
+            <select
+                value={
+                    reasonFilter
+                }
+                onChange={
+                    event =>
+                        onReasonFilterChange(
+                            event.target
+                                .value as
+                                CoverageReason |
+                                'ALL',
+                        )
+                }
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none"
+            >
+                <option value="ALL">
+                    All reasons
+                </option>
+
+                <option value="CALL_OUT">
+                    Call Out
+                </option>
+
+                <option value="UNASSIGNED">
+                    Unassigned
+                </option>
+
+                <option value="REPLACEMENT_REQUIRED">
+                    Replacement Required
+                </option>
+            </select>
+        </div>
+    )
+}
+
+type CoverageTableProps = {
+    coverageCases:
+        CoverageCase[]
+
+    onFindReplacement:
+        (
+            coverageCase:
+                CoverageCase,
+        ) => void
+}
+
+function CoverageTable({
+    coverageCases,
+    onFindReplacement,
+}: CoverageTableProps) {
+    if (
+        coverageCases.length === 0
+    ) {
+        return (
+            <div className="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center">
+                <CheckCircle className="mx-auto size-8 text-gray-400" />
+
+                <h2 className="mt-3 font-semibold text-gray-900">
+                    No open coverage
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                    There are no Coverage Cases matching the current filters.
+                </p>
+            </div>
+        )
+    }
+
+    return (
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            <TableHeader>
+                                Reason
+                            </TableHeader>
+
+                            <TableHeader>
+                                Shift
+                            </TableHeader>
+
+                            <TableHeader>
+                                Original Employee
+                            </TableHeader>
+
+                            <TableHeader>
+                                Opened
+                            </TableHeader>
+
+                            <TableHeader>
+                                Notes
+                            </TableHeader>
+
+                            <TableHeader>
+                                Action
+                            </TableHeader>
+                        </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-gray-100">
+                        {coverageCases.map(
+                            coverageCase => (
+                                <CoverageRow
+                                    key={
+                                        coverageCase.id
+                                    }
+                                    coverageCase={
+                                        coverageCase
+                                    }
+                                    onFindReplacement={
+                                        onFindReplacement
+                                    }
+                                />
+                            ),
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    )
+}
+
+function TableHeader({
+    children,
+}: {
+    children:
+        React.ReactNode
+}) {
+    return (
+        <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            {children}
+        </th>
+    )
+}
+
+type CoverageRowProps = {
+    coverageCase:
+        CoverageCase
+
+    onFindReplacement:
+        (
+            coverageCase:
+                CoverageCase,
+        ) => void
+}
+
+function CoverageRow({
+    coverageCase,
+    onFindReplacement,
+}: CoverageRowProps) {
+    return (
+        <tr>
+            <td className="whitespace-nowrap px-4 py-4">
+                <ReasonBadge
+                    reason={
+                        coverageCase.reason
+                    }
+                />
+            </td>
+
+            <td className="px-4 py-4">
+                <p className="max-w-[180px] truncate text-sm font-medium text-gray-900">
+                    {coverageCase.shiftId}
+                </p>
+            </td>
+
+            <td className="px-4 py-4">
+                <p className="max-w-[180px] truncate text-sm text-gray-600">
+                    {coverageCase.originalEmployeeId ??
+                        'Unassigned'}
+                </p>
+            </td>
+
+            <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
+                {formatDateTime(
+                    coverageCase.openedAt,
+                )}
+            </td>
+
+            <td className="px-4 py-4">
+                <p className="max-w-[240px] truncate text-sm text-gray-600">
+                    {coverageCase.notes ??
+                        '—'}
+                </p>
+            </td>
+
+            <td className="whitespace-nowrap px-4 py-4">
+                <button
+                    type="button"
+                    onClick={() =>
+                        onFindReplacement(
+                            coverageCase,
+                        )
+                    }
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                    Find Replacement
+                </button>
+            </td>
+        </tr>
+    )
+}
+
+function ReasonBadge({
+    reason,
+}: {
+    reason:
+        CoverageReason
+}) {
+    const className =
+        reason === 'CALL_OUT'
+            ? 'bg-red-50 text-red-700'
+            : reason ===
+                'REPLACEMENT_REQUIRED'
+              ? 'bg-amber-50 text-amber-700'
+              : 'bg-blue-50 text-blue-700'
+
+    return (
+        <span
+            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${className}`}
+        >
+            {
+                coverageReasonLabels[
+                    reason
+                ]
+            }
+        </span>
+    )
+}
+
+type ReplacementModalProps = {
+    coverageCase:
+        CoverageCase
+
+    onClose:
+        () => void
+}
+
+/**
+ * Replacement selector.
+ *
+ * Employees are loaded by Coverage Case Branch so the user is not presented
+ * with unrelated Employees from other Branches.
+ *
+ * Schedule conflicts remain authoritative on the backend.
+ */
+function ReplacementModal({
+    coverageCase,
+    onClose,
+}: ReplacementModalProps) {
+    const employeesQuery =
+        useEmployees(
+            coverageCase.branchId,
+        )
+
+    const assignMutation =
+        useAssignCoverageReplacement()
+
+    const [
+        employeeSearch,
+        setEmployeeSearch,
+    ] =
+        useState('')
+
+    const [
+        selectedEmployeeId,
+        setSelectedEmployeeId,
+    ] =
+        useState<
+            string | null
+        >(null)
+
+    const employees =
+        employeesQuery.data ?? []
+
+    const availableEmployees =
+        useMemo(
+            () => {
+                const normalizedSearch =
+                    employeeSearch
+                        .trim()
+                        .toLowerCase()
+
+                return employees.filter(
+                    employee => {
+                        if (
+                            employee.status !==
+                            'ACTIVE'
+                        ) {
+                            return false
+                        }
+
+                        if (
+                            employee.id ===
+                            coverageCase.originalEmployeeId
+                        ) {
+                            return false
+                        }
+
+                        if (
+                            normalizedSearch
+                                .length === 0
+                        ) {
+                            return true
+                        }
+
+                        const employeeName =
+                            [
+                                employee.firstName,
+                                employee.lastName,
+                            ]
+                                .filter(
+                                    Boolean,
+                                )
+                                .join(' ')
+                                .toLowerCase()
+
+                        return employeeName.includes(
+                            normalizedSearch,
+                        )
+                    },
+                )
+            },
+            [
+                coverageCase.originalEmployeeId,
+                employeeSearch,
+                employees,
+            ],
+        )
+
+    const handleAssign =
+        async () => {
+            if (
+                !selectedEmployeeId
+            ) {
+                return
+            }
+
+            await assignMutation.mutateAsync(
+                {
+                    coverageCaseId:
+                        coverageCase.id,
+
+                    request: {
+                        replacementEmployeeId:
+                            selectedEmployeeId,
+                    },
+                },
+            )
+
+            onClose()
+        }
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+            <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
+                <div className="border-b border-gray-200 p-5">
+                    <h2 className="text-lg font-semibold text-gray-900">
+                        Find Replacement
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        Select an active employee from the same branch.
+                    </p>
+                </div>
+
+                <div className="space-y-4 p-5">
+                    <div className="relative">
+                        <SearchMd className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+
+                        <input
+                            type="text"
+                            value={
+                                employeeSearch
+                            }
+                            onChange={
+                                event =>
+                                    setEmployeeSearch(
+                                        event.target.value,
+                                    )
+                            }
+                            placeholder="Search employees..."
+                            className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm outline-none"
+                        />
+                    </div>
+
+                    <div className="max-h-72 overflow-y-auto rounded-lg border border-gray-200">
+                        {employeesQuery.isLoading ? (
+                            <p className="p-4 text-sm text-gray-500">
+                                Loading employees...
+                            </p>
+                        ) : availableEmployees.length ===
+                          0 ? (
+                            <p className="p-4 text-sm text-gray-500">
+                                No eligible employees found.
+                            </p>
+                        ) : (
+                            availableEmployees.map(
+                                employee => {
+                                    const selected =
+                                        selectedEmployeeId ===
+                                        employee.id
+
+                                    return (
+                                        <button
+                                            key={
+                                                employee.id
+                                            }
+                                            type="button"
+                                            onClick={() =>
+                                                setSelectedEmployeeId(
+                                                    employee.id,
+                                                )
+                                            }
+                                            className={`flex w-full items-center justify-between border-b border-gray-100 px-4 py-3 text-left last:border-b-0 ${
+                                                selected
+                                                    ? 'bg-gray-100'
+                                                    : 'hover:bg-gray-50'
+                                            }`}
+                                        >
+                                            <div>
+                                                <p className="text-sm font-medium text-gray-900">
+                                                    {
+                                                        employee.firstName
+                                                    }{' '}
+                                                    {
+                                                        employee.lastName
+                                                    }
+                                                </p>
+                                            </div>
+
+                                            {selected && (
+                                                <CheckCircle className="size-5 text-gray-700" />
+                                            )}
+                                        </button>
+                                    )
+                                },
+                            )
+                        )}
+                    </div>
+
+                    {assignMutation.isError && (
+                        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                            The replacement could not be assigned. The employee may have a schedule conflict or the Coverage Case may have changed.
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-gray-200 p-5">
+                    <button
+                        type="button"
+                        onClick={
+                            onClose
+                        }
+                        disabled={
+                            assignMutation.isPending
+                        }
+                        className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        disabled={
+                            !selectedEmployeeId ||
+                            assignMutation.isPending
+                        }
+                        onClick={
+                            handleAssign
+                        }
+                        className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {assignMutation.isPending
+                            ? 'Assigning...'
+                            : 'Assign Replacement'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    )
+}
+
+/**
+ * Formats backend ISO timestamps using the browser's local timezone.
+ */
+function formatDateTime(
+    value: string,
+): string {
+    const date =
+        new Date(value)
+
+    if (
+        Number.isNaN(
+            date.getTime(),
+        )
+    ) {
+        return value
+    }
+
+    return date.toLocaleString()
+}

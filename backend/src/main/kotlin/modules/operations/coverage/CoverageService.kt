@@ -2,6 +2,7 @@ package com.modules.operations.coverage
 
 import com.common.ValidationException
 import com.database.dbQuery
+import com.modules.branch.BranchScopeService
 import com.modules.employee.EmployeeRepository
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftRepository
@@ -20,6 +21,7 @@ class CoverageService(
     private val coverageRepository: CoverageRepository,
     private val shiftRepository: ShiftRepository,
     private val employeeRepository: EmployeeRepository,
+    private val branchScopeService: BranchScopeService,
 ) {
 
     /**
@@ -79,6 +81,19 @@ class CoverageService(
                                     "not_found",
                         ),
                 )
+
+        /**
+         * Enforce Branch Scope before allowing the authenticated Employee to
+         * create a Coverage workflow for this Shift.
+         */
+        branchScopeService
+            .requireAccess(
+                companyId = companyId,
+                employeeId =
+                    openedByEmployeeId,
+                branchId =
+                    shift.branchId,
+            )
 
         /**
          * Coverage operations are only valid while the Shift is ACTIVE.
@@ -201,6 +216,42 @@ class CoverageService(
         replacementEmployeeId: UUID,
         assignedByEmployeeId: UUID,
     ): CoverageCase {
+
+        /**
+         * Load the Coverage Case before entering the assignment transaction so
+         * Branch Scope can be resolved through BranchScopeService.
+         *
+         * The case is loaded again inside the transaction before mutation so
+         * its current workflow state remains authoritative.
+         */
+        val coverageCaseForAccess =
+            coverageRepository
+                .findById(
+                    companyId = companyId,
+                    id = coverageCaseId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Coverage Case not found.",
+                    details =
+                        mapOf(
+                            "coverageCaseId" to
+                                    "not_found",
+                        ),
+                )
+
+        /**
+         * Prevent an Employee from assigning Coverage for a Branch outside
+         * their authorized Branch Scope.
+         */
+        branchScopeService
+            .requireAccess(
+                companyId = companyId,
+                employeeId =
+                    assignedByEmployeeId,
+                branchId =
+                    coverageCaseForAccess.branchId,
+            )
 
         /**
          * Validate that the replacement Employee belongs to the same Company.
@@ -411,8 +462,42 @@ class CoverageService(
         companyId: UUID,
         coverageCaseId: UUID,
         cancelledByEmployeeId: UUID,
-    ): CoverageCase =
-        dbQuery {
+    ): CoverageCase {
+
+        /**
+         * Resolve the Coverage Case before entering the mutation transaction
+         * so Branch Scope can be validated.
+         */
+        val coverageCaseForAccess =
+            coverageRepository
+                .findById(
+                    companyId = companyId,
+                    id = coverageCaseId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Coverage Case not found.",
+                    details =
+                        mapOf(
+                            "coverageCaseId" to
+                                    "not_found",
+                        ),
+                )
+
+        /**
+         * Prevent cancellation of Coverage workflows that belong to Branches
+         * outside the authenticated Employee's scope.
+         */
+        branchScopeService
+            .requireAccess(
+                companyId = companyId,
+                employeeId =
+                    cancelledByEmployeeId,
+                branchId =
+                    coverageCaseForAccess.branchId,
+            )
+
+        return dbQuery {
 
             val coverageCase =
                 coverageRepository
@@ -462,6 +547,7 @@ class CoverageService(
                         ),
                 )
         }
+    }
 
     /**
      * Normalizes optional operational notes before persistence.
