@@ -146,6 +146,17 @@ import {
 } from '../api/shiftTasks'
 
 
+
+/*
+ * Stores the last Branch selected in Schedule for this browser.
+ *
+ * The stored value is validated against the Branches currently
+ * available to the user before it is restored.
+ */
+const SCHEDULE_LAST_BRANCH_KEY =
+    'guardcommand.schedule.lastBranchId'
+
+
 export function SchedulePage() {
 
     const {
@@ -205,12 +216,16 @@ export function SchedulePage() {
         []
 
     /*
-     * Select the first available Branch by default.
+     * Restore the last Branch selected in Schedule.
      *
-     * This only runs when the Schedule does not
-     * already have a Branch selected.
+     * The saved Branch is only restored when it still exists in
+     * the Branches available to the current user. This prevents a
+     * stale localStorage value from selecting a Branch the user can
+     * no longer access.
+     *
+     * When there is no valid saved Branch, Schedule falls back to
+     * the first available Branch, preserving the previous behavior.
      */
-
     useEffect(
         () => {
 
@@ -221,15 +236,68 @@ export function SchedulePage() {
                 return
             }
 
-            const firstBranch =
-                branches[0]
-
-            if (!firstBranch) {
+            if (branches.length === 0) {
                 return
             }
 
+            const savedBranchId =
+                window.localStorage.getItem(
+                    SCHEDULE_LAST_BRANCH_KEY,
+                )
+
+            const savedBranch =
+                savedBranchId
+                    ? branches.find(
+                        (branch) =>
+                            branch.id ===
+                            savedBranchId,
+                    )
+                    : undefined
+
+            const branchToSelect =
+                savedBranch ??
+                branches[0]
+
             schedule.changeBranch(
-                firstBranch.id,
+                branchToSelect.id,
+            )
+        },
+        [
+            branches,
+            schedule.selectedBranchId,
+        ],
+    )
+
+    /*
+     * Persist every valid Branch selection.
+     *
+     * We wait until the Branch catalog is available and confirm the
+     * selected ID belongs to it before writing to localStorage.
+     */
+    useEffect(
+        () => {
+
+            const selectedBranchId =
+                schedule.selectedBranchId
+
+            if (!selectedBranchId) {
+                return
+            }
+
+            const branchIsAvailable =
+                branches.some(
+                    (branch) =>
+                        branch.id ===
+                        selectedBranchId,
+                )
+
+            if (!branchIsAvailable) {
+                return
+            }
+
+            window.localStorage.setItem(
+                SCHEDULE_LAST_BRANCH_KEY,
+                selectedBranchId,
             )
         },
         [
