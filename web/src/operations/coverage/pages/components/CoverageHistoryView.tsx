@@ -9,6 +9,7 @@ import {
     SearchMd,
 } from '@untitledui/icons'
 
+ 
 
 import type {
     CoverageHistoryItem,
@@ -17,6 +18,9 @@ import type {
     CoverageStatus,
 } from '../../types'
 import { useCoverageHistory } from '../../hooks/useCoverage'
+import { useBranches } from '@/branches/hooks/useBranches'
+import { useClients } from '@/clients/hooks/useClients'
+import { useLocations } from '@/locations/hooks/useLocations'
 
 const PAGE_SIZE = 25
 
@@ -58,6 +62,15 @@ export function CoverageHistoryView() {
     const [search, setSearch] =
         useState('')
 
+    const [branchId, setBranchId] =
+        useState('')
+
+    const [clientId, setClientId] =
+        useState('')
+
+    const [locationId, setLocationId] =
+        useState('')
+
     const [selectedItem, setSelectedItem] =
         useState<CoverageHistoryItem | null>(
             null,
@@ -80,9 +93,18 @@ export function CoverageHistoryView() {
                     toDate
                         ? `${toDate}T23:59:59.999Z`
                         : undefined,
+                branchId:
+                    branchId || undefined,
+                clientId:
+                    clientId || undefined,
+                locationId:
+                    locationId || undefined,
             }),
             [
+                branchId,
+                clientId,
                 fromDate,
+                locationId,
                 page,
                 statusFilter,
                 toDate,
@@ -199,6 +221,39 @@ export function CoverageHistoryView() {
                         setToDate(value)
                         resetToFirstPage()
                     }}
+                    branchId={branchId}
+                    onBranchFilterChange={value => {
+                        setBranchId(value)
+
+                        // Client and Location selections belong to the previous
+                        // Branch scope, so both child filters must reset.
+                        setClientId('')
+                        setLocationId('')
+                        resetToFirstPage()
+                    }}
+                    clientId={clientId}
+                    onClientFilterChange={value => {
+                        setClientId(value)
+
+                        // Locations are scoped to the selected Client.
+                        setLocationId('')
+                        resetToFirstPage()
+                    }}
+                    locationId={locationId}
+                    onLocationFilterChange={value => {
+                        setLocationId(value)
+                        resetToFirstPage()
+                    }}
+                    onClearFilters={() => {
+                        setSearch('')
+                        setStatusFilter('COMPLETED')
+                        setFromDate('')
+                        setToDate('')
+                        setBranchId('')
+                        setClientId('')
+                        setLocationId('')
+                        resetToFirstPage()
+                    }}
                 />
 
                 <HistorySummary
@@ -265,6 +320,13 @@ type HistoryFiltersProps = {
     onFromDateChange: (value: string) => void
     toDate: string
     onToDateChange: (value: string) => void
+    branchId: string
+    onBranchFilterChange: (value: string) => void
+    clientId: string
+    onClientFilterChange: (value: string) => void
+    locationId: string
+    onLocationFilterChange: (value: string) => void
+    onClearFilters: () => void
 }
 
 function HistoryFilters({
@@ -276,9 +338,60 @@ function HistoryFilters({
     onFromDateChange,
     toDate,
     onToDateChange,
+    branchId,
+    onBranchFilterChange,
+    clientId,
+    onClientFilterChange,
+    locationId,
+    onLocationFilterChange,
+    onClearFilters,
 }: HistoryFiltersProps) {
+    const branchesQuery =
+        useBranches()
+
+    const clientsQuery =
+        useClients()
+
+    const locationsQuery =
+        useLocations(clientId)
+
+    /**
+     * Clients already include their Branch ID, so Branch -> Client scoping can
+     * be applied locally without another request.
+     */
+    const availableClients =
+        useMemo(
+            () => {
+                const clients =
+                    clientsQuery.data ?? []
+
+                if (!branchId) {
+                    return clients
+                }
+
+                return clients.filter(
+                    client =>
+                        client.branchId === branchId,
+                )
+            },
+            [
+                branchId,
+                clientsQuery.data,
+            ],
+        )
+
+    const hasFilters =
+        search.trim().length > 0 ||
+        statusFilter !== 'COMPLETED' ||
+        fromDate.length > 0 ||
+        toDate.length > 0 ||
+        branchId.length > 0 ||
+        clientId.length > 0 ||
+        locationId.length > 0
+
     return (
-        <div className="grid gap-3 rounded-xl border border-gray-200 bg-white p-4 lg:grid-cols-[minmax(260px,1fr)_180px_180px_180px]">
+        <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+            <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_180px_180px_180px]">
             <div className="relative">
                 <SearchMd className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
 
@@ -341,6 +454,122 @@ function HistoryFilters({
                 aria-label="Coverage History to date"
                 className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none"
             />
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto]">
+                <label className="text-sm font-medium text-gray-700">
+                    Branch
+
+                    <select
+                        value={branchId}
+                        onChange={event =>
+                            onBranchFilterChange(
+                                event.target.value,
+                            )
+                        }
+                        disabled={
+                            branchesQuery.isLoading ||
+                            branchesQuery.isError
+                        }
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500"
+                    >
+                        <option value="">
+                            All branches
+                        </option>
+
+                        {(branchesQuery.data ?? []).map(
+                            branch => (
+                                <option
+                                    key={branch.id}
+                                    value={branch.id}
+                                >
+                                    {branch.name}
+                                </option>
+                            ),
+                        )}
+                    </select>
+                </label>
+
+                <label className="text-sm font-medium text-gray-700">
+                    Client
+
+                    <select
+                        value={clientId}
+                        onChange={event =>
+                            onClientFilterChange(
+                                event.target.value,
+                            )
+                        }
+                        disabled={
+                            clientsQuery.isLoading ||
+                            clientsQuery.isError
+                        }
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500"
+                    >
+                        <option value="">
+                            All clients
+                        </option>
+
+                        {availableClients.map(
+                            client => (
+                                <option
+                                    key={client.id}
+                                    value={client.id}
+                                >
+                                    {client.name}
+                                </option>
+                            ),
+                        )}
+                    </select>
+                </label>
+
+                <label className="text-sm font-medium text-gray-700">
+                    Location
+
+                    <select
+                        value={locationId}
+                        onChange={event =>
+                            onLocationFilterChange(
+                                event.target.value,
+                            )
+                        }
+                        disabled={
+                            !clientId ||
+                            locationsQuery.isLoading ||
+                            locationsQuery.isError
+                        }
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500"
+                    >
+                        <option value="">
+                            {clientId
+                                ? 'All locations'
+                                : 'Select a client first'}
+                        </option>
+
+                        {(locationsQuery.data ?? []).map(
+                            location => (
+                                <option
+                                    key={location.id}
+                                    value={location.id}
+                                >
+                                    {location.name}
+                                </option>
+                            ),
+                        )}
+                    </select>
+                </label>
+
+                <div className="flex items-end">
+                    <button
+                        type="button"
+                        onClick={onClearFilters}
+                        disabled={!hasFilters}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 xl:w-auto"
+                    >
+                        Clear Filters
+                    </button>
+                </div>
+            </div>
         </div>
     )
 }
