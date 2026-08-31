@@ -70,6 +70,9 @@ import com.modules.dar.DarRepository
 import com.modules.dar.LocalDarFileStorage
 import com.modules.incidents.IncidentReportRepository
 import com.modules.incidents.LocalIncidentReportFileStorage
+import com.modules.operations.coverage.CoverageRepository
+import com.modules.operations.coverage.CoverageService
+import com.modules.operations.coverage.coverageRoutes
 import com.modules.operations.live.LiveOperationsRepository
 import com.modules.operations.live.LiveOperationsService
 import com.modules.operations.live.liveOperationsRoutes
@@ -1048,6 +1051,27 @@ fun Application.configureRouting() {
         )
 
     /*
+ * Operations -> Dispatch / Coverage.
+ *
+ * Coverage owns the operational workflow around Shifts that require
+ * assignment or replacement. The actual Employee assignment remains
+ * persisted on ShiftsTable.
+ */
+    val coverageRepository =
+        CoverageRepository()
+
+    val coverageService =
+        CoverageService(
+            coverageRepository =
+                coverageRepository,
+
+            shiftRepository =
+                shiftRepository,
+
+            employeeRepository =
+                employeeRepository,
+        )
+    /*
      * Routes.
      */
     routing {
@@ -1334,6 +1358,15 @@ fun Application.configureRouting() {
             authorizationService =
                 authorizationService,
 
+            branchScopeService =
+                branchScopeService,
+        )
+        coverageRoutes(
+            service =
+                coverageService,
+
+            authorizationService =
+                authorizationService,
             branchScopeService =
                 branchScopeService,
         )

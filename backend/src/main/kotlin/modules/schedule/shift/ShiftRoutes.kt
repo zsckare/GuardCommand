@@ -287,11 +287,6 @@ fun Route.shiftRoutes(
                     HttpStatusCode.Created,
                     shift.toResponse(),
                 )
-
-                call.respond(
-                    HttpStatusCode.Created,
-                    shift.toResponse(),
-                )
             }
 
             /*

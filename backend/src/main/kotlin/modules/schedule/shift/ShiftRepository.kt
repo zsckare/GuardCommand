@@ -557,6 +557,85 @@ class ShiftRepository {
                 it.toShift()
             }
 
+    /**
+     * Assigns or reassigns an Employee to an ACTIVE Shift.
+     *
+     * This operation is intentionally narrower than the general Shift update.
+     * Dispatch / Coverage only owns the Employee assignment and must not
+     * accidentally modify schedule times, location, breaks, billing settings,
+     * or other Shift configuration.
+     *
+     * Optimistic concurrency protects the Shift from being changed by another
+     * scheduler between the Coverage read and this assignment.
+     */
+    fun assignEmployeeInTransaction(
+        companyId: UUID,
+        shiftId: UUID,
+        expectedVersion: Long,
+        employeeId: UUID,
+        updatedByEmployeeId: UUID,
+    ): Shift? {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC,
+            )
+
+        val updatedRows =
+            ShiftsTable
+                .update(
+                    where = {
+                        (ShiftsTable.companyId eq companyId) and
+                                (ShiftsTable.id eq shiftId) and
+                                (ShiftsTable.version eq expectedVersion) and
+                                (
+                                        ShiftsTable.lifecycleStatus eq
+                                                ShiftLifecycleStatus.ACTIVE.name
+                                        )
+                    },
+                ) {
+                    /*
+                     * Coverage owns only the Employee assignment.
+                     */
+                    it[ShiftsTable.employeeId] =
+                        employeeId
+
+                    /*
+                     * The Employee is being assigned to the current Shift
+                     * revision, so any previous Employee confirmation is no
+                     * longer valid.
+                     */
+                    it[ShiftsTable.employeeConfirmedAt] =
+                        null
+
+                    it[ShiftsTable.employeeConfirmedVersion] =
+                        null
+
+                    it[ShiftsTable.updatedByEmployeeId] =
+                        updatedByEmployeeId
+
+                    /*
+                     * Employee assignment changes Shift state and therefore
+                     * advances optimistic concurrency.
+                     */
+                    it[ShiftsTable.version] =
+                        ShiftsTable.version + 1L
+
+                    it[ShiftsTable.updatedAt] =
+                        now
+                }
+
+        if (updatedRows == 0) {
+            return null
+        }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = shiftId,
+        )
+    }
+
+
     fun createInTransaction(
         companyId: UUID,
         branchId: UUID,

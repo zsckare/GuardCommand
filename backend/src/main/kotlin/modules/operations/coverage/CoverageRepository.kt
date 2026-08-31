@@ -1,0 +1,530 @@
+package com.modules.operations.coverage
+
+import com.database.dbQuery
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+
+/**
+ * Repository responsible for persisting and querying Coverage Cases.
+ *
+ * Coverage Cases represent the operational workflow around Shifts that
+ * require assignment or replacement.
+ *
+ * The Shift remains the source of truth for the Employee currently assigned
+ * to the Shift.
+ */
+class CoverageRepository {
+
+    /**
+     * Finds a Coverage Case by ID within a Company.
+     */
+    suspend fun findById(
+        companyId: UUID,
+        id: UUID,
+    ): CoverageCase? =
+        dbQuery {
+            findByIdInTransaction(
+                companyId = companyId,
+                id = id,
+            )
+        }
+
+    /**
+     * Finds the currently OPEN Coverage Case for a Shift.
+     *
+     * The database also enforces that only one OPEN Coverage Case can exist
+     * for the same Company + Shift.
+     */
+    suspend fun findOpenByShift(
+        companyId: UUID,
+        shiftId: UUID,
+    ): CoverageCase? =
+        dbQuery {
+            findOpenByShiftInTransaction(
+                companyId = companyId,
+                shiftId = shiftId,
+            )
+        }
+
+    /**
+     * Returns all OPEN Coverage Cases for a Company.
+     *
+     * This method is kept for internal use. User-facing operational queries
+     * should normally use findOpenByCompanyAndBranches() so Branch Scope is
+     * applied directly in SQL.
+     */
+    suspend fun findOpenByCompany(
+        companyId: UUID,
+    ): List<CoverageCase> =
+        dbQuery {
+            findOpenByCompanyInTransaction(
+                companyId = companyId,
+            )
+        }
+
+    /**
+     * Returns all OPEN Coverage Cases within the supplied Branch Scope.
+     *
+     * Branch filtering happens directly in SQL so Coverage Cases outside the
+     * authenticated Employee's scope are never loaded into memory.
+     */
+    suspend fun findOpenByCompanyAndBranches(
+        companyId: UUID,
+        branchIds: List<UUID>,
+    ): List<CoverageCase> {
+
+        if (branchIds.isEmpty()) {
+            return emptyList()
+        }
+
+        return dbQuery {
+            findOpenByCompanyAndBranchesInTransaction(
+                companyId = companyId,
+                branchIds = branchIds,
+            )
+        }
+    }
+
+    /**
+     * Transaction-scoped lookup by Coverage Case ID.
+     */
+    fun findByIdInTransaction(
+        companyId: UUID,
+        id: UUID,
+    ): CoverageCase? =
+        ShiftCoverageCasesTable
+            .selectAll()
+            .where {
+                (ShiftCoverageCasesTable.companyId eq companyId) and
+                        (ShiftCoverageCasesTable.id eq id)
+            }
+            .limit(1)
+            .singleOrNull()
+            ?.toCoverageCase()
+
+    /**
+     * Transaction-scoped lookup for an OPEN Coverage Case by Shift.
+     */
+    fun findOpenByShiftInTransaction(
+        companyId: UUID,
+        shiftId: UUID,
+    ): CoverageCase? =
+        ShiftCoverageCasesTable
+            .selectAll()
+            .where {
+                (ShiftCoverageCasesTable.companyId eq companyId) and
+                        (ShiftCoverageCasesTable.shiftId eq shiftId) and
+                        (
+                                ShiftCoverageCasesTable.status eq
+                                        CoverageStatus.OPEN.name
+                                )
+            }
+            .limit(1)
+            .singleOrNull()
+            ?.toCoverageCase()
+
+    /**
+     * Transaction-scoped lookup for every OPEN Coverage Case in a Company.
+     */
+    fun findOpenByCompanyInTransaction(
+        companyId: UUID,
+    ): List<CoverageCase> =
+        ShiftCoverageCasesTable
+            .selectAll()
+            .where {
+                (ShiftCoverageCasesTable.companyId eq companyId) and
+                        (
+                                ShiftCoverageCasesTable.status eq
+                                        CoverageStatus.OPEN.name
+                                )
+            }
+            .orderBy(
+                ShiftCoverageCasesTable.openedAt,
+                SortOrder.ASC,
+            )
+            .map {
+                it.toCoverageCase()
+            }
+
+    /**
+     * Transaction-scoped lookup for OPEN Coverage Cases restricted to the
+     * supplied Branches.
+     */
+    fun findOpenByCompanyAndBranchesInTransaction(
+        companyId: UUID,
+        branchIds: List<UUID>,
+    ): List<CoverageCase> {
+
+        if (branchIds.isEmpty()) {
+            return emptyList()
+        }
+
+        return ShiftCoverageCasesTable
+            .selectAll()
+            .where {
+                (ShiftCoverageCasesTable.companyId eq companyId) and
+                        (
+                                ShiftCoverageCasesTable.status eq
+                                        CoverageStatus.OPEN.name
+                                ) and
+                        (
+                                ShiftCoverageCasesTable.branchId inList
+                                        branchIds
+                                )
+            }
+            .orderBy(
+                ShiftCoverageCasesTable.openedAt,
+                SortOrder.ASC,
+            )
+            .map {
+                it.toCoverageCase()
+            }
+    }
+
+    /**
+     * Creates an OPEN Coverage Case inside an existing transaction.
+     *
+     * The repository owns generation of the Coverage Case ID.
+     */
+    fun createInTransaction(
+        companyId: UUID,
+        branchId: UUID,
+        shiftId: UUID,
+        reason: CoverageReason,
+        originalEmployeeId: UUID?,
+        openedByEmployeeId: UUID,
+        notes: String?,
+    ): CoverageCase {
+
+        val id =
+            UUID.randomUUID()
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC,
+            )
+
+        ShiftCoverageCasesTable
+            .insert {
+                it[ShiftCoverageCasesTable.id] =
+                    id
+
+                it[ShiftCoverageCasesTable.companyId] =
+                    companyId
+
+                it[ShiftCoverageCasesTable.branchId] =
+                    branchId
+
+                it[ShiftCoverageCasesTable.shiftId] =
+                    shiftId
+
+                it[ShiftCoverageCasesTable.reason] =
+                    reason.name
+
+                it[ShiftCoverageCasesTable.status] =
+                    CoverageStatus.OPEN.name
+
+                it[
+                    ShiftCoverageCasesTable
+                        .originalEmployeeId
+                ] =
+                    originalEmployeeId
+
+                it[
+                    ShiftCoverageCasesTable
+                        .replacementEmployeeId
+                ] =
+                    null
+
+                it[ShiftCoverageCasesTable.openedAt] =
+                    now
+
+                it[
+                    ShiftCoverageCasesTable
+                        .openedByEmployeeId
+                ] =
+                    openedByEmployeeId
+
+                it[ShiftCoverageCasesTable.coveredAt] =
+                    null
+
+                it[
+                    ShiftCoverageCasesTable
+                        .coveredByEmployeeId
+                ] =
+                    null
+
+                it[ShiftCoverageCasesTable.cancelledAt] =
+                    null
+
+                it[
+                    ShiftCoverageCasesTable
+                        .cancelledByEmployeeId
+                ] =
+                    null
+
+                it[ShiftCoverageCasesTable.notes] =
+                    notes
+
+                it[ShiftCoverageCasesTable.createdAt] =
+                    now
+
+                it[ShiftCoverageCasesTable.updatedAt] =
+                    now
+            }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = id,
+        )
+            ?: error(
+                "Failed to create Coverage Case.",
+            )
+    }
+
+    /**
+     * Marks an OPEN Coverage Case as COVERED.
+     *
+     * The actual Shift assignment is performed separately by ShiftRepository
+     * inside the same database transaction.
+     */
+    fun markCoveredInTransaction(
+        companyId: UUID,
+        id: UUID,
+        replacementEmployeeId: UUID,
+        coveredByEmployeeId: UUID,
+    ): CoverageCase? {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC,
+            )
+
+        val updatedRows =
+            ShiftCoverageCasesTable
+                .update(
+                    where = {
+                        (
+                                ShiftCoverageCasesTable.companyId eq
+                                        companyId
+                                ) and
+                                (
+                                        ShiftCoverageCasesTable.id eq
+                                                id
+                                        ) and
+                                (
+                                        ShiftCoverageCasesTable.status eq
+                                                CoverageStatus.OPEN.name
+                                        )
+                    },
+                ) {
+                    it[ShiftCoverageCasesTable.status] =
+                        CoverageStatus.COVERED.name
+
+                    it[
+                        ShiftCoverageCasesTable
+                            .replacementEmployeeId
+                    ] =
+                        replacementEmployeeId
+
+                    it[ShiftCoverageCasesTable.coveredAt] =
+                        now
+
+                    it[
+                        ShiftCoverageCasesTable
+                            .coveredByEmployeeId
+                    ] =
+                        coveredByEmployeeId
+
+                    it[ShiftCoverageCasesTable.updatedAt] =
+                        now
+                }
+
+        if (updatedRows == 0) {
+            return null
+        }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = id,
+        )
+    }
+
+    /**
+     * Cancels an OPEN Coverage Case.
+     *
+     * Cancelling the Coverage workflow does not modify the Shift's current
+     * Employee assignment.
+     */
+    fun cancelInTransaction(
+        companyId: UUID,
+        id: UUID,
+        cancelledByEmployeeId: UUID,
+    ): CoverageCase? {
+
+        val now =
+            OffsetDateTime.now(
+                ZoneOffset.UTC,
+            )
+
+        val updatedRows =
+            ShiftCoverageCasesTable
+                .update(
+                    where = {
+                        (
+                                ShiftCoverageCasesTable.companyId eq
+                                        companyId
+                                ) and
+                                (
+                                        ShiftCoverageCasesTable.id eq
+                                                id
+                                        ) and
+                                (
+                                        ShiftCoverageCasesTable.status eq
+                                                CoverageStatus.OPEN.name
+                                        )
+                    },
+                ) {
+                    it[ShiftCoverageCasesTable.status] =
+                        CoverageStatus.CANCELLED.name
+
+                    it[
+                        ShiftCoverageCasesTable
+                            .cancelledAt
+                    ] =
+                        now
+
+                    it[
+                        ShiftCoverageCasesTable
+                            .cancelledByEmployeeId
+                    ] =
+                        cancelledByEmployeeId
+
+                    it[ShiftCoverageCasesTable.updatedAt] =
+                        now
+                }
+
+        if (updatedRows == 0) {
+            return null
+        }
+
+        return findByIdInTransaction(
+            companyId = companyId,
+            id = id,
+        )
+    }
+
+    /**
+     * Maps an Exposed ResultRow into the Coverage domain model.
+     *
+     * This mapper belongs exclusively to the repository layer.
+     */
+    private fun ResultRow.toCoverageCase():
+            CoverageCase =
+        CoverageCase(
+            id =
+                this[
+                    ShiftCoverageCasesTable.id
+                ],
+
+            companyId =
+                this[
+                    ShiftCoverageCasesTable.companyId
+                ],
+
+            branchId =
+                this[
+                    ShiftCoverageCasesTable.branchId
+                ],
+
+            shiftId =
+                this[
+                    ShiftCoverageCasesTable.shiftId
+                ],
+
+            reason =
+                CoverageReason.valueOf(
+                    this[
+                        ShiftCoverageCasesTable.reason
+                    ],
+                ),
+
+            status =
+                CoverageStatus.valueOf(
+                    this[
+                        ShiftCoverageCasesTable.status
+                    ],
+                ),
+
+            originalEmployeeId =
+                this[
+                    ShiftCoverageCasesTable
+                        .originalEmployeeId
+                ],
+
+            replacementEmployeeId =
+                this[
+                    ShiftCoverageCasesTable
+                        .replacementEmployeeId
+                ],
+
+            openedAt =
+                this[
+                    ShiftCoverageCasesTable.openedAt
+                ].toInstant(),
+
+            openedByEmployeeId =
+                this[
+                    ShiftCoverageCasesTable
+                        .openedByEmployeeId
+                ],
+
+            coveredAt =
+                this[
+                    ShiftCoverageCasesTable.coveredAt
+                ]
+                    ?.toInstant(),
+
+            coveredByEmployeeId =
+                this[
+                    ShiftCoverageCasesTable
+                        .coveredByEmployeeId
+                ],
+
+            cancelledAt =
+                this[
+                    ShiftCoverageCasesTable.cancelledAt
+                ]
+                    ?.toInstant(),
+
+            cancelledByEmployeeId =
+                this[
+                    ShiftCoverageCasesTable
+                        .cancelledByEmployeeId
+                ],
+
+            notes =
+                this[
+                    ShiftCoverageCasesTable.notes
+                ],
+
+            createdAt =
+                this[
+                    ShiftCoverageCasesTable.createdAt
+                ].toInstant(),
+
+            updatedAt =
+                this[
+                    ShiftCoverageCasesTable.updatedAt
+                ].toInstant(),
+        )
+}

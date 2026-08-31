@@ -20,6 +20,20 @@ import {
 } from '../../../locations/hooks/useLocations'
 
 import {
+    useEmployees,
+} from '../../../employees/hooks/useEmployees'
+
+import {
+    useAssignCoverageReplacement,
+    useOpenCoverageCase,
+    useOpenCoverageCases,
+} from '../../coverage/hooks/useCoverage'
+
+import type {
+    CoverageCase,
+} from '../../coverage/types'
+
+import {
     useLiveOperations,
 } from '../hooks/useLiveOperations'
 
@@ -124,13 +138,6 @@ function enumLabel(
         .join(' ')
 }
 
-/**
- * Represents the filter selected from one of the summary cards.
- *
- * Some cards map directly to LiveShiftStatus while others represent
- * attendance or operational conditions such as Late, Overdue Tasks,
- * Missed Patrols, or Incidents.
- */
 type SummaryFilter =
     | 'TOTAL'
     | 'CLOCKED_IN'
@@ -148,6 +155,17 @@ export function LiveOperationsPage() {
     const navigate =
         useNavigate()
 
+    /**
+     * The selected Shift/Coverage Case while the replacement picker is open.
+     */
+    const [
+        replacementTarget,
+        setReplacementTarget,
+    ] = useState<{
+        shift: LiveOperationShift
+        coverageCase: CoverageCase
+    } | null>(null)
+
     const [date, setDate] =
         useState(
             () =>
@@ -164,18 +182,13 @@ export function LiveOperationsPage() {
             LiveShiftStatus | ''
         >('')
 
-    const [
-        exceptionsOnly,
-        setExceptionsOnly,
-    ] =
+    const [exceptionsOnly, setExceptionsOnly] =
         useState(false)
 
     const [
         summaryFilter,
         setSummaryFilter,
-    ] = useState<
-        SummaryFilter | null
-    >(
+    ] = useState<SummaryFilter | null>(
         null,
     )
 
@@ -239,6 +252,40 @@ export function LiveOperationsPage() {
         })
 
     /**
+     * Coverage is loaded independently from Live Operations.
+     *
+     * Live Operations remains the real-time Shift projection, while Coverage
+     * owns the workflow around Shifts that require assignment or replacement.
+     */
+    const coverageQuery =
+        useOpenCoverageCases()
+
+    const openCoverageMutation =
+        useOpenCoverageCase()
+
+    /**
+     * Index OPEN Coverage Cases by Shift ID.
+     */
+    const coverageByShiftId =
+        useMemo(
+            () =>
+                new Map<string, CoverageCase>(
+                    (
+                        coverageQuery.data ??
+                        []
+                    ).map(
+                        (coverageCase) => [
+                            coverageCase.shiftId,
+                            coverageCase,
+                        ],
+                    ),
+                ),
+            [
+                coverageQuery.data,
+            ],
+        )
+
+    /**
      * Search and secondary filters are client-side for V1.
      *
      * The backend already limits the dataset to one operational date
@@ -270,16 +317,14 @@ export function LiveOperationsPage() {
 
                         if (
                             status &&
-                            shift.liveStatus !==
-                                status
+                            shift.liveStatus !== status
                         ) {
                             return false
                         }
 
                         if (
                             exceptionsOnly &&
-                            shift.exceptions
-                                .length === 0
+                            shift.exceptions.length === 0
                         ) {
                             return false
                         }
@@ -298,9 +343,7 @@ export function LiveOperationsPage() {
                             (value) =>
                                 value
                                     ?.toLowerCase()
-                                    .includes(
-                                        term,
-                                    ),
+                                    .includes(term),
                         )
                     },
                 )
@@ -313,6 +356,38 @@ export function LiveOperationsPage() {
                 summaryFilter,
             ],
         )
+
+    /**
+     * Opens a CALL_OUT Coverage Case for the selected Shift.
+     *
+     * The original Employee remains assigned until Dispatch explicitly assigns
+     * a replacement.
+     */
+    async function handleMarkAsCallOut(
+        shift: LiveOperationShift,
+    ) {
+        if (!shift.employeeId) {
+            return
+        }
+
+        try {
+            await openCoverageMutation.mutateAsync({
+                shiftId:
+                    shift.shiftId,
+                request: {
+                    reason:
+                        'CALL_OUT',
+                    notes:
+                        null,
+                },
+            })
+        } catch (error) {
+            console.error(
+                'Unable to mark Shift as Call Out.',
+                error,
+            )
+        }
+    }
 
     function clearFilters() {
         setBranchId('')
@@ -333,10 +408,8 @@ export function LiveOperationsPage() {
                     </h1>
 
                     <p className="mt-1 text-sm text-gray-600">
-                        Monitor active shifts,
-                        attendance exceptions,
-                        tasks, patrols, and
-                        incidents.
+                        Monitor active shifts, attendance exceptions,
+                        tasks, patrols, and incidents.
                     </p>
                 </div>
 
@@ -368,8 +441,7 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setDate(
-                                    event.target
-                                        .value,
+                                    event.target.value,
                                 )
                             }}
                             className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
@@ -385,8 +457,7 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setBranchId(
-                                    event.target
-                                        .value,
+                                    event.target.value,
                                 )
 
                                 // A Client and Location belong to the previous
@@ -404,22 +475,13 @@ export function LiveOperationsPage() {
                                 All branches
                             </option>
 
-                            {(
-                                branchesQuery.data ??
-                                []
-                            ).map(
+                            {(branchesQuery.data ?? []).map(
                                 (branch) => (
                                     <option
-                                        key={
-                                            branch.id
-                                        }
-                                        value={
-                                            branch.id
-                                        }
+                                        key={branch.id}
+                                        value={branch.id}
                                     >
-                                        {
-                                            branch.name
-                                        }
+                                        {branch.name}
                                     </option>
                                 ),
                             )}
@@ -435,8 +497,7 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setClientId(
-                                    event.target
-                                        .value,
+                                    event.target.value,
                                 )
 
                                 // Locations are scoped to the selected Client.
@@ -455,16 +516,10 @@ export function LiveOperationsPage() {
                             {availableClients.map(
                                 (client) => (
                                     <option
-                                        key={
-                                            client.id
-                                        }
-                                        value={
-                                            client.id
-                                        }
+                                        key={client.id}
+                                        value={client.id}
                                     >
-                                        {
-                                            client.name
-                                        }
+                                        {client.name}
                                     </option>
                                 ),
                             )}
@@ -480,8 +535,7 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setLocationId(
-                                    event.target
-                                        .value,
+                                    event.target.value,
                                 )
                             }}
                             disabled={
@@ -497,24 +551,13 @@ export function LiveOperationsPage() {
                                     : 'Select a client first'}
                             </option>
 
-                            {(
-                                locationsQuery.data ??
-                                []
-                            ).map(
-                                (
-                                    location,
-                                ) => (
+                            {(locationsQuery.data ?? []).map(
+                                (location) => (
                                     <option
-                                        key={
-                                            location.id
-                                        }
-                                        value={
-                                            location.id
-                                        }
+                                        key={location.id}
+                                        value={location.id}
                                     >
-                                        {
-                                            location.name
-                                        }
+                                        {location.name}
                                     </option>
                                 ),
                             )}
@@ -530,8 +573,7 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setStatus(
-                                    event.target
-                                        .value as
+                                    event.target.value as
                                         | LiveShiftStatus
                                         | '',
                                 )
@@ -578,8 +620,7 @@ export function LiveOperationsPage() {
                                     event,
                                 ) => {
                                     setSearch(
-                                        event.target
-                                            .value,
+                                        event.target.value,
                                     )
                                 }}
                                 placeholder="Employee, client, location or site..."
@@ -609,15 +650,13 @@ export function LiveOperationsPage() {
                             event,
                         ) => {
                             setExceptionsOnly(
-                                event.target
-                                    .checked,
+                                event.target.checked,
                             )
                         }}
                         className="size-4 rounded border-gray-300"
                     />
 
-                    Show shifts with exceptions
-                    only
+                    Show shifts with exceptions only
                 </label>
             </div>
 
@@ -634,8 +673,7 @@ export function LiveOperationsPage() {
                     ) => {
                         setSummaryFilter(
                             (current) =>
-                                current ===
-                                filter
+                                current === filter
                                     ? null
                                     : filter,
                         )
@@ -666,14 +704,12 @@ export function LiveOperationsPage() {
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
                 {liveQuery.isLoading ? (
                     <div className="p-10 text-center text-sm text-gray-500">
-                        Loading Live
-                        Operations...
+                        Loading Live Operations...
                     </div>
                 ) : liveQuery.isError ? (
                     <div className="p-10 text-center">
                         <p className="text-sm font-medium text-red-700">
-                            Unable to load Live
-                            Operations.
+                            Unable to load Live Operations.
                         </p>
 
                         <button
@@ -686,18 +722,15 @@ export function LiveOperationsPage() {
                             Try again
                         </button>
                     </div>
-                ) : visibleShifts.length ===
-                  0 ? (
+                ) : visibleShifts.length === 0 ? (
                     <div className="p-10 text-center">
                         <p className="font-medium text-gray-900">
                             No shifts found
                         </p>
 
                         <p className="mt-1 text-sm text-gray-500">
-                            There are no shifts
-                            matching the
-                            selected date and
-                            filters.
+                            There are no shifts matching the selected
+                            date and filters.
                         </p>
                     </div>
                 ) : (
@@ -705,6 +738,29 @@ export function LiveOperationsPage() {
                         shifts={
                             visibleShifts
                         }
+                        coverageByShiftId={
+                            coverageByShiftId
+                        }
+                        markingCallOutShiftId={
+                            openCoverageMutation.isPending
+                                ? openCoverageMutation
+                                      .variables
+                                      ?.shiftId ??
+                                  null
+                                : null
+                        }
+                        onMarkAsCallOut={
+                            handleMarkAsCallOut
+                        }
+                        onFindReplacement={(
+                            shift,
+                            coverageCase,
+                        ) => {
+                            setReplacementTarget({
+                                shift,
+                                coverageCase,
+                            })
+                        }}
                         onShiftClick={(
                             shiftId,
                         ) =>
@@ -724,6 +780,22 @@ export function LiveOperationsPage() {
                             .generatedAtUtc,
                     )}
                 </p>
+            )}
+
+            {replacementTarget && (
+                <FindReplacementModal
+                    shift={
+                        replacementTarget.shift
+                    }
+                    coverageCase={
+                        replacementTarget.coverageCase
+                    }
+                    onClose={() => {
+                        setReplacementTarget(
+                            null,
+                        )
+                    }}
+                />
             )}
         </section>
     )
@@ -997,9 +1069,9 @@ function SummaryCard({
             'text-amber-700'
     }
 
-    /**
-     * Preserve severity colors while clearly marking
-     * the currently selected summary filter.
+    /*
+     * Preserve severity colors while clearly marking the
+     * currently selected summary filter.
      */
     const activeClass =
         active
@@ -1068,9 +1140,8 @@ function ExceptionsPanel({
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
-                    Current operational
-                    exceptions requiring
-                    supervisor awareness.
+                    Current operational exceptions requiring supervisor
+                    awareness.
                 </p>
             </div>
 
@@ -1133,6 +1204,24 @@ function ExceptionsPanel({
 
 type LiveOperationsTableProps = {
     shifts: LiveOperationShift[]
+
+    coverageByShiftId: Map<
+        string,
+        CoverageCase
+    >
+
+    markingCallOutShiftId:
+        string | null
+
+    onMarkAsCallOut: (
+        shift: LiveOperationShift,
+    ) => void
+
+    onFindReplacement: (
+        shift: LiveOperationShift,
+        coverageCase: CoverageCase,
+    ) => void
+
     onShiftClick: (
         shiftId: string,
     ) => void
@@ -1140,6 +1229,10 @@ type LiveOperationsTableProps = {
 
 function LiveOperationsTable({
     shifts,
+    coverageByShiftId,
+    markingCallOutShiftId,
+    onMarkAsCallOut,
+    onFindReplacement,
     onShiftClick,
 }: LiveOperationsTableProps) {
     return (
@@ -1169,6 +1262,9 @@ function LiveOperationsTable({
 
                         <th className="px-5 py-3">
                             Status
+                        </th>
+                        <th className="px-5 py-3">
+                            Coverage
                         </th>
                     </tr>
                 </thead>
@@ -1369,11 +1465,474 @@ function LiveOperationsTable({
                                         </div>
                                     )}
                                 </td>
+
+                                <td
+                                    className="px-5 py-4"
+                                    onClick={(
+                                        event,
+                                    ) => {
+                                        event.stopPropagation()
+                                    }}
+                                    onKeyDown={(
+                                        event,
+                                    ) => {
+                                        event.stopPropagation()
+                                    }}
+                                >
+                                    <CoverageActions
+                                        shift={
+                                            shift
+                                        }
+                                        coverageCase={
+                                            coverageByShiftId.get(
+                                                shift.shiftId,
+                                            ) ?? null
+                                        }
+                                        isMarkingCallOut={
+                                            markingCallOutShiftId ===
+                                            shift.shiftId
+                                        }
+                                        onMarkAsCallOut={
+                                            onMarkAsCallOut
+                                        }
+                                        onFindReplacement={
+                                            onFindReplacement
+                                        }
+                                    />
+                                </td>
                             </tr>
                         ),
                     )}
                 </tbody>
             </table>
+        </div>
+    )
+}
+
+type CoverageActionsProps = {
+    shift: LiveOperationShift
+
+    coverageCase:
+        CoverageCase | null
+
+    isMarkingCallOut: boolean
+
+    onMarkAsCallOut: (
+        shift: LiveOperationShift,
+    ) => void
+
+    onFindReplacement: (
+        shift: LiveOperationShift,
+        coverageCase: CoverageCase,
+    ) => void
+}
+
+/**
+ * Displays the Coverage state and actions available for a Live Shift.
+ *
+ * An existing OPEN Coverage Case takes precedence over creating a new one.
+ */
+function CoverageActions({
+    shift,
+    coverageCase,
+    isMarkingCallOut,
+    onMarkAsCallOut,
+    onFindReplacement,
+}: CoverageActionsProps) {
+    if (coverageCase) {
+        return (
+            <div className="space-y-2">
+                <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                    {enumLabel(
+                        coverageCase.reason,
+                    )}
+                </span>
+
+                <div className="text-xs font-medium text-amber-700">
+                    Coverage required
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => {
+                        onFindReplacement(
+                            shift,
+                            coverageCase,
+                        )
+                    }}
+                    className="inline-flex items-center rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-gray-800"
+                >
+                    Find Replacement
+                </button>
+            </div>
+        )
+    }
+
+    if (!shift.employeeId) {
+        return (
+            <span className="text-xs text-gray-500">
+                Unassigned
+            </span>
+        )
+    }
+
+    if (
+        shift.liveStatus ===
+        'COMPLETED'
+    ) {
+        return (
+            <span className="text-xs text-gray-400">
+                —
+            </span>
+        )
+    }
+
+    return (
+        <button
+            type="button"
+            disabled={
+                isMarkingCallOut
+            }
+            onClick={() => {
+                onMarkAsCallOut(
+                    shift,
+                )
+            }}
+            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+            {isMarkingCallOut
+                ? 'Marking...'
+                : 'Mark as Call Out'}
+        </button>
+    )
+}
+
+type FindReplacementModalProps = {
+    shift: LiveOperationShift
+    coverageCase: CoverageCase
+    onClose: () => void
+}
+
+/**
+ * Allows Dispatch to select an ACTIVE Employee as the replacement for an
+ * OPEN Coverage Case.
+ *
+ * Employees are loaded using the Coverage Case Branch so the selector stays
+ * within the operational scope of the affected Shift.
+ */
+function FindReplacementModal({
+    shift,
+    coverageCase,
+    onClose,
+}: FindReplacementModalProps) {
+    const employeesQuery =
+        useEmployees(
+            coverageCase.branchId,
+        )
+
+    const assignReplacementMutation =
+        useAssignCoverageReplacement()
+
+    const [
+        selectedEmployeeId,
+        setSelectedEmployeeId,
+    ] = useState('')
+
+    const [
+        search,
+        setSearch,
+    ] = useState('')
+
+    /**
+     * Only ACTIVE Employees are eligible for selection in the UI.
+     *
+     * The original Employee is excluded because assigning the same Employee
+     * would not resolve the Coverage Case. The backend remains authoritative
+     * for overlap and assignment validation.
+     */
+    const availableEmployees =
+        useMemo(
+            () => {
+                const term =
+                    search
+                        .trim()
+                        .toLowerCase()
+
+                return (
+                    employeesQuery.data ??
+                    []
+                )
+                    .filter(
+                        (employee) =>
+                            employee.status ===
+                                'ACTIVE' &&
+                            employee.id !==
+                                coverageCase.originalEmployeeId,
+                    )
+                    .filter(
+                        (employee) => {
+                            if (!term) {
+                                return true
+                            }
+
+                            return [
+                                employee.firstName,
+                                employee.lastName,
+                                employee.employeeNumber,
+                            ].some(
+                                (value) =>
+                                    value
+                                        .toLowerCase()
+                                        .includes(
+                                            term,
+                                        ),
+                            )
+                        },
+                    )
+            },
+            [
+                employeesQuery.data,
+                coverageCase.originalEmployeeId,
+                search,
+            ],
+        )
+
+    async function handleAssign() {
+        if (
+            !selectedEmployeeId ||
+            assignReplacementMutation.isPending
+        ) {
+            return
+        }
+
+        try {
+            await assignReplacementMutation.mutateAsync({
+                coverageCaseId:
+                    coverageCase.id,
+                request: {
+                    replacementEmployeeId:
+                        selectedEmployeeId,
+                },
+            })
+
+            onClose()
+        } catch (error) {
+            console.error(
+                'Unable to assign Coverage replacement.',
+                error,
+            )
+        }
+    }
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-4"
+            onMouseDown={(
+                event,
+            ) => {
+                if (
+                    event.target ===
+                    event.currentTarget
+                ) {
+                    onClose()
+                }
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="find-replacement-title"
+                className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-xl"
+            >
+                <div className="border-b border-gray-200 px-6 py-5">
+                    <div className="flex items-start justify-between gap-4">
+                        <div>
+                            <h2
+                                id="find-replacement-title"
+                                className="text-lg font-semibold text-gray-900"
+                            >
+                                Find Replacement
+                            </h2>
+
+                            <p className="mt-1 text-sm text-gray-500">
+                                {shift.clientName}
+                                {' · '}
+                                {shift.siteName ??
+                                    shift.locationName}
+                                {' · '}
+                                {formatLocalTime(
+                                    shift.scheduledStartLocalDateTime,
+                                )}
+                                {' – '}
+                                {formatLocalTime(
+                                    shift.scheduledEndLocalDateTime,
+                                )}
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            disabled={
+                                assignReplacementMutation.isPending
+                            }
+                            className="rounded-lg px-2 py-1 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+
+                <div className="space-y-4 px-6 py-5">
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+                        <div className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                            Coverage reason
+                        </div>
+                        <div className="mt-1 text-sm font-medium text-amber-900">
+                            {enumLabel(
+                                coverageCase.reason,
+                            )}
+                        </div>
+                    </div>
+
+                    <label className="block text-sm font-medium text-gray-700">
+                        Search employees
+                        <input
+                            value={search}
+                            onChange={(
+                                event,
+                            ) => {
+                                setSearch(
+                                    event.target.value,
+                                )
+                            }}
+                            placeholder="Name or employee number..."
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
+                        />
+                    </label>
+
+                    <div className="max-h-72 overflow-y-auto rounded-lg border border-gray-200">
+                        {employeesQuery.isLoading ? (
+                            <div className="p-6 text-center text-sm text-gray-500">
+                                Loading employees...
+                            </div>
+                        ) : employeesQuery.isError ? (
+                            <div className="p-6 text-center text-sm text-red-700">
+                                Unable to load employees.
+                            </div>
+                        ) : availableEmployees.length ===
+                          0 ? (
+                            <div className="p-6 text-center text-sm text-gray-500">
+                                No active replacement employees found.
+                            </div>
+                        ) : (
+                            <div className="divide-y divide-gray-100">
+                                {availableEmployees.map(
+                                    (
+                                        employee,
+                                    ) => {
+                                        const selected =
+                                            selectedEmployeeId ===
+                                            employee.id
+
+                                        return (
+                                            <button
+                                                key={
+                                                    employee.id
+                                                }
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedEmployeeId(
+                                                        employee.id,
+                                                    )
+                                                }}
+                                                className={[
+                                                    'flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition',
+                                                    selected
+                                                        ? 'bg-gray-100'
+                                                        : 'hover:bg-gray-50',
+                                                ].join(
+                                                    ' ',
+                                                )}
+                                            >
+                                                <div>
+                                                    <div className="font-medium text-gray-900">
+                                                        {
+                                                            employee.firstName
+                                                        }{' '}
+                                                        {
+                                                            employee.lastName
+                                                        }
+                                                    </div>
+                                                    <div className="mt-0.5 text-xs text-gray-500">
+                                                        #
+                                                        {
+                                                            employee.employeeNumber
+                                                        }
+                                                    </div>
+                                                </div>
+
+                                                <span
+                                                    className={[
+                                                        'inline-flex size-5 items-center justify-center rounded-full border',
+                                                        selected
+                                                            ? 'border-gray-900 bg-gray-900 text-white'
+                                                            : 'border-gray-300 bg-white',
+                                                    ].join(
+                                                        ' ',
+                                                    )}
+                                                    aria-hidden="true"
+                                                >
+                                                    {selected
+                                                        ? '✓'
+                                                        : ''}
+                                                </span>
+                                            </button>
+                                        )
+                                    },
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {assignReplacementMutation.isError && (
+                        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                            Unable to assign this Employee as the replacement.
+                            The Employee may have a scheduling conflict or the
+                            Coverage Case may no longer be open.
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        disabled={
+                            assignReplacementMutation.isPending
+                        }
+                        className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            void handleAssign()
+                        }}
+                        disabled={
+                            !selectedEmployeeId ||
+                            assignReplacementMutation.isPending
+                        }
+                        className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {assignReplacementMutation.isPending
+                            ? 'Assigning...'
+                            : 'Assign Replacement'}
+                    </button>
+                </div>
+            </div>
         </div>
     )
 }
@@ -1447,8 +2006,7 @@ function ExceptionBadge({
     severity,
     message,
 }: {
-    severity:
-        LiveOperationExceptionSeverity
+    severity: LiveOperationExceptionSeverity
     message: string
 }) {
     const classes: Record<

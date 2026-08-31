@@ -1,0 +1,150 @@
+import {
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query'
+
+import {
+    assignCoverageReplacement,
+    cancelCoverageCase,
+    getOpenCoverageCases,
+    openCoverageCase,
+} from '../api/coverageApi'
+
+import type {
+    AssignCoverageReplacementRequest,
+    OpenCoverageCaseRequest,
+} from '../types'
+import {
+    liveOperationsKeys,
+} from '../../live/hooks/useLiveOperations'
+/**
+ * React Query keys owned by the Coverage module.
+ */
+export const coverageKeys = {
+    all: ['operations', 'coverage'] as const,
+
+    open: () =>
+        [
+            ...coverageKeys.all,
+            'open',
+        ] as const,
+}
+
+/**
+ * Loads all currently OPEN Coverage Cases.
+ */
+export function useOpenCoverageCases() {
+    return useQuery({
+        queryKey:
+            coverageKeys.open(),
+
+        queryFn:
+            getOpenCoverageCases,
+
+        refetchInterval:
+            30_000,
+    })
+}
+
+type OpenCoverageVariables = {
+    shiftId: string
+    request: OpenCoverageCaseRequest
+}
+
+/**
+ * Opens a Coverage workflow for a Shift.
+ */
+export function useOpenCoverageCase() {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            shiftId,
+            request,
+        }: OpenCoverageVariables) =>
+            openCoverageCase(
+                shiftId,
+                request,
+            ),
+
+        onSuccess: () => {
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.open(),
+            })
+        },
+    })
+}
+
+type AssignReplacementVariables = {
+    coverageCaseId: string
+    request: AssignCoverageReplacementRequest
+}
+
+/**
+ * Assigns a replacement Employee and refreshes Coverage state.
+ */
+export function useAssignCoverageReplacement() {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            coverageCaseId,
+            request,
+        }: AssignReplacementVariables) =>
+            assignCoverageReplacement(
+                coverageCaseId,
+                request,
+            ),
+
+        onSuccess: () => {
+            /**
+             * The assigned Coverage Case is no longer OPEN,
+             * so refresh the Coverage projection.
+             */
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.open(),
+            })
+
+            /**
+             * Assigning a replacement changes ShiftsTable.employeeId.
+             *
+             * Live Operations must refresh immediately so the dashboard
+             * displays the replacement Employee without waiting for the
+             * automatic polling interval.
+             */
+            queryClient.invalidateQueries({
+                queryKey:
+                    liveOperationsKeys.all,
+            })
+        },
+    })
+}
+
+/**
+ * Cancels an OPEN Coverage Case.
+ */
+export function useCancelCoverageCase() {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: (
+            coverageCaseId: string,
+        ) =>
+            cancelCoverageCase(
+                coverageCaseId,
+            ),
+
+        onSuccess: () => {
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.open(),
+            })
+        },
+    })
+}
