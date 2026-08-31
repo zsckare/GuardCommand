@@ -59,6 +59,9 @@ dependencies {
     implementation("net.sf.jasperreports:jasperreports-fonts:6.16.0")
     implementation("net.sf.jasperreports:jasperreports-functions:6.16.0")
 
+
+    implementation("net.datafaker:datafaker:2.7.0")
+
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
 }

@@ -70,6 +70,8 @@ import com.modules.mobile.schedule.MobileScheduleService
 import com.modules.mobile.schedule.mobileScheduleRoutes
 import com.modules.dar.DarRepository
 import com.modules.dar.LocalDarFileStorage
+import com.modules.dev.DevelopmentEmployeeSeederService
+import com.modules.dev.developmentEmployeeSeederRoutes
 import com.modules.incidents.IncidentReportRepository
 import com.modules.incidents.LocalIncidentReportFileStorage
 import com.modules.operations.coverage.CoverageRepository
@@ -1102,6 +1104,30 @@ fun Application.configureRouting() {
             branchScopeService =
                 branchScopeService,
         )
+
+    val developmentEmployeeSeederService =
+        DevelopmentEmployeeSeederService(
+            companyRepository =
+                companyRepository,
+
+            branchRepository =
+                branchRepository,
+
+            employeeService =
+                employeeService,
+
+            employeeRepository =
+                employeeRepository,
+
+            branchAccessRepository =
+                employeeBranchAccessRepository,
+
+            credentialsRepository =
+                credentialsRepository,
+
+            passwordHasher =
+                passwordHasher,
+        )
     /*
      * Routes.
      */
@@ -1405,6 +1431,13 @@ fun Application.configureRouting() {
                 branchScopeService,
             realtimeHub =
                 scheduleRealtimeHub,
+        )
+        developmentEmployeeSeederRoutes(
+            service =
+                developmentEmployeeSeederService,
+
+            isDevelopment =
+                true,
         )
     }
 }
