@@ -8,6 +8,19 @@ import {
 } from 'react-router-dom'
 
 import {
+    useFeedback,
+} from '../../../components/ui/FeedbackProvider'
+
+import {
+    getApiErrorMessage,
+} from '../../../schedule/api/getApiErrorMessage'
+
+import {
+    useClockInShift,
+    useClockOutShift,
+} from '../../../schedule/hooks/useShiftAttendanceActions'
+
+import {
     useBranches,
 } from '../../../branches/hooks/useBranches'
 
@@ -696,10 +709,21 @@ export function LiveOperationsPage() {
                                 `/operations/shift-activity/${shiftId}`,
                             )
                         }
+                        onOperationClick={(
+                            shiftId,
+                            tab,
+                        ) =>
+                            navigate(
+                                `/operations/shift-activity/${shiftId}?tab=${tab}`,
+                            )
+                        }
                         onOpenCoverage={() => {
                             navigate(
                                 '/operations/coverage',
                             )
+                        }}
+                        onAttendanceChanged={async () => {
+                            await liveQuery.refetch()
                         }}
                     />
                 )}
@@ -1127,14 +1151,27 @@ type LiveOperationsTableProps = {
         shiftId: string,
     ) => void
 
+    onOperationClick: (
+        shiftId: string,
+        tab:
+            | 'tasks'
+            | 'patrols'
+            | 'incidents',
+    ) => void
+
     onOpenCoverage: () => void
+
+    onAttendanceChanged: () =>
+        void | Promise<void>
 }
 
 function LiveOperationsTable({
     shifts,
     coverageByShiftId,
     onShiftClick,
+    onOperationClick,
     onOpenCoverage,
+    onAttendanceChanged,
 }: LiveOperationsTableProps) {
     return (
         <div className="overflow-x-auto">
@@ -1287,60 +1324,98 @@ function LiveOperationsTable({
                                     </td>
 
                                     <td className="px-5 py-4 text-xs text-gray-600">
-                                        <div>
-                                            Tasks{' '}
-                                            {
+                                        <OperationLink
+                                            label="Tasks"
+                                            value={`${shift.tasks.completed}/${shift.tasks.total}`}
+                                            detail={
                                                 shift.tasks
-                                                    .completed
+                                                    .overdue >
+                                                0
+                                                    ? `${shift.tasks.overdue} overdue`
+                                                    : null
                                             }
-                                            /
-                                            {
+                                            attention={
                                                 shift.tasks
-                                                    .total
+                                                    .overdue >
+                                                0
                                             }
-
-                                            {shift.tasks
-                                                .overdue >
-                                                0 &&
-                                                ` · ${shift.tasks.overdue} overdue`}
-                                        </div>
-
-                                        <div className="mt-1">
-                                            Patrols{' '}
-                                            {
-                                                shift
-                                                    .patrols
-                                                    .completed
+                                            disabled={
+                                                shift.tasks
+                                                    .total ===
+                                                0
                                             }
-                                            /
-                                            {
-                                                shift
-                                                    .patrols
-                                                    .total
+                                            onClick={() =>
+                                                onOperationClick(
+                                                    shift.shiftId,
+                                                    'tasks',
+                                                )
                                             }
+                                        />
 
-                                            {shift.patrols
-                                                .missed >
-                                                0 &&
-                                                ` · ${shift.patrols.missed} missed`}
-                                        </div>
-
-                                        <div className="mt-1">
-                                            Incidents{' '}
-                                            {
-                                                shift
-                                                    .incidents
-                                                    .total
+                                        <OperationLink
+                                            label="Patrols"
+                                            value={`${shift.patrols.completed}/${shift.patrols.total}`}
+                                            detail={
+                                                shift.patrols
+                                                    .missed >
+                                                0
+                                                    ? `${shift.patrols.missed} missed`
+                                                    : null
                                             }
+                                            attention={
+                                                shift.patrols
+                                                    .missed >
+                                                0
+                                            }
+                                            disabled={
+                                                shift.patrols
+                                                    .total ===
+                                                0
+                                            }
+                                            onClick={() =>
+                                                onOperationClick(
+                                                    shift.shiftId,
+                                                    'patrols',
+                                                )
+                                            }
+                                        />
 
-                                            {shift.incidents
-                                                .highestSeverity &&
-                                                ` · ${enumLabel(
+                                        <OperationLink
+                                            label="Incidents"
+                                            value={
+                                                String(
                                                     shift
                                                         .incidents
-                                                        .highestSeverity,
-                                                )}`}
-                                        </div>
+                                                        .total,
+                                                )
+                                            }
+                                            detail={
+                                                shift.incidents
+                                                    .highestSeverity
+                                                    ? enumLabel(
+                                                        shift
+                                                            .incidents
+                                                            .highestSeverity,
+                                                    )
+                                                    : null
+                                            }
+                                            attention={
+                                                shift.incidents
+                                                    .total >
+                                                0
+                                            }
+                                            disabled={
+                                                shift.incidents
+                                                    .total ===
+                                                0
+                                            }
+                                            onClick={() =>
+                                                onOperationClick(
+                                                    shift.shiftId,
+                                                    'incidents',
+                                                )
+                                            }
+                                        />
                                     </td>
 
                                     <td className="px-5 py-4">
@@ -1370,7 +1445,7 @@ function LiveOperationsTable({
                                         )}
 
                                         <div className="mt-3">
-                                            <ShiftCoverageActions
+                                            <ShiftQuickActions
                                                 shift={
                                                     shift
                                                 }
@@ -1379,6 +1454,9 @@ function LiveOperationsTable({
                                                 }
                                                 onOpenCoverage={
                                                     onOpenCoverage
+                                                }
+                                                onAttendanceChanged={
+                                                    onAttendanceChanged
                                                 }
                                             />
                                         </div>
@@ -1393,7 +1471,86 @@ function LiveOperationsTable({
     )
 }
 
-type ShiftCoverageActionsProps = {
+/**
+ * Compact navigation control for one operational module on a Shift.
+ *
+ * The entire Live Operations row opens the Shift Activity overview. These
+ * controls intentionally stop propagation so supervisors can jump directly to
+ * Tasks, Patrols or Incidents without first opening the general overview.
+ */
+function OperationLink({
+    label,
+    value,
+    detail,
+    attention,
+    disabled,
+    onClick,
+}: {
+    label: string
+    value: string
+    detail: string | null
+    attention: boolean
+    disabled: boolean
+    onClick: () => void
+}) {
+    if (disabled) {
+        return (
+            <div className="mt-1 first:mt-0">
+                <span>
+                    {label}{' '}
+                    {value}
+                </span>
+            </div>
+        )
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={(
+                event,
+            ) => {
+                /*
+                 * The parent table row is also navigable. This action owns the
+                 * click and must not fall through to the overview route.
+                 */
+                event.stopPropagation()
+                onClick()
+            }}
+            onKeyDown={(
+                event,
+            ) => {
+                event.stopPropagation()
+            }}
+            className={[
+                'block rounded px-1.5 py-0.5 text-left transition',
+                '-mx-1.5 mt-0.5 first:mt-0',
+                'hover:bg-gray-100 hover:text-gray-900',
+                'focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-1',
+                attention
+                    ? 'font-medium text-amber-700'
+                    : 'text-gray-600',
+            ].join(
+                ' ',
+            )}
+            title={`Open ${label}`}
+        >
+            <span>
+                {label}{' '}
+                {value}
+            </span>
+
+            {detail && (
+                <span>
+                    {' · '}
+                    {detail}
+                </span>
+            )}
+        </button>
+    )
+}
+
+type ShiftQuickActionsProps = {
     shift: LiveOperationShift
 
     coverageCase:
@@ -1401,58 +1558,73 @@ type ShiftCoverageActionsProps = {
         | undefined
 
     onOpenCoverage: () => void
+
+    onAttendanceChanged: () =>
+        void | Promise<void>
 }
 
 /**
- * Operational Coverage actions exposed by Live Operations.
+ * Quick supervisor actions for a Shift in Live Operations.
  *
- * There are two different supervisor decisions:
+ * Attendance actions reuse the same administrative Schedule endpoints used by
+ * Schedule itself. The backend remains authoritative for server timestamps,
+ * active-break validation, audit source and Shift lifecycle changes.
  *
- * CALL_OUT
- * The assigned Employee reports before the Shift that they will not
- * be able to work it.
- *
- * REPLACEMENT_REQUIRED / No Show
- * The Employee was expected to be working already, has not Clocked In,
- * and the supervisor explicitly determines that a replacement is needed.
- *
- * Both actions open a Coverage workflow. Dispatch / Coverage remains
- * responsible for selecting and assigning the replacement Employee.
+ * Coverage actions remain owned by the Coverage module. Live Operations only
+ * exposes the decisions a supervisor can make from the current Shift state.
  */
-function ShiftCoverageActions({
+function ShiftQuickActions({
     shift,
     coverageCase,
     onOpenCoverage,
-}: ShiftCoverageActionsProps) {
+    onAttendanceChanged,
+}: ShiftQuickActionsProps) {
+    const {
+        notify,
+        confirm,
+    } = useFeedback()
+
+    const clockInMutation =
+        useClockInShift()
+
+    const clockOutMutation =
+        useClockOutShift()
+
     /**
-     * Generic Coverage mutation.
-     *
-     * Used for CALL_OUT because Live Operations explicitly supplies
-     * the Coverage reason.
+     * Generic Coverage mutation used for CALL_OUT.
      */
     const openCoverageMutation =
         useOpenCoverageCase()
 
     /**
-     * Specialized mutation for a confirmed No Show.
-     *
-     * This opens a REPLACEMENT_REQUIRED Coverage Case.
+     * Specialized Coverage mutation used when a supervisor confirms No Show.
      */
     const requireReplacementMutation =
         useRequireShiftReplacement()
 
-    /**
-     * employeeId is the authoritative indication that this Shift currently
-     * has an Employee assigned.
-     */
     const hasAssignedEmployee =
         Boolean(shift.employeeId)
 
     /**
-     * A Call Out represents an assigned Employee notifying Operations
-     * before the Shift starts that they cannot work it.
-     *
-     * For V1 this action is available only while the Shift is UPCOMING.
+     * Clock In is intentionally exposed only for the operational exception
+     * where the employee should already be working but no Clock In exists.
+     */
+    const canClockIn =
+        shift.liveStatus ===
+            'MISSING_CLOCK_IN' &&
+        hasAssignedEmployee
+
+    /**
+     * Clock Out is exposed when the scheduled Shift has ended but the employee
+     * still has no Clock Out recorded.
+     */
+    const canClockOut =
+        shift.liveStatus ===
+            'MISSING_CLOCK_OUT' &&
+        hasAssignedEmployee
+
+    /**
+     * A Call Out is a pre-Shift operational decision.
      */
     const canMarkCallOut =
         shift.liveStatus ===
@@ -1461,10 +1633,8 @@ function ShiftCoverageActions({
         !coverageCase
 
     /**
-     * Missing Clock In is detected automatically.
-     *
-     * A supervisor must explicitly confirm the No Show before opening
-     * REPLACEMENT_REQUIRED Coverage.
+     * Missing Clock In is detected automatically, but No Show must remain an
+     * explicit supervisor decision before opening REPLACEMENT_REQUIRED.
      */
     const canMarkNoShow =
         shift.liveStatus ===
@@ -1472,89 +1642,236 @@ function ShiftCoverageActions({
         hasAssignedEmployee &&
         !coverageCase
 
-    const isMutationPending =
+    const attendancePending =
+        clockInMutation.isPending ||
+        clockOutMutation.isPending
+
+    const coveragePending =
         openCoverageMutation.isPending ||
         requireReplacementMutation.isPending
 
+    async function handleClockIn() {
+        const confirmed =
+            await confirm({
+                title:
+                    'Clock in this employee?',
+                description:
+                    'Clock In will be recorded now using the server time.',
+                confirmLabel:
+                    'Clock In',
+            })
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+            await clockInMutation
+                .mutateAsync(
+                    shift.shiftId,
+                )
+
+            await onAttendanceChanged()
+
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Employee clocked in',
+                message:
+                    'Clock In was recorded from Live Operations.',
+            })
+        } catch (error) {
+            notify({
+                tone:
+                    'error',
+                title:
+                    'Unable to clock in',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'Clock In could not be recorded.',
+                    ),
+            })
+        }
+    }
+
+    async function handleClockOut() {
+        const confirmed =
+            await confirm({
+                title:
+                    'Clock out this employee?',
+                description:
+                    'Clock Out will be recorded now using the server time.',
+                confirmLabel:
+                    'Clock Out',
+            })
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+            await clockOutMutation
+                .mutateAsync(
+                    shift.shiftId,
+                )
+
+            await onAttendanceChanged()
+
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Employee clocked out',
+                message:
+                    'Clock Out was recorded from Live Operations.',
+            })
+        } catch (error) {
+            notify({
+                tone:
+                    'error',
+                title:
+                    'Unable to clock out',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'Clock Out could not be recorded.',
+                    ),
+            })
+        }
+    }
+
     /**
-     * Opens a CALL_OUT Coverage Case.
-     *
-     * The existing Shift assignment remains unchanged until Dispatch
-     * selects and assigns the replacement Employee.
+     * Opens a CALL_OUT Coverage Case. The Shift assignment remains unchanged
+     * until Dispatch selects a replacement.
      */
     async function handleMarkCallOut() {
-        await openCoverageMutation.mutateAsync(
-            {
-                shiftId:
-                    shift.shiftId,
+        try {
+            await openCoverageMutation
+                .mutateAsync({
+                    shiftId:
+                        shift.shiftId,
 
-                request: {
-                    reason:
-                        'CALL_OUT',
+                    request: {
+                        reason:
+                            'CALL_OUT',
 
-                    notes:
-                        'Marked as Call Out from Live Operations.',
-                },
-            },
-        )
+                        notes:
+                            'Marked as Call Out from Live Operations.',
+                    },
+                })
+        } catch {
+            /*
+             * The mutation error is rendered directly beside the action.
+             */
+        }
     }
 
     /**
-     * Opens a REPLACEMENT_REQUIRED Coverage Case for a confirmed No Show.
+     * Opens REPLACEMENT_REQUIRED for a supervisor-confirmed No Show.
      */
     async function handleMarkNoShow() {
-        await requireReplacementMutation.mutateAsync(
-            {
-                shiftId:
-                    shift.shiftId,
+        try {
+            await requireReplacementMutation
+                .mutateAsync({
+                    shiftId:
+                        shift.shiftId,
 
-                notes:
-                    'Marked as No Show from Live Operations.',
-            },
+                    notes:
+                        'Marked as No Show from Live Operations.',
+                })
+        } catch {
+            /*
+             * The mutation error is rendered directly beside the action.
+             */
+        }
+    }
+
+    const hasAnyAction =
+        canClockIn ||
+        canClockOut ||
+        canMarkCallOut ||
+        canMarkNoShow ||
+        Boolean(coverageCase)
+
+    if (!hasAnyAction) {
+        return (
+            <span className="text-xs text-gray-400">
+                —
+            </span>
         )
     }
 
-    /**
-     * Once Coverage already exists, Dispatch / Coverage owns the
-     * replacement workflow.
-     */
-    if (coverageCase) {
-        return (
-            <button
-                type="button"
-                onClick={(
-                    event,
-                ) => {
-                    event.stopPropagation()
-
-                    onOpenCoverage()
-                }}
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-            >
-                Coverage Required
-            </button>
-        )
-    }
-
-    /**
-     * UPCOMING + assigned Employee:
-     * the supervisor can record a Call Out.
-     */
-    if (canMarkCallOut) {
-        return (
-            <div>
+    return (
+        <div className="flex max-w-56 flex-wrap gap-2">
+            {canClockIn && (
                 <button
                     type="button"
                     disabled={
-                        isMutationPending
+                        attendancePending
                     }
                     onClick={(
                         event,
                     ) => {
-                        /**
-                         * The parent row navigates to Shift Activity,
-                         * so this action must not bubble into the row.
-                         */
+                        event.stopPropagation()
+
+                        void handleClockIn()
+                    }}
+                    className="rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {clockInMutation.isPending
+                        ? 'Clocking In...'
+                        : 'Clock In'}
+                </button>
+            )}
+
+            {canClockOut && (
+                <button
+                    type="button"
+                    disabled={
+                        attendancePending
+                    }
+                    onClick={(
+                        event,
+                    ) => {
+                        event.stopPropagation()
+
+                        void handleClockOut()
+                    }}
+                    className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {clockOutMutation.isPending
+                        ? 'Clocking Out...'
+                        : 'Clock Out'}
+                </button>
+            )}
+
+            {coverageCase && (
+                <button
+                    type="button"
+                    onClick={(
+                        event,
+                    ) => {
+                        event.stopPropagation()
+
+                        onOpenCoverage()
+                    }}
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                    Coverage Required
+                </button>
+            )}
+
+            {canMarkCallOut && (
+                <button
+                    type="button"
+                    disabled={
+                        coveragePending
+                    }
+                    onClick={(
+                        event,
+                    ) => {
                         event.stopPropagation()
 
                         void handleMarkCallOut()
@@ -1565,27 +1882,13 @@ function ShiftCoverageActions({
                         ? 'Marking...'
                         : 'Mark as Call Out'}
                 </button>
+            )}
 
-                {openCoverageMutation.isError && (
-                    <p className="mt-1 max-w-40 text-xs text-red-600">
-                        Unable to create Coverage.
-                    </p>
-                )}
-            </div>
-        )
-    }
-
-    /**
-     * MISSING_CLOCK_IN + assigned Employee:
-     * the supervisor can confirm a No Show.
-     */
-    if (canMarkNoShow) {
-        return (
-            <div>
+            {canMarkNoShow && (
                 <button
                     type="button"
                     disabled={
-                        isMutationPending
+                        coveragePending
                     }
                     onClick={(
                         event,
@@ -1600,20 +1903,20 @@ function ShiftCoverageActions({
                         ? 'Marking...'
                         : 'Mark as No Show'}
                 </button>
+            )}
 
-                {requireReplacementMutation.isError && (
-                    <p className="mt-1 max-w-40 text-xs text-red-600">
-                        Unable to create Coverage.
-                    </p>
-                )}
-            </div>
-        )
-    }
+            {openCoverageMutation.isError && (
+                <p className="basis-full text-xs text-red-600">
+                    Unable to create Coverage.
+                </p>
+            )}
 
-    return (
-        <span className="text-xs text-gray-400">
-            —
-        </span>
+            {requireReplacementMutation.isError && (
+                <p className="basis-full text-xs text-red-600">
+                    Unable to create Coverage.
+                </p>
+            )}
+        </div>
     )
 }
 
