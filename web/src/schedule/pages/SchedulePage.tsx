@@ -25,6 +25,10 @@ import {
 } from '../components/ReassignShiftModal'
 
 import {
+    ScheduleCoverageReplacementModal,
+} from '../components/ScheduleCoverageReplacementModal'
+
+import {
     useUpdateShift,
 } from '../hooks/useUpdateShift'
 
@@ -148,6 +152,14 @@ import {
 import {
     createShiftTask,
 } from '../api/shiftTasks'
+
+import {
+    useOpenCoverageCases,
+} from '../../operations/coverage/hooks/useCoverage'
+
+import type {
+    CoverageBoardItem,
+} from '../../operations/coverage/types'
 
 
 
@@ -433,6 +445,20 @@ export function SchedulePage() {
         null,
     )
 
+    /*
+     * ------------------------------------------------
+     * Schedule -> Coverage
+     * ------------------------------------------------
+     *
+     * Selected Shift whose operational Coverage need is being resolved.
+     */
+    const [
+        coverageShift,
+        setCoverageShift,
+    ] = useState<Shift | null>(
+        null,
+    )
+
     const shiftSeriesQuery =
         useShiftSeries(
             editShift
@@ -562,6 +588,24 @@ export function SchedulePage() {
     const shifts =
         shiftsQuery.data ??
         []
+
+    /*
+     * Coverage is loaded once for Schedule so Shift cards can identify both
+     * implicit UNASSIGNED work and persisted CALL_OUT / REPLACEMENT_REQUIRED
+     * cases without issuing a request per card.
+     */
+    const coverageQuery =
+        useOpenCoverageCases()
+
+    const openCoverageCases =
+        coverageQuery.data ??
+        []
+
+    const coverageShiftIds =
+        openCoverageCases.map(
+            (coverageCase) =>
+                coverageCase.shiftId,
+        )
 
     const activeShiftCount =
         shifts.filter(
@@ -2465,6 +2509,10 @@ export function SchedulePage() {
                                     shifts
                                 }
 
+                                coverageShiftIds={
+                                    coverageShiftIds
+                                }
+
                                 employeeFilterId={
                                     schedule
                                         .filters
@@ -2508,6 +2556,14 @@ export function SchedulePage() {
                                     updateShift.reset()
 
                                     setReassignShift(
+                                        shift,
+                                    )
+                                }}
+
+                                onFindReplacement={(
+                                    shift,
+                                ) => {
+                                    setCoverageShift(
                                         shift,
                                     )
                                 }}
@@ -2621,6 +2677,46 @@ export function SchedulePage() {
                         }
                     />
                 )}
+
+            {/* Schedule -> Coverage Replacement Modal */}
+
+            {coverageShift && (
+                <ScheduleCoverageReplacementModal
+                    shift={
+                        coverageShift
+                    }
+
+                    coverageCase={
+                        findCoverageCaseForShift(
+                            openCoverageCases,
+                            coverageShift.id,
+                        )
+                    }
+
+                    onClose={() => {
+                        setCoverageShift(
+                            null,
+                        )
+                    }}
+
+                    onAssigned={async () => {
+                        await shiftsQuery.refetch()
+
+                        setCoverageShift(
+                            null,
+                        )
+
+                        notify({
+                            tone:
+                                'success',
+                            title:
+                                'Coverage resolved',
+                            message:
+                                'The replacement Employee was assigned successfully.',
+                        })
+                    }}
+                />
+            )}
 
             {/* Quick Employee Reassignment Modal */}
 
@@ -2962,4 +3058,21 @@ function formatGroupBy(
         case 'site':
             return 'Site'
     }
+}
+
+/**
+ * Finds the persisted/implicit Coverage board item associated with a Shift.
+ *
+ * UNASSIGNED Shifts can still resolve correctly when the board item has no ID;
+ * the modal uses the dedicated unassigned assignment endpoint in that case.
+ */
+function findCoverageCaseForShift(
+    coverageCases: CoverageBoardItem[],
+    shiftId: string,
+): CoverageBoardItem | null {
+    return coverageCases.find(
+        (coverageCase) =>
+            coverageCase.shiftId ===
+            shiftId,
+    ) ?? null
 }

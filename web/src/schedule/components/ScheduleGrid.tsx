@@ -73,6 +73,9 @@ type ScheduleGridProps = {
     shifts:
         Shift[]
 
+    coverageShiftIds:
+        string[]
+
     employeeFilterId:
         string | null
 
@@ -86,6 +89,10 @@ type ScheduleGridProps = {
     ) => void
 
     onReassignEmployee: (
+        shift: Shift,
+    ) => void
+
+    onFindReplacement: (
         shift: Shift,
     ) => void
 
@@ -158,10 +165,12 @@ export function ScheduleGrid({
     locations,
     sites,
     shifts,
+    coverageShiftIds,
     employeeFilterId,
     onCreateShift,
     onEditShift,
     onReassignEmployee,
+    onFindReplacement,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -289,6 +298,10 @@ export function ScheduleGrid({
                                 sites
                             }
 
+                            coverageShiftIds={
+                                coverageShiftIds
+                            }
+
                             onCreateShift={
                                 onCreateShift
                             }
@@ -299,6 +312,10 @@ export function ScheduleGrid({
 
                             onReassignEmployee={
                                 onReassignEmployee
+                            }
+
+                            onFindReplacement={
+                                onFindReplacement
                             }
 
                             onClockInShift={
@@ -486,9 +503,11 @@ function ScheduleGroupSection({
     clients,
     locations,
     sites,
+    coverageShiftIds,
     onCreateShift,
     onEditShift,
     onReassignEmployee,
+    onFindReplacement,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -528,6 +547,9 @@ function ScheduleGroupSection({
     sites:
         Site[]
 
+    coverageShiftIds:
+        string[]
+
     onCreateShift: (
         context:
             ScheduleCreateShiftContext,
@@ -540,6 +562,8 @@ function ScheduleGroupSection({
     onReassignEmployee: (
         shift: Shift,
     ) => void
+
+    onFindReplacement: (shift: Shift) => void
 
     onClockInShift: (shift: Shift) => void
     onClockOutShift: (shift: Shift) => void
@@ -639,6 +663,10 @@ function ScheduleGroupSection({
                             sites
                         }
 
+                        coverageShiftIds={
+                            coverageShiftIds
+                        }
+
                         onCreateShift={
                             onCreateShift
                         }
@@ -649,6 +677,10 @@ function ScheduleGroupSection({
 
                         onReassignEmployee={
                             onReassignEmployee
+                        }
+
+                        onFindReplacement={
+                            onFindReplacement
                         }
 
                         onClockInShift={
@@ -728,9 +760,11 @@ function ScheduleEmployeeRowView({
     clients,
     locations,
     sites,
+    coverageShiftIds,
     onCreateShift,
     onEditShift,
     onReassignEmployee,
+    onFindReplacement,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -767,6 +801,9 @@ function ScheduleEmployeeRowView({
     sites:
         Site[]
 
+    coverageShiftIds:
+        string[]
+
     onCreateShift: (
         context:
             ScheduleCreateShiftContext,
@@ -779,6 +816,8 @@ function ScheduleEmployeeRowView({
     onReassignEmployee: (
         shift: Shift,
     ) => void
+
+    onFindReplacement: (shift: Shift) => void
 
     onClockInShift: (shift: Shift) => void
     onClockOutShift: (shift: Shift) => void
@@ -1020,12 +1059,22 @@ function ScheduleEmployeeRowView({
                                                 sites
                                             }
 
+                                            coverageNeeded={
+                                                coverageShiftIds.includes(
+                                                    shift.id,
+                                                )
+                                            }
+
                                             onEditShift={
                                                 onEditShift
                                             }
 
                                             onReassignEmployee={
                                                 onReassignEmployee
+                                            }
+
+                                            onFindReplacement={
+                                                onFindReplacement
                                             }
 
                                             onClockInShift={
@@ -1104,8 +1153,10 @@ function ShiftCard({
     clients,
     locations,
     sites,
+    coverageNeeded,
     onEditShift,
     onReassignEmployee,
+    onFindReplacement,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -1121,8 +1172,10 @@ function ShiftCard({
     clients: Client[]
     locations: Location[]
     sites: Site[]
+    coverageNeeded: boolean
     onEditShift: (shift: Shift) => void
     onReassignEmployee: (shift: Shift) => void
+    onFindReplacement: (shift: Shift) => void
     onClockInShift: (shift: Shift) => void
     onClockOutShift: (shift: Shift) => void
     onConfirmShift: (shift: Shift) => void
@@ -1178,7 +1231,8 @@ function ShiftCard({
                     clientName={client?.name ?? null}
                     locationName={location?.name ?? null}
                     siteName={site?.name ?? null}
-                    onEditShift={onEditShift} 
+                    coverageNeeded={coverageNeeded}
+                    onEditShift={onEditShift}
                     draggable={draggable}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
@@ -1192,7 +1246,8 @@ function ShiftCard({
                     clientName={client?.name ?? null}
                     locationName={location?.name ?? null}
                     siteName={site?.name ?? null}
-                    onEditShift={onEditShift} 
+                    coverageNeeded={coverageNeeded}
+                    onEditShift={onEditShift}
                     draggable={draggable}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
@@ -1249,6 +1304,8 @@ function ShiftCard({
                     }}
                     onEdit={onEditShift}
                     onReassignEmployee={onReassignEmployee}
+                    coverageNeeded={coverageNeeded}
+                    onFindReplacement={onFindReplacement}
                     onClockIn={onClockInShift}
                     onClockOut={onClockOutShift}
                     onConfirmShift={onConfirmShift}
@@ -1271,6 +1328,7 @@ function WeekShiftCard({
     clientName,
     locationName,
     siteName,
+    coverageNeeded,
     onEditShift,
     draggable,
     onDragStart,
@@ -1291,6 +1349,9 @@ function WeekShiftCard({
 
     siteName:
         string | null
+
+    coverageNeeded:
+        boolean
 
     onEditShift: (
         shift: Shift,
@@ -1456,6 +1517,13 @@ function WeekShiftCard({
 
             <div className="mt-2 flex flex-wrap items-center gap-1">
 
+                {coverageNeeded && (
+                    <ShiftBadge
+                        label="Coverage Needed"
+                        tone="warning"
+                    />
+                )}
+
                 {shift.employeeId ==
                     null && (
                     <ShiftBadge
@@ -1563,6 +1631,7 @@ function DayShiftCard({
     clientName,
     locationName,
     siteName,
+    coverageNeeded,
     onEditShift,
     draggable,
     onDragStart,
@@ -1580,6 +1649,9 @@ function DayShiftCard({
 
     siteName:
         string | null
+
+    coverageNeeded:
+        boolean
 
     onEditShift: (
         shift: Shift,
@@ -1774,6 +1846,14 @@ function DayShiftCard({
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+
+                    {coverageNeeded && (
+                        <ShiftBadge
+                            label="Coverage Needed"
+                            tone="warning"
+                            size="md"
+                        />
+                    )}
 
                     {shift.employeeId ==
                         null && (

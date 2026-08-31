@@ -15,6 +15,8 @@ type ShiftContextMenuProps = {
     onClose: () => void
     onEdit: (shift: Shift) => void
     onReassignEmployee: (shift: Shift) => void
+    coverageNeeded: boolean
+    onFindReplacement: (shift: Shift) => void
     onClockIn: (shift: Shift) => void
     onClockOut: (shift: Shift) => void
     onConfirmShift: (shift: Shift) => void
@@ -35,6 +37,8 @@ export function ShiftContextMenu({
     onClose,
     onEdit,
     onReassignEmployee,
+    coverageNeeded,
+    onFindReplacement,
     onClockIn,
     onClockOut,
     onConfirmShift,
@@ -168,6 +172,17 @@ export function ShiftContextMenu({
                     onClick={() => {
                         onClose()
                         onReassignEmployee(shift)
+                    }}
+                />
+            )}
+
+            {coverageNeeded && (
+                <MenuButton
+                    label="Find Replacement"
+                    helper="Resolve through Dispatch / Coverage"
+                    onClick={() => {
+                        onClose()
+                        onFindReplacement(shift)
                     }}
                 />
             )}
