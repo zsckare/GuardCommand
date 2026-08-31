@@ -449,6 +449,62 @@ class ShiftRepository {
     }
 
 
+    /**
+     * Finds one ACTIVE overlapping Shift for each Employee in the supplied list.
+     *
+     * This is used by Coverage candidate discovery so the UI can show schedule
+     * conflicts without executing one database query per Employee. The overlap
+     * rule intentionally matches findEmployeeOverlapInTransaction(): adjacent
+     * Shifts are allowed, while actual time intersections are conflicts.
+     *
+     * The returned map contains only Employees that currently have a conflict.
+     */
+    fun findEmployeeOverlapsInTransaction(
+        companyId: UUID,
+        employeeIds: List<UUID>,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftId: UUID? = null,
+    ): Map<UUID, Shift> {
+        if (employeeIds.isEmpty()) {
+            return emptyMap()
+        }
+
+        var condition =
+            (ShiftsTable.companyId eq companyId) and
+                    (ShiftsTable.employeeId inList employeeIds) and
+                    (ShiftsTable.lifecycleStatus eq
+                            ShiftLifecycleStatus.ACTIVE.name) and
+                    (ShiftsTable.startLocalDateTime less endLocalDateTime) and
+                    (ShiftsTable.endLocalDateTime greater startLocalDateTime)
+
+        if (excludeShiftId != null) {
+            condition =
+                condition and
+                        (ShiftsTable.id neq excludeShiftId)
+        }
+
+        return ShiftsTable
+            .selectAll()
+            .where {
+                condition
+            }
+            .mapNotNull { row ->
+                val employeeId =
+                    row[ShiftsTable.employeeId]
+                        ?: return@mapNotNull null
+
+                employeeId to row.toShift()
+            }
+            .groupBy(
+                keySelector = { it.first },
+                valueTransform = { it.second },
+            )
+            .mapValues { (_, shifts) ->
+                shifts.first()
+            }
+    }
+
     suspend fun findEmployeeOverlapExcludingSeries(
         companyId: UUID,
         employeeId: UUID,

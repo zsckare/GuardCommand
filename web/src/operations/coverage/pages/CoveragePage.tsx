@@ -31,6 +31,7 @@ import {
     useCancelCoverageCase,
 
     useOpenCoverageCases,
+    useReplacementCandidates,
 
 } from '../hooks/useCoverage'
 
@@ -42,11 +43,6 @@ import type {
 
 } from '../types'
 
-import {
-
-    useEmployees,
-
-} from '../../../employees/hooks/useEmployees'
 
 /**
 
@@ -1385,543 +1381,369 @@ type ReplacementModalProps = {
  */
 
 function ReplacementModal({
-
     coverageCase,
-
     onClose,
-
 }: ReplacementModalProps) {
-
-    const employeesQuery =
-
-        useEmployees(
-
-            coverageCase.branchId,
-
+    /**
+     * Replacement candidates are resolved by the Coverage backend.
+     *
+     * The backend applies Branch Access, ACTIVE employee status,
+     * original employee exclusion, and schedule-conflict validation.
+     */
+    const candidatesQuery =
+        useReplacementCandidates(
+            coverageCase.shiftId,
         )
 
     const assignMutation =
-
         useAssignCoverageReplacement()
 
     const assignUnassignedMutation =
-
         useAssignUnassignedShift()
 
-    const isAssigning =
-
+    const assignmentInProgress: boolean =
         assignMutation.isPending ||
-
         assignUnassignedMutation.isPending
 
     const hasAssignError =
-
         assignMutation.isError ||
-
         assignUnassignedMutation.isError
 
     const [
-
         employeeSearch,
-
         setEmployeeSearch,
-
     ] =
-
         useState('')
 
     const [
-
         selectedEmployeeId,
-
         setSelectedEmployeeId,
-
     ] =
-
         useState<
-
             string | null
-
         >(null)
 
-    const employees =
-
-        employeesQuery.data ?? []
-
-    const availableEmployees =
-
+    /**
+     * Filter the backend-provided candidates locally by name or employee
+     * number. We intentionally keep unavailable candidates visible so the
+     * dispatcher can understand why they cannot be selected.
+     */
+    const filteredCandidates =
         useMemo(
-
             () => {
-
                 const normalizedSearch =
-
                     employeeSearch
-
                         .trim()
-
                         .toLowerCase()
 
-                return employees.filter(
+                const candidates =
+                    candidatesQuery.data ?? []
 
-                    employee => {
+                if (
+                    normalizedSearch.length === 0
+                ) {
+                    return candidates
+                }
 
-                        if (
-
-                            employee.status !==
-
-                            'ACTIVE'
-
-                        ) {
-
-                            return false
-
-                        }
-
-                        if (
-
-                            employee.id ===
-
-                            coverageCase.originalEmployeeId
-
-                        ) {
-
-                            return false
-
-                        }
-
-                        if (
-
-                            normalizedSearch
-
-                                .length === 0
-
-                        ) {
-
-                            return true
-
-                        }
-
+                return candidates.filter(
+                    candidate => {
                         const employeeName =
-
                             [
-
-                                employee.firstName,
-
-                                employee.lastName,
-
-                                employee.employeeNumber,
-
+                                candidate.firstName,
+                                candidate.lastName,
+                                candidate.employeeNumber,
                             ]
-
-                                .filter(
-
-                                    Boolean,
-
-                                )
-
+                                .filter(Boolean)
                                 .join(' ')
-
                                 .toLowerCase()
 
                         return employeeName.includes(
-
                             normalizedSearch,
-
                         )
-
                     },
-
                 )
-
             },
-
             [
-
-                coverageCase.originalEmployeeId,
-
+                candidatesQuery.data,
                 employeeSearch,
-
-                employees,
-
             ],
-
         )
 
     const handleAssign =
-
         async () => {
+            if (
+                !selectedEmployeeId
+            ) {
+                return
+            }
+
+            /**
+             * Never allow the UI to submit an unavailable candidate.
+             *
+             * The backend remains authoritative and validates the assignment
+             * again, but this prevents an obvious invalid action in the UI.
+             */
+            const selectedCandidate =
+                (
+                    candidatesQuery.data ?? []
+                ).find(
+                    candidate =>
+                        candidate.employeeId ===
+                        selectedEmployeeId,
+                )
 
             if (
-
-                !selectedEmployeeId
-
+                !selectedCandidate ||
+                !selectedCandidate.available
             ) {
-
                 return
-
             }
 
-            if (coverageCase.id) {
+            try {
+                if (coverageCase.id) {
+                    await assignMutation.mutateAsync(
+                        {
+                            coverageCaseId:
+                                coverageCase.id,
 
-                await assignMutation.mutateAsync(
-
-                    {
-
-                        coverageCaseId:
-
-                            coverageCase.id,
-
-                        request: {
+                            request: {
+                                replacementEmployeeId:
+                                    selectedEmployeeId,
+                            },
+                        },
+                    )
+                } else {
+                    /**
+                     * Implicit UNASSIGNED rows do not have a persisted Coverage
+                     * Case.
+                     *
+                     * The dedicated backend endpoint creates the UNASSIGNED
+                     * Coverage Case, assigns the Employee, and marks the case
+                     * COVERED in one transaction.
+                     */
+                    await assignUnassignedMutation.mutateAsync(
+                        {
+                            shiftId:
+                                coverageCase.shiftId,
 
                             replacementEmployeeId:
-
                                 selectedEmployeeId,
-
                         },
+                    )
+                }
 
-                    },
-
+                onClose()
+            } catch (error) {
+                console.error(
+                    'Unable to assign replacement Employee.',
+                    error,
                 )
-
-            } else {
-
-                /**
-
-                 * Implicit UNASSIGNED rows do not have a persisted Coverage Case.
-
-                 *
-
-                 * The dedicated backend endpoint creates the UNASSIGNED Coverage
-
-                 * Case, assigns the Employee, and marks the case COVERED in one
-
-                 * transaction.
-
-                 */
-
-                await assignUnassignedMutation.mutateAsync(
-
-                    {
-
-                        shiftId:
-
-                            coverageCase.shiftId,
-
-                        replacementEmployeeId:
-
-                            selectedEmployeeId,
-
-                    },
-
-                )
-
             }
-
-            onClose()
-
         }
 
     return (
-
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-
             <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
-
                 <div className="border-b border-gray-200 p-5">
-
                     <h2 className="text-lg font-semibold text-gray-900">
-
                         Find Replacement
-
                     </h2>
 
                     <p className="mt-1 text-sm text-gray-500">
-
-                        Select an active employee from the same branch.
-
+                        Select an available employee from the same branch.
                     </p>
 
                     <div className="mt-4 rounded-lg bg-gray-50 p-3">
-
                         <p className="text-sm font-medium text-gray-900">
-
                             {coverageCase.clientName}
-
                         </p>
 
                         <p className="mt-1 text-sm text-gray-600">
-
                             {coverageCase.locationName}
-
                             {coverageCase.siteName
-
                                 ? ` · ${coverageCase.siteName}`
-
                                 : ''}
-
                         </p>
 
                         <p className="mt-1 text-xs text-gray-500">
-
                             {formatShiftDate(
-
-                                coverageCase
-
-                                    .shiftStartLocalDateTime,
-
+                                coverageCase.shiftStartLocalDateTime,
                             )}
-
                             {' · '}
-
                             {formatShiftTimeRange(
-
-                                coverageCase
-
-                                    .shiftStartLocalDateTime,
-
-                                coverageCase
-
-                                    .shiftEndLocalDateTime,
-
+                                coverageCase.shiftStartLocalDateTime,
+                                coverageCase.shiftEndLocalDateTime,
                             )}
-
                         </p>
-
                     </div>
-
                 </div>
 
                 <div className="space-y-4 p-5">
-
                     <div className="relative">
-
                         <SearchMd className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
 
                         <input
-
                             type="text"
-
-                            value={
-
-                                employeeSearch
-
+                            value={employeeSearch}
+                            onChange={event =>
+                                setEmployeeSearch(
+                                    event.target.value,
+                                )
                             }
-
-                            onChange={
-
-                                event =>
-
-                                    setEmployeeSearch(
-
-                                        event.target.value,
-
-                                    )
-
-                            }
-
                             placeholder="Search employees..."
-
                             className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm outline-none"
-
                         />
-
                     </div>
 
                     <div className="max-h-72 overflow-y-auto rounded-lg border border-gray-200">
-
-                        {employeesQuery.isLoading ? (
-
+                        {candidatesQuery.isLoading ? (
                             <p className="p-4 text-sm text-gray-500">
-
-                                Loading employees...
-
+                                Loading replacement candidates...
                             </p>
-
-                        ) : availableEmployees.length ===
-
-                          0 ? (
-
+                        ) : candidatesQuery.isError ? (
+                            <p className="p-4 text-sm text-red-600">
+                                Unable to load replacement candidates.
+                            </p>
+                        ) : filteredCandidates.length === 0 ? (
                             <p className="p-4 text-sm text-gray-500">
-
-                                No eligible employees found.
-
+                                No replacement candidates found.
                             </p>
-
                         ) : (
-
-                            availableEmployees.map(
-
-                                employee => {
-
+                            filteredCandidates.map(
+                                candidate => {
                                     const selected =
-
                                         selectedEmployeeId ===
+                                        candidate.employeeId
 
-                                        employee.id
+                                    const available =
+                                        candidate.available
 
                                     return (
-
                                         <button
-
                                             key={
-
-                                                employee.id
-
+                                                candidate.employeeId
                                             }
-
                                             type="button"
-
-                                            onClick={() =>
+                                            disabled={
+                                                !available ||
+                                                assignmentInProgress
+                                            }
+                                            onClick={() => {
+                                                if (
+                                                    !available
+                                                ) {
+                                                    return
+                                                }
 
                                                 setSelectedEmployeeId(
-
-                                                    employee.id,
-
+                                                    candidate.employeeId,
                                                 )
-
-                                            }
-
+                                            }}
                                             className={`flex w-full items-center justify-between border-b border-gray-100 px-4 py-3 text-left last:border-b-0 ${
-
-                                                selected
-
-                                                    ? 'bg-gray-100'
-
-                                                    : 'hover:bg-gray-50'
-
+                                                !available
+                                                    ? 'cursor-not-allowed bg-gray-50 opacity-70'
+                                                    : selected
+                                                      ? 'bg-gray-100'
+                                                      : 'hover:bg-gray-50'
                                             }`}
-
                                         >
-
-                                            <div>
-
+                                            <div className="min-w-0">
                                                 <p className="text-sm font-medium text-gray-900">
-
                                                     {
-
-                                                        employee.firstName
-
+                                                        candidate.firstName
                                                     }{' '}
-
                                                     {
-
-                                                        employee.lastName
-
+                                                        candidate.lastName
                                                     }
-
                                                 </p>
 
-                                                {employee.employeeNumber && (
+                                                <p className="mt-1 text-xs text-gray-500">
+                                                    {
+                                                        candidate.employeeNumber
+                                                    }
+                                                </p>
 
-                                                    <p className="mt-1 text-xs text-gray-500">
-
-                                                        {
-
-                                                            employee.employeeNumber
-
-                                                        }
-
+                                                {available ? (
+                                                    <p className="mt-1 text-xs font-medium text-green-700">
+                                                        Available
                                                     </p>
+                                                ) : (
+                                                    <div className="mt-1">
+                                                        <p className="text-xs font-medium text-amber-700">
+                                                            Schedule conflict
+                                                        </p>
 
+                                                        {candidate.conflictingStartLocalDateTime &&
+                                                            candidate.conflictingEndLocalDateTime && (
+                                                                <p className="mt-0.5 text-xs text-gray-500">
+                                                                    Conflicting shift:{' '}
+                                                                    {formatShiftDate(
+                                                                        candidate.conflictingStartLocalDateTime,
+                                                                    )}
+                                                                    {' · '}
+                                                                    {formatShiftTimeRange(
+                                                                        candidate.conflictingStartLocalDateTime,
+                                                                        candidate.conflictingEndLocalDateTime,
+                                                                    )}
+                                                                </p>
+                                                            )}
+                                                    </div>
                                                 )}
-
                                             </div>
 
-                                            {selected && (
-
-                                                <CheckCircle className="size-5 text-gray-700" />
-
-                                            )}
-
+                                            {selected &&
+                                                available && (
+                                                    <CheckCircle className="size-5 shrink-0 text-gray-700" />
+                                                )}
                                         </button>
-
                                     )
-
                                 },
-
                             )
-
                         )}
-
                     </div>
 
                     {hasAssignError && (
-
                         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-
                             The replacement could not be assigned. The employee may have a schedule conflict or the Coverage Case may have changed.
-
                         </div>
-
                     )}
-
                 </div>
 
                 <div className="flex justify-end gap-3 border-t border-gray-200 p-5">
-
                     <button
-
                         type="button"
-
                         onClick={
-
                             onClose
-
                         }
-
                         disabled={
-
-                            isAssigning
-
+                            assignmentInProgress
                         }
-
                         className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-
                     >
-
                         Cancel
-
                     </button>
 
                     <button
-
                         type="button"
-
                         disabled={
-
                             !selectedEmployeeId ||
-
-                            isAssigning
-
+                            assignmentInProgress
                         }
-
                         onClick={
-
-                            handleAssign
-
+                            () => {
+                                void handleAssign()
+                            }
                         }
-
                         className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
-
                     >
-
-                        {isAssigning
-
+                        {assignmentInProgress
                             ? 'Assigning...'
-
                             : 'Assign Replacement'}
-
                     </button>
-
                 </div>
-
             </div>
-
         </div>
-
     )
-
 }
 
 type CancelCoverageModalProps = {

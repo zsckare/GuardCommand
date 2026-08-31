@@ -4,6 +4,7 @@ import type {
     AssignCoverageReplacementRequest,
     CoverageBoardItem,
     CoverageCase,
+    CoverageReplacementCandidate,
     OpenCoverageCaseRequest,
 } from '../types'
 
@@ -13,9 +14,41 @@ const BASE_URL =
 /**
  * Returns all currently OPEN Coverage Cases.
  */
-export async function getOpenCoverageCases(): Promise<CoverageBoardItem[]> {
-    return apiClient.get<CoverageBoardItem[]>(BASE_URL)
+export async function getOpenCoverageCases():
+    Promise<CoverageBoardItem[]> {
+
+    return apiClient.get<
+        CoverageBoardItem[]
+    >(BASE_URL)
 }
+
+/**
+ * Returns Employees that can potentially replace the
+ * Employee assigned to the specified Shift.
+ *
+ * The backend determines:
+ *
+ * - Employee ACTIVE status
+ * - Employee -> Branch Access
+ * - original Employee exclusion
+ * - schedule conflicts
+ *
+ * Candidates with schedule conflicts are returned with
+ * available=false.
+ */
+export async function getReplacementCandidates(
+    shiftId: string,
+): Promise<
+    CoverageReplacementCandidate[]
+> {
+
+    return apiClient.get<
+        CoverageReplacementCandidate[]
+    >(
+        `${BASE_URL}/shifts/${shiftId}/replacement-candidates`,
+    )
+}
+
 /**
  * Opens a Coverage Case for a Shift.
  */
@@ -23,6 +56,7 @@ export async function openCoverageCase(
     shiftId: string,
     request: OpenCoverageCaseRequest,
 ): Promise<CoverageCase> {
+
     return apiClient.post<CoverageCase>(
         `${BASE_URL}/shifts/${shiftId}`,
         request,
@@ -39,6 +73,7 @@ export async function assignCoverageReplacement(
     coverageCaseId: string,
     request: AssignCoverageReplacementRequest,
 ): Promise<CoverageCase> {
+
     return apiClient.post<CoverageCase>(
         `${BASE_URL}/${coverageCaseId}/assign`,
         request,
@@ -53,16 +88,23 @@ export async function assignCoverageReplacement(
 export async function cancelCoverageCase(
     coverageCaseId: string,
 ): Promise<CoverageCase> {
+
     return apiClient.post<CoverageCase>(
         `${BASE_URL}/${coverageCaseId}/cancel`,
     )
 }
 
-
+/**
+ * Assigns an Employee directly to an unassigned Shift.
+ *
+ * The backend creates and completes the implicit Coverage Case
+ * atomically with the Shift assignment.
+ */
 export async function assignUnassignedShift(
     shiftId: string,
     replacementEmployeeId: string,
 ): Promise<CoverageCase> {
+
     return apiClient.post<CoverageCase>(
         `${BASE_URL}/shifts/${shiftId}/assign`,
         {
@@ -84,11 +126,13 @@ export async function requireShiftReplacement(
     shiftId: string,
     notes?: string,
 ): Promise<CoverageCase> {
+
     return openCoverageCase(
         shiftId,
         {
             reason:
                 'REPLACEMENT_REQUIRED',
+
             notes:
                 notes ?? null,
         },

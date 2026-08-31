@@ -1,4 +1,3 @@
-
 package com.modules.operations.coverage
 
 import com.common.ValidationException
@@ -208,6 +207,253 @@ class CoverageService(
     }
 
     /**
+     * Returns ACTIVE Employees that can potentially replace the Employee
+     * assigned to the specified Shift.
+     *
+     * Candidate eligibility is based on:
+     *
+     * 1. Employee belongs to the same Company.
+     * 2. Employee is ACTIVE.
+     * 3. Employee has explicit Branch Access to the Shift Branch.
+     * 4. Employee is not the original Employee assigned to the Shift.
+     * 5. Employee does not have another overlapping Shift.
+     *
+     * Schedule conflicts do not remove the Employee from the response.
+     * Instead, the candidate is returned with available=false and the
+     * conflicting Shift details so Dispatch can explain why the Employee
+     * cannot currently be selected.
+     *
+     * The final assignment operation remains authoritative and performs
+     * these validations again inside its mutation transaction.
+     */
+    suspend fun findReplacementCandidates(
+        companyId: UUID,
+        shiftId: UUID,
+        requestedByEmployeeId: UUID,
+    ): List<CoverageReplacementCandidateResponse> {
+
+        /**
+         * Load the Shift first so we know the Branch and scheduled period
+         * used to evaluate replacement eligibility.
+         */
+        val shift =
+            shiftRepository
+                .findById(
+                    companyId = companyId,
+                    id = shiftId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Shift not found.",
+                    details =
+                        mapOf(
+                            "shiftId" to
+                                    "not_found",
+                        ),
+                )
+
+        /**
+         * The requester must have operational access to the Shift Branch.
+         */
+        branchScopeService
+            .requireAccess(
+                companyId = companyId,
+                employeeId =
+                    requestedByEmployeeId,
+                branchId =
+                    shift.branchId,
+            )
+
+        /**
+         * Replacement candidates are only meaningful for active Shifts.
+         */
+        if (
+            shift.lifecycleStatus !=
+            ShiftLifecycleStatus.ACTIVE
+        ) {
+            throw ValidationException(
+                message =
+                    "Replacement candidates can only be requested for an active Shift.",
+                details =
+                    mapOf(
+                        "shiftId" to
+                                "shift_not_active",
+                    ),
+            )
+        }
+
+        /**
+         * Only published Shifts participate in the operational Coverage
+         * workflow.
+         */
+        if (
+            shift.publicationStatus !=
+            ShiftPublicationStatus.PUBLISHED
+        ) {
+            throw ValidationException(
+                message =
+                    "Replacement candidates can only be requested for a published Shift.",
+                details =
+                    mapOf(
+                        "shiftId" to
+                                "shift_not_published",
+                    ),
+            )
+        }
+
+        /**
+         * Find Employees that explicitly have access to the affected Branch.
+         */
+        val branchEmployeeIds =
+            employeeBranchAccessRepository
+                .findEmployeeIdsByBranches(
+                    companyId = companyId,
+                    branchIds =
+                        listOf(
+                            shift.branchId,
+                        ),
+                )
+                .distinct()
+
+        if (branchEmployeeIds.isEmpty()) {
+            return emptyList()
+        }
+
+        /**
+         * Load the Employees belonging to the Company.
+         */
+        val employeesById =
+            employeeRepository
+                .findAllByCompany(
+                    companyId = companyId,
+                )
+                .associateBy {
+                    it.id
+                }
+
+        /*
+         * IMPORTANT:
+         *
+         * Do not use Sequence.map here.
+         *
+         * findEmployeeOverlap() is suspend, therefore we must use a normal
+         * loop so the suspension happens inside this suspend function.
+         */
+        val candidates =
+            mutableListOf<
+                    CoverageReplacementCandidateResponse
+                    >()
+
+        for (
+        employeeId in branchEmployeeIds
+        ) {
+
+            val employee =
+                employeesById[
+                    employeeId
+                ]
+                    ?: continue
+
+            /**
+             * Only ACTIVE Employees can be replacement candidates.
+             */
+            if (
+                employee.status !=
+                com.modules.employee.EmployeeStatus.ACTIVE
+            ) {
+                continue
+            }
+
+            /**
+             * Never present the Employee currently assigned to the Shift
+             * as their own replacement.
+             */
+            if (
+                employee.id ==
+                shift.employeeId
+            ) {
+                continue
+            }
+
+            /**
+             * Reuse the existing Schedule overlap rule.
+             *
+             * This call is suspend, which is why this code uses a regular
+             * for-loop instead of Sequence.map().
+             */
+            val conflictingShift =
+                shiftRepository
+                    .findEmployeeOverlap(
+                        companyId = companyId,
+                        employeeId =
+                            employee.id,
+                        startLocalDateTime =
+                            shift.startLocalDateTime,
+                        endLocalDateTime =
+                            shift.endLocalDateTime,
+                        excludeShiftId =
+                            shift.id,
+                    )
+
+            candidates +=
+                CoverageReplacementCandidateResponse(
+                    employeeId =
+                        employee.id.toString(),
+
+                    employeeNumber =
+                        employee.employeeNumber,
+
+                    firstName =
+                        employee.firstName,
+
+                    lastName =
+                        employee.lastName,
+
+                    available =
+                        conflictingShift == null,
+
+                    conflictingShiftId =
+                        conflictingShift
+                            ?.id
+                            ?.toString(),
+
+                    conflictingStartLocalDateTime =
+                        conflictingShift
+                            ?.startLocalDateTime
+                            ?.toString(),
+
+                    conflictingEndLocalDateTime =
+                        conflictingShift
+                            ?.endLocalDateTime
+                            ?.toString(),
+                )
+        }
+
+        /**
+         * Available Employees appear first.
+         *
+         * Within each group, Employees are sorted alphabetically.
+         */
+        return candidates.sortedWith(
+            compareBy(
+                {
+                    !it.available
+                },
+                {
+                    it.lastName
+                        .lowercase()
+                },
+                {
+                    it.firstName
+                        .lowercase()
+                },
+                {
+                    it.employeeNumber
+                },
+            )
+        )
+    }
+    /**
      * Assigns a replacement Employee to an OPEN Coverage Case.
      *
      * The Shift assignment and Coverage Case transition are performed in the
@@ -372,10 +618,6 @@ class CoverageService(
                 )
             }
 
-            /**
-             * Assigning the original Employee again would not actually resolve
-             * a Call Out or Replacement Required workflow.
-             */
             /**
              * Re-check Branch eligibility inside the assignment transaction.
              *

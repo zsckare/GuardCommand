@@ -9,6 +9,7 @@ import {
     assignUnassignedShift,
     cancelCoverageCase,
     getOpenCoverageCases,
+    getReplacementCandidates,
     openCoverageCase,
     requireShiftReplacement,
 } from '../api/coverageApi'
@@ -17,19 +18,39 @@ import type {
     AssignCoverageReplacementRequest,
     OpenCoverageCaseRequest,
 } from '../types'
+
 import {
     liveOperationsKeys,
 } from '../../live/hooks/useLiveOperations'
+
 /**
  * React Query keys owned by the Coverage module.
  */
 export const coverageKeys = {
-    all: ['operations', 'coverage'] as const,
+    all: [
+        'operations',
+        'coverage',
+    ] as const,
 
     open: () =>
         [
             ...coverageKeys.all,
             'open',
+        ] as const,
+
+    /**
+     * Cache key for replacement candidates belonging to a Shift.
+     *
+     * The Shift ID is part of the key so each Coverage Case gets its own
+     * candidate list.
+     */
+    replacementCandidates: (
+        shiftId: string,
+    ) =>
+        [
+            ...coverageKeys.all,
+            'replacement-candidates',
+            shiftId,
         ] as const,
 }
 
@@ -46,6 +67,45 @@ export function useOpenCoverageCases() {
 
         refetchInterval:
             30_000,
+    })
+}
+
+/**
+ * Loads possible replacement Employees for a Shift.
+ *
+ * The backend is responsible for determining:
+ *
+ * - Employee ACTIVE status
+ * - Employee -> Branch Access
+ * - original Employee exclusion
+ * - schedule conflicts
+ *
+ * A candidate with a schedule conflict remains in the response with
+ * available=false so the UI can explain why that Employee cannot be selected.
+ *
+ * The query is disabled when no Shift ID is available.
+ */
+export function useReplacementCandidates(
+    shiftId:
+        string | null,
+) {
+    return useQuery({
+        queryKey:
+            coverageKeys.replacementCandidates(
+                shiftId ?? 'none',
+            ),
+
+        queryFn:
+            () =>
+                getReplacementCandidates(
+                    shiftId as string,
+                ),
+
+        enabled:
+            shiftId !== null,
+
+        staleTime:
+            10_000,
     })
 }
 
@@ -102,7 +162,10 @@ export function useAssignCoverageReplacement() {
                 request,
             ),
 
-        onSuccess: () => {
+        onSuccess: (
+            coverageCase,
+        ) => {
+
             /**
              * The assigned Coverage Case is no longer OPEN,
              * so refresh the Coverage projection.
@@ -110,6 +173,16 @@ export function useAssignCoverageReplacement() {
             queryClient.invalidateQueries({
                 queryKey:
                     coverageKeys.open(),
+            })
+
+            /**
+             * The replacement candidate list for this Shift is now stale.
+             */
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.replacementCandidates(
+                        coverageCase.shiftId,
+                    ),
             })
 
             /**
@@ -126,7 +199,6 @@ export function useAssignCoverageReplacement() {
         },
     })
 }
-
 
 /**
  * Cancels an OPEN Coverage Case.
@@ -146,10 +218,25 @@ export function useCancelCoverageCase() {
                 coverageCaseId,
             ),
 
-        onSuccess: () => {
+        onSuccess: (
+            coverageCase,
+        ) => {
+
             queryClient.invalidateQueries({
                 queryKey:
                     coverageKeys.open(),
+            })
+
+            /**
+             * The Coverage Case is no longer active, so any cached candidate
+             * list associated with its Shift should be refreshed if requested
+             * again.
+             */
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.replacementCandidates(
+                        coverageCase.shiftId,
+                    ),
             })
 
             queryClient.invalidateQueries({
@@ -165,6 +252,9 @@ type AssignUnassignedShiftVariables = {
     replacementEmployeeId: string
 }
 
+/**
+ * Assigns an Employee directly to an unassigned Shift.
+ */
 export function useAssignUnassignedShift() {
     const queryClient =
         useQueryClient()
@@ -179,10 +269,20 @@ export function useAssignUnassignedShift() {
                 replacementEmployeeId,
             ),
 
-        onSuccess: () => {
+        onSuccess: (
+            coverageCase,
+        ) => {
+
             queryClient.invalidateQueries({
                 queryKey:
                     coverageKeys.open(),
+            })
+
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.replacementCandidates(
+                        coverageCase.shiftId,
+                    ),
             })
 
             queryClient.invalidateQueries({
@@ -219,6 +319,7 @@ export function useRequireShiftReplacement() {
             ),
 
         onSuccess: () => {
+
             /**
              * The new Coverage Case must appear immediately in Dispatch.
              */

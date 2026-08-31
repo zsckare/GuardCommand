@@ -73,22 +73,53 @@ export type CoverageBoardItem = {
     shiftId: string
     reason: CoverageReason
     status: CoverageStatus
+
     shiftStartLocalDateTime: string
     shiftEndLocalDateTime: string
+
     branchId: string
     branchCode: string
     branchName: string
+
     clientId: string
     clientName: string
+
     locationId: string
     locationName: string
     locationTimezone: string | null
+
     siteId: string | null
     siteName: string | null
+
     originalEmployeeId: string | null
     originalEmployeeNumber: string | null
     originalEmployeeFirstName: string | null
     originalEmployeeLastName: string | null
+
     openedAt: string | null
     notes: string | null
+}
+
+/**
+ * Employee candidate returned by the Coverage replacement-candidates
+ * endpoint.
+ *
+ * `available` indicates whether the Employee can currently be selected
+ * for the Shift.
+ *
+ * When `available` is false, the backend may provide the conflicting
+ * Shift information so Dispatch can explain the reason.
+ */
+export type CoverageReplacementCandidate = {
+    employeeId: string
+    employeeNumber: string
+
+    firstName: string
+    lastName: string
+
+    available: boolean
+
+    conflictingShiftId: string | null
+    conflictingStartLocalDateTime: string | null
+    conflictingEndLocalDateTime: string | null
 }

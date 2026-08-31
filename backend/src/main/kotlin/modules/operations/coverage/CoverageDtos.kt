@@ -195,6 +195,29 @@ fun CoverageBoardItem.toResponse(): CoverageBoardItemResponse =
     )
 
 /**
+ * Public API representation of one Employee considered as a possible
+ * replacement for a Coverage Shift.
+ *
+ * `available` means the Employee can currently be selected based on:
+ *
+ * - Employee status
+ * - Employee Branch Access
+ * - schedule overlap
+ * - original Employee exclusion
+ */
+@Serializable
+data class CoverageReplacementCandidateResponse(
+    val employeeId: String,
+    val employeeNumber: String,
+    val firstName: String,
+    val lastName: String,
+    val available: Boolean,
+    val conflictingShiftId: String? = null,
+    val conflictingStartLocalDateTime: String? = null,
+    val conflictingEndLocalDateTime: String? = null,
+)
+
+/**
  * Assigns an Employee directly to an implicit UNASSIGNED Shift.
  *
  * The backend creates and completes the Coverage Case atomically

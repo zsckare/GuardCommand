@@ -25,6 +25,7 @@ import java.util.UUID
  * Branch Scope is applied both:
  *
  * - when listing OPEN Coverage Cases
+ * - when querying replacement candidates
  * - when mutating Coverage through CoverageService
  *
  * Shift assignment changes also publish Schedule realtime events so connected
@@ -98,6 +99,75 @@ fun Route.coverageRoutes(
                 call.respond(
                     HttpStatusCode.OK,
                     coverageBoard,
+                )
+            }
+
+            /**
+             * GET
+             * /api/v1/operations/coverage/shifts/{shiftId}/replacement-candidates
+             *
+             * Returns Employees that can potentially replace the Employee
+             * assigned to the specified Shift.
+             *
+             * Candidates are evaluated by CoverageService using:
+             *
+             * - Employee ACTIVE status
+             * - explicit Employee -> Branch Access
+             * - original Employee exclusion
+             * - Schedule overlap
+             *
+             * Employees with a schedule conflict remain in the response with
+             * available=false so Dispatch can explain why they cannot be
+             * selected.
+             */
+            get(
+                "/shifts/{shiftId}/replacement-candidates",
+            ) {
+
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "schedule.shift.update",
+                    )
+
+                val shiftId =
+                    call.parameters[
+                        "shiftId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid Shift ID.",
+
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val candidates =
+                    service
+                        .findReplacementCandidates(
+                            companyId =
+                                user.companyId,
+
+                            shiftId =
+                                shiftId,
+
+                            requestedByEmployeeId =
+                                user.employeeId,
+                        )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    candidates,
                 )
             }
 
