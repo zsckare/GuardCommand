@@ -1434,21 +1434,37 @@ function WeekShiftCard({
                     />
                 )}
 
-                {shift.lifecycleStatus ===
-                    'IN_PROGRESS' && (
+                {isEmployeeClockedIn(
+                    shift,
+                ) && (
                     <ShiftBadge
-                        label="In progress"
+                        label="Clocked In"
                         tone="brand"
                     />
                 )}
 
-                {shift.lifecycleStatus ===
-                    'COMPLETED' && (
+                {isEmployeeClockedOut(
+                    shift,
+                ) && (
                     <ShiftBadge
                         label="Completed"
-                        tone="neutral"
+                        tone="success"
                     />
                 )}
+
+                {!isEmployeeClockedOut(
+                    shift,
+                ) &&
+                    shift.lifecycleStatus ===
+                        'IN_PROGRESS' &&
+                    !isEmployeeClockedIn(
+                        shift,
+                    ) && (
+                        <ShiftBadge
+                            label="In Progress"
+                            tone="brand"
+                        />
+                    )}
 
                 {shift.lifecycleStatus !==
                     'COMPLETED' && (
@@ -1457,7 +1473,7 @@ function WeekShiftCard({
                             isShiftConfirmed(
                                 shift,
                             )
-                                ? 'Confirmed'
+                                ? 'Guard Confirmed'
                                 : shift.publicationStatus ===
                                     'PUBLISHED'
                                     ? 'Published'
@@ -1768,36 +1784,60 @@ function DayShiftCard({
                         />
                     )}
 
-                    {shift.lifecycleStatus ===
-                        'IN_PROGRESS' && (
+                    {isEmployeeClockedIn(
+                        shift,
+                    ) && (
                         <ShiftBadge
-                            label="In progress"
+                            label="Clocked In"
                             tone="brand"
                             size="md"
                         />
                     )}
 
-                    {shift.lifecycleStatus ===
-                        'COMPLETED' && (
+                    {isEmployeeClockedOut(
+                        shift,
+                    ) && (
                         <ShiftBadge
                             label="Completed"
-                            tone="neutral"
+                            tone="success"
                             size="md"
                         />
                     )}
+
+                    {!isEmployeeClockedOut(
+                        shift,
+                    ) &&
+                        shift.lifecycleStatus ===
+                            'IN_PROGRESS' &&
+                        !isEmployeeClockedIn(
+                            shift,
+                        ) && (
+                            <ShiftBadge
+                                label="In Progress"
+                                tone="brand"
+                                size="md"
+                            />
+                        )}
 
                     {shift.lifecycleStatus !==
                         'COMPLETED' && (
                         <ShiftBadge
                             label={
-                                shift.publicationStatus ===
-                                'PUBLISHED'
-                                    ? 'Published'
-                                    : 'Draft'
+                                isShiftConfirmed(
+                                    shift,
+                                )
+                                    ? 'Guard Confirmed'
+                                    : shift.publicationStatus ===
+                                        'PUBLISHED'
+                                        ? 'Published'
+                                        : 'Draft'
                             }
                             tone={
+                                isShiftConfirmed(
+                                    shift,
+                                ) ||
                                 shift.publicationStatus ===
-                                'PUBLISHED'
+                                    'PUBLISHED'
                                     ? 'success'
                                     : 'neutral'
                             }
@@ -1814,7 +1854,35 @@ function DayShiftCard({
 }
 
 /**
- * A confirmation is valid only for the exact current Shift revision.
+ * Returns true while the guard has an open attendance session.
+ *
+ * We intentionally use the employee clock fields instead of only the
+ * lifecycle status because these timestamps are the actual attendance
+ * state shown elsewhere in Schedule.
+ */
+function isEmployeeClockedIn(
+    shift: Shift,
+): boolean {
+    return (
+        shift.employeeClockInUtc != null &&
+        shift.employeeClockOutUtc == null
+    )
+}
+
+/**
+ * Returns true when employee attendance has both a Clock In and Clock Out.
+ */
+function isEmployeeClockedOut(
+    shift: Shift,
+): boolean {
+    return (
+        shift.employeeClockInUtc != null &&
+        shift.employeeClockOutUtc != null
+    )
+}
+
+/**
+ * A guard confirmation is valid only for the exact current Shift revision.
  * Admin edits increment version, so the card automatically falls back to
  * Published until the employee confirms again.
  */
