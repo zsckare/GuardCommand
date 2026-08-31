@@ -8,6 +8,18 @@ import {
 } from 'react-router-dom'
 
 import {
+    useBranches,
+} from '../../../branches/hooks/useBranches'
+
+import {
+    useClients,
+} from '../../../clients/hooks/useClients'
+
+import {
+    useLocations,
+} from '../../../locations/hooks/useLocations'
+
+import {
     useLiveOperations,
 } from '../hooks/useLiveOperations'
 
@@ -112,6 +124,26 @@ function enumLabel(
         .join(' ')
 }
 
+/**
+ * Represents the filter selected from one of the summary cards.
+ *
+ * Some cards map directly to LiveShiftStatus while others represent
+ * attendance or operational conditions such as Late, Overdue Tasks,
+ * Missed Patrols, or Incidents.
+ */
+type SummaryFilter =
+    | 'TOTAL'
+    | 'CLOCKED_IN'
+    | 'ON_BREAK'
+    | 'UPCOMING'
+    | 'LATE'
+    | 'MISSING_CLOCK_IN'
+    | 'MISSING_CLOCK_OUT'
+    | 'OVERDUE_TASKS'
+    | 'MISSED_PATROLS'
+    | 'INCIDENTS'
+    | 'COMPLETED'
+
 export function LiveOperationsPage() {
     const navigate =
         useNavigate()
@@ -132,12 +164,78 @@ export function LiveOperationsPage() {
             LiveShiftStatus | ''
         >('')
 
-    const [exceptionsOnly, setExceptionsOnly] =
+    const [
+        exceptionsOnly,
+        setExceptionsOnly,
+    ] =
         useState(false)
+
+    const [
+        summaryFilter,
+        setSummaryFilter,
+    ] = useState<
+        SummaryFilter | null
+    >(
+        null,
+    )
+
+    /**
+     * Organizational filters are sent to the backend so the dashboard
+     * summary and Shift collection are calculated from the filtered scope.
+     */
+    const [branchId, setBranchId] =
+        useState('')
+
+    const [clientId, setClientId] =
+        useState('')
+
+    const [locationId, setLocationId] =
+        useState('')
+
+    const branchesQuery =
+        useBranches()
+
+    const clientsQuery =
+        useClients()
+
+    const locationsQuery =
+        useLocations(clientId)
+
+    /**
+     * Clients are already returned with their Branch ID, so the Branch ->
+     * Client dependency can be applied locally without another API call.
+     */
+    const availableClients =
+        useMemo(
+            () => {
+                const clients =
+                    clientsQuery.data ?? []
+
+                if (!branchId) {
+                    return clients
+                }
+
+                return clients.filter(
+                    (client) =>
+                        client.branchId ===
+                        branchId,
+                )
+            },
+            [
+                clientsQuery.data,
+                branchId,
+            ],
+        )
 
     const liveQuery =
         useLiveOperations({
             date,
+            branchId:
+                branchId || undefined,
+            clientId:
+                clientId || undefined,
+            locationId:
+                locationId || undefined,
         })
 
     /**
@@ -161,15 +259,27 @@ export function LiveOperationsPage() {
                 return shifts.filter(
                     (shift) => {
                         if (
+                            summaryFilter &&
+                            !matchesSummaryFilter(
+                                shift,
+                                summaryFilter,
+                            )
+                        ) {
+                            return false
+                        }
+
+                        if (
                             status &&
-                            shift.liveStatus !== status
+                            shift.liveStatus !==
+                                status
                         ) {
                             return false
                         }
 
                         if (
                             exceptionsOnly &&
-                            shift.exceptions.length === 0
+                            shift.exceptions
+                                .length === 0
                         ) {
                             return false
                         }
@@ -188,7 +298,9 @@ export function LiveOperationsPage() {
                             (value) =>
                                 value
                                     ?.toLowerCase()
-                                    .includes(term),
+                                    .includes(
+                                        term,
+                                    ),
                         )
                     },
                 )
@@ -198,13 +310,18 @@ export function LiveOperationsPage() {
                 search,
                 status,
                 exceptionsOnly,
+                summaryFilter,
             ],
         )
 
     function clearFilters() {
+        setBranchId('')
+        setClientId('')
+        setLocationId('')
         setSearch('')
         setStatus('')
         setExceptionsOnly(false)
+        setSummaryFilter(null)
     }
 
     return (
@@ -216,8 +333,10 @@ export function LiveOperationsPage() {
                     </h1>
 
                     <p className="mt-1 text-sm text-gray-600">
-                        Monitor active shifts, attendance exceptions,
-                        tasks, patrols, and incidents.
+                        Monitor active shifts,
+                        attendance exceptions,
+                        tasks, patrols, and
+                        incidents.
                     </p>
                 </div>
 
@@ -249,11 +368,157 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setDate(
-                                    event.target.value,
+                                    event.target
+                                        .value,
                                 )
                             }}
                             className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
                         />
+                    </label>
+
+                    <label className="text-sm font-medium text-gray-700">
+                        Branch
+
+                        <select
+                            value={branchId}
+                            onChange={(
+                                event,
+                            ) => {
+                                setBranchId(
+                                    event.target
+                                        .value,
+                                )
+
+                                // A Client and Location belong to the previous
+                                // Branch selection, so both child filters reset.
+                                setClientId('')
+                                setLocationId('')
+                            }}
+                            disabled={
+                                branchesQuery.isLoading ||
+                                branchesQuery.isError
+                            }
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500"
+                        >
+                            <option value="">
+                                All branches
+                            </option>
+
+                            {(
+                                branchesQuery.data ??
+                                []
+                            ).map(
+                                (branch) => (
+                                    <option
+                                        key={
+                                            branch.id
+                                        }
+                                        value={
+                                            branch.id
+                                        }
+                                    >
+                                        {
+                                            branch.name
+                                        }
+                                    </option>
+                                ),
+                            )}
+                        </select>
+                    </label>
+
+                    <label className="text-sm font-medium text-gray-700">
+                        Client
+
+                        <select
+                            value={clientId}
+                            onChange={(
+                                event,
+                            ) => {
+                                setClientId(
+                                    event.target
+                                        .value,
+                                )
+
+                                // Locations are scoped to the selected Client.
+                                setLocationId('')
+                            }}
+                            disabled={
+                                clientsQuery.isLoading ||
+                                clientsQuery.isError
+                            }
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500"
+                        >
+                            <option value="">
+                                All clients
+                            </option>
+
+                            {availableClients.map(
+                                (client) => (
+                                    <option
+                                        key={
+                                            client.id
+                                        }
+                                        value={
+                                            client.id
+                                        }
+                                    >
+                                        {
+                                            client.name
+                                        }
+                                    </option>
+                                ),
+                            )}
+                        </select>
+                    </label>
+
+                    <label className="text-sm font-medium text-gray-700">
+                        Location
+
+                        <select
+                            value={locationId}
+                            onChange={(
+                                event,
+                            ) => {
+                                setLocationId(
+                                    event.target
+                                        .value,
+                                )
+                            }}
+                            disabled={
+                                !clientId ||
+                                locationsQuery.isLoading ||
+                                locationsQuery.isError
+                            }
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500"
+                        >
+                            <option value="">
+                                {clientId
+                                    ? 'All locations'
+                                    : 'Select a client first'}
+                            </option>
+
+                            {(
+                                locationsQuery.data ??
+                                []
+                            ).map(
+                                (
+                                    location,
+                                ) => (
+                                    <option
+                                        key={
+                                            location.id
+                                        }
+                                        value={
+                                            location.id
+                                        }
+                                    >
+                                        {
+                                            location.name
+                                        }
+                                    </option>
+                                ),
+                            )}
+                        </select>
                     </label>
 
                     <label className="text-sm font-medium text-gray-700">
@@ -265,7 +530,8 @@ export function LiveOperationsPage() {
                                 event,
                             ) => {
                                 setStatus(
-                                    event.target.value as
+                                    event.target
+                                        .value as
                                         | LiveShiftStatus
                                         | '',
                                 )
@@ -302,7 +568,7 @@ export function LiveOperationsPage() {
                         </select>
                     </label>
 
-                    <label className="text-sm font-medium text-gray-700 xl:col-span-2">
+                    <label className="text-sm font-medium text-gray-700 md:col-span-1 xl:col-span-3">
                         Search
 
                         <div className="mt-1 flex gap-2">
@@ -312,7 +578,8 @@ export function LiveOperationsPage() {
                                     event,
                                 ) => {
                                     setSearch(
-                                        event.target.value,
+                                        event.target
+                                            .value,
                                     )
                                 }}
                                 placeholder="Employee, client, location or site..."
@@ -342,13 +609,15 @@ export function LiveOperationsPage() {
                             event,
                         ) => {
                             setExceptionsOnly(
-                                event.target.checked,
+                                event.target
+                                    .checked,
                             )
                         }}
                         className="size-4 rounded border-gray-300"
                     />
 
-                    Show shifts with exceptions only
+                    Show shifts with exceptions
+                    only
                 </label>
             </div>
 
@@ -357,6 +626,20 @@ export function LiveOperationsPage() {
                     summary={
                         liveQuery.data.summary
                     }
+                    activeFilter={
+                        summaryFilter
+                    }
+                    onFilterChange={(
+                        filter,
+                    ) => {
+                        setSummaryFilter(
+                            (current) =>
+                                current ===
+                                filter
+                                    ? null
+                                    : filter,
+                        )
+                    }}
                 />
             )}
 
@@ -383,12 +666,14 @@ export function LiveOperationsPage() {
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
                 {liveQuery.isLoading ? (
                     <div className="p-10 text-center text-sm text-gray-500">
-                        Loading Live Operations...
+                        Loading Live
+                        Operations...
                     </div>
                 ) : liveQuery.isError ? (
                     <div className="p-10 text-center">
                         <p className="text-sm font-medium text-red-700">
-                            Unable to load Live Operations.
+                            Unable to load Live
+                            Operations.
                         </p>
 
                         <button
@@ -401,15 +686,18 @@ export function LiveOperationsPage() {
                             Try again
                         </button>
                     </div>
-                ) : visibleShifts.length === 0 ? (
+                ) : visibleShifts.length ===
+                  0 ? (
                     <div className="p-10 text-center">
                         <p className="font-medium text-gray-900">
                             No shifts found
                         </p>
 
                         <p className="mt-1 text-sm text-gray-500">
-                            There are no shifts matching the selected
-                            date and filters.
+                            There are no shifts
+                            matching the
+                            selected date and
+                            filters.
                         </p>
                     </div>
                 ) : (
@@ -455,10 +743,19 @@ type SummaryGridProps = {
         missedPatrols: number
         incidents: number
     }
+
+    activeFilter:
+        SummaryFilter | null
+
+    onFilterChange: (
+        filter: SummaryFilter,
+    ) => void
 }
 
 function SummaryGrid({
     summary,
+    activeFilter,
+    onFilterChange,
 }: SummaryGridProps) {
     return (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
@@ -467,12 +764,30 @@ function SummaryGrid({
                 value={
                     summary.totalShifts
                 }
+                active={
+                    activeFilter ===
+                    'TOTAL'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'TOTAL',
+                    )
+                }
             />
 
             <SummaryCard
                 label="Clocked In"
                 value={
                     summary.clockedIn
+                }
+                active={
+                    activeFilter ===
+                    'CLOCKED_IN'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'CLOCKED_IN',
+                    )
                 }
             />
 
@@ -481,12 +796,30 @@ function SummaryGrid({
                 value={
                     summary.onBreak
                 }
+                active={
+                    activeFilter ===
+                    'ON_BREAK'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'ON_BREAK',
+                    )
+                }
             />
 
             <SummaryCard
                 label="Upcoming"
                 value={
                     summary.upcoming
+                }
+                active={
+                    activeFilter ===
+                    'UPCOMING'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'UPCOMING',
+                    )
                 }
             />
 
@@ -497,6 +830,15 @@ function SummaryGrid({
                 }
                 attention={
                     summary.late > 0
+                }
+                active={
+                    activeFilter ===
+                    'LATE'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'LATE',
+                    )
                 }
             />
 
@@ -509,6 +851,15 @@ function SummaryGrid({
                     summary.missingClockIn >
                     0
                 }
+                active={
+                    activeFilter ===
+                    'MISSING_CLOCK_IN'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'MISSING_CLOCK_IN',
+                    )
+                }
             />
 
             <SummaryCard
@@ -519,6 +870,15 @@ function SummaryGrid({
                 attention={
                     summary.missingClockOut >
                     0
+                }
+                active={
+                    activeFilter ===
+                    'MISSING_CLOCK_OUT'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'MISSING_CLOCK_OUT',
+                    )
                 }
             />
 
@@ -531,6 +891,15 @@ function SummaryGrid({
                     summary.overdueTasks >
                     0
                 }
+                active={
+                    activeFilter ===
+                    'OVERDUE_TASKS'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'OVERDUE_TASKS',
+                    )
+                }
             />
 
             <SummaryCard
@@ -542,6 +911,15 @@ function SummaryGrid({
                     summary.missedPatrols >
                     0
                 }
+                active={
+                    activeFilter ===
+                    'MISSED_PATROLS'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'MISSED_PATROLS',
+                    )
+                }
             />
 
             <SummaryCard
@@ -552,12 +930,30 @@ function SummaryGrid({
                 attention={
                     summary.incidents > 0
                 }
+                active={
+                    activeFilter ===
+                    'INCIDENTS'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'INCIDENTS',
+                    )
+                }
             />
 
             <SummaryCard
                 label="Completed"
                 value={
                     summary.completed
+                }
+                active={
+                    activeFilter ===
+                    'COMPLETED'
+                }
+                onClick={() =>
+                    onFilterChange(
+                        'COMPLETED',
+                    )
                 }
             />
         </div>
@@ -569,6 +965,8 @@ type SummaryCardProps = {
     value: number
     attention?: boolean
     critical?: boolean
+    active?: boolean
+    onClick?: () => void
 }
 
 function SummaryCard({
@@ -576,6 +974,8 @@ function SummaryCard({
     value,
     attention = false,
     critical = false,
+    active = false,
+    onClick,
 }: SummaryCardProps) {
     let containerClass =
         'border-gray-200 bg-white'
@@ -597,9 +997,27 @@ function SummaryCard({
             'text-amber-700'
     }
 
+    /**
+     * Preserve severity colors while clearly marking
+     * the currently selected summary filter.
+     */
+    const activeClass =
+        active
+            ? 'ring-2 ring-gray-900 ring-offset-2'
+            : ''
+
     return (
-        <div
-            className={`rounded-xl border p-4 shadow-xs ${containerClass}`}
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={active}
+            className={[
+                'rounded-xl border p-4 text-left shadow-xs transition',
+                'hover:-translate-y-0.5 hover:shadow-sm',
+                'focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2',
+                containerClass,
+                activeClass,
+            ].join(' ')}
         >
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
                 {label}
@@ -610,7 +1028,7 @@ function SummaryCard({
             >
                 {value}
             </p>
-        </div>
+        </button>
     )
 }
 
@@ -650,8 +1068,9 @@ function ExceptionsPanel({
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
-                    Current operational exceptions requiring supervisor
-                    awareness.
+                    Current operational
+                    exceptions requiring
+                    supervisor awareness.
                 </p>
             </div>
 
@@ -1028,7 +1447,8 @@ function ExceptionBadge({
     severity,
     message,
 }: {
-    severity: LiveOperationExceptionSeverity
+    severity:
+        LiveOperationExceptionSeverity
     message: string
 }) {
     const classes: Record<
@@ -1052,6 +1472,81 @@ function ExceptionBadge({
             {message}
         </span>
     )
+}
+
+/**
+ * Determines whether a Shift belongs to the selected dashboard
+ * summary category.
+ *
+ * Summary filters are client-side because the backend response already
+ * contains the complete operational scope for the selected date and
+ * organizational filters.
+ */
+function matchesSummaryFilter(
+    shift: LiveOperationShift,
+    filter: SummaryFilter,
+): boolean {
+    switch (filter) {
+        case 'TOTAL':
+            return true
+
+        case 'CLOCKED_IN':
+            return (
+                shift.liveStatus ===
+                'CLOCKED_IN'
+            )
+
+        case 'ON_BREAK':
+            return (
+                shift.liveStatus ===
+                'ON_BREAK'
+            )
+
+        case 'UPCOMING':
+            return (
+                shift.liveStatus ===
+                'UPCOMING'
+            )
+
+        case 'LATE':
+            return (
+                shift.attendanceStatus ===
+                'LATE'
+            )
+
+        case 'MISSING_CLOCK_IN':
+            return (
+                shift.liveStatus ===
+                'MISSING_CLOCK_IN'
+            )
+
+        case 'MISSING_CLOCK_OUT':
+            return (
+                shift.liveStatus ===
+                'MISSING_CLOCK_OUT'
+            )
+
+        case 'OVERDUE_TASKS':
+            return (
+                shift.tasks.overdue > 0
+            )
+
+        case 'MISSED_PATROLS':
+            return (
+                shift.patrols.missed > 0
+            )
+
+        case 'INCIDENTS':
+            return (
+                shift.incidents.total > 0
+            )
+
+        case 'COMPLETED':
+            return (
+                shift.liveStatus ===
+                'COMPLETED'
+            )
+    }
 }
 
 /**

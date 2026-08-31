@@ -1,6 +1,5 @@
 package com.modules.operations.live
 
-import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
 import com.modules.branch.BranchScopeService
 import com.security.authenticatedUser
@@ -12,13 +11,13 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeParseException
+import java.util.UUID
 
 /**
- * Administrative Live Operations endpoints.
+ * Routes for Operations -> Live Operations.
  *
- * Live Operations is a read-only projection over Schedule and
- * operational data. It does not mutate Shift state.
+ * Live Operations is a read-only operational projection. It never modifies
+ * Shift, attendance, task, patrol or incident records.
  */
 fun Route.liveOperationsRoutes(
     service: LiveOperationsService,
@@ -26,16 +25,18 @@ fun Route.liveOperationsRoutes(
     branchScopeService: BranchScopeService,
 ) {
     authenticate("auth-jwt") {
-
         route("/api/v1/operations/live") {
 
             /**
-             * Returns the operational state for all visible Shifts
-             * overlapping the requested local operational date.
+             * Returns the Live Operations dashboard for one operational date.
              *
-             * Example:
+             * Optional filters:
+             * - branchId
+             * - clientId
+             * - locationId
              *
-             * GET /api/v1/operations/live?date=2026-08-30
+             * Branch Scope is always resolved from the authenticated employee.
+             * Supplying branchId never grants access to another Branch.
              */
             get {
                 val user =
@@ -51,40 +52,76 @@ fun Route.liveOperationsRoutes(
 
                 val date =
                     query["date"]
-                        ?.toLocalDate("date")
-                        ?: required("date")
+                        ?.toLocalDateOrNull()
+                        ?: return@get call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf(
+                                "message" to
+                                        "Query parameter 'date' is required and must use YYYY-MM-DD format.",
+                            ),
+                        )
+
+                val branchId =
+                    query["branchId"]
+                        ?.toUuidOrNull()
+                        ?: query["branchId"]
+                            ?.let {
+                                return@get call.respond(
+                                    HttpStatusCode.BadRequest,
+                                    mapOf(
+                                        "message" to
+                                                "Query parameter 'branchId' must be a valid UUID.",
+                                    ),
+                                )
+                            }
+
+                val clientId =
+                    query["clientId"]
+                        ?.toUuidOrNull()
+                        ?: query["clientId"]
+                            ?.let {
+                                return@get call.respond(
+                                    HttpStatusCode.BadRequest,
+                                    mapOf(
+                                        "message" to
+                                                "Query parameter 'clientId' must be a valid UUID.",
+                                    ),
+                                )
+                            }
+
+                val locationId =
+                    query["locationId"]
+                        ?.toUuidOrNull()
+                        ?: query["locationId"]
+                            ?.let {
+                                return@get call.respond(
+                                    HttpStatusCode.BadRequest,
+                                    mapOf(
+                                        "message" to
+                                                "Query parameter 'locationId' must be a valid UUID.",
+                                    ),
+                                )
+                            }
 
                 /**
-                 * Resolve Branch Scope before querying Live Operations.
-                 *
-                 * SUPER_ADMIN and TENANT_ADMINISTRATOR receive all
-                 * Branches in the selected Company. Other users receive
-                 * only explicitly assigned Branches.
+                 * Determine which Branches the authenticated employee is
+                 * allowed to access before querying any operational data.
                  */
                 val accessibleBranchIds =
-                    branchScopeService
-                        .findAccessibleBranchIds(
-                            companyId = user.companyId,
-                            employeeId = user.employeeId,
-                        )
+                    branchScopeService.findAccessibleBranchIds(
+                        companyId = user.companyId,
+                        employeeId = user.employeeId,
+                    )
 
                 val result =
                     service.getLiveOperations(
                         companyId = user.companyId,
                         date = date,
-                        accessibleBranchIds =
-                            accessibleBranchIds,
-
-                        /**
-                         * Shift scheduling uses Location local time.
-                         *
-                         * The service prefers LocationsTable.timezone for
-                         * each Shift. UTC is only used as a defensive
-                         * fallback when a Location timezone is missing
-                         * or invalid.
-                         */
-                        fallbackZoneId =
-                            ZoneOffset.UTC,
+                        accessibleBranchIds = accessibleBranchIds,
+                        fallbackZoneId = ZoneOffset.UTC,
+                        branchId = branchId,
+                        clientId = clientId,
+                        locationId = locationId,
                     )
 
                 call.respond(
@@ -97,37 +134,17 @@ fun Route.liveOperationsRoutes(
 }
 
 /**
- * Throws the standard API validation response for missing parameters.
+ * Parses an ISO local date without throwing an exception into the route.
  */
-private fun required(
-    field: String,
-): Nothing =
-    throw ValidationException(
-        message = "$field is required.",
-        details =
-            mapOf(
-                field to "required",
-            ),
-    )
+private fun String.toLocalDateOrNull(): LocalDate? =
+    runCatching {
+        LocalDate.parse(this)
+    }.getOrNull()
 
 /**
- * Parses an ISO local date.
- *
- * Expected format:
- * yyyy-MM-dd
+ * Parses a UUID without throwing an exception into the route.
  */
-private fun String.toLocalDate(
-    field: String,
-): LocalDate =
-    try {
-        LocalDate.parse(this)
-    } catch (_: DateTimeParseException) {
-        throw ValidationException(
-            message =
-                "$field must be a valid date using yyyy-MM-dd.",
-            details =
-                mapOf(
-                    field to "invalid",
-                ),
-        )
-    }
+private fun String.toUuidOrNull(): UUID? =
+    runCatching {
+        UUID.fromString(this)
+    }.getOrNull()

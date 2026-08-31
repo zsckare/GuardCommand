@@ -34,10 +34,32 @@ object CompanyScheduleSettingsTable :
         bool(
             "billing_split_day",
         )
+
     val useMilitaryTime =
         bool(
             "use_military_time",
         )
+
+    /*
+     * Number of minutes after the scheduled start time
+     * during which an employee may still clock in
+     * without being considered late.
+     */
+    val clockInGraceMinutes =
+        integer(
+            "clock_in_grace_minutes",
+        )
+
+    /*
+     * Number of minutes after the scheduled end time
+     * before a shift is considered to have a
+     * missing Clock Out.
+     */
+    val clockOutGraceMinutes =
+        integer(
+            "clock_out_grace_minutes",
+        )
+
     val createdAt =
         timestampWithTimeZone(
             "created_at",

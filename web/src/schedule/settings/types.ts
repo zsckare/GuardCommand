@@ -18,15 +18,23 @@ export type ScheduleGeneralSettings = {
     payrollSplitDay: boolean
     billingSplitDay: boolean
     useMilitaryTime: boolean
+
+    clockInGraceMinutes: number
+    clockOutGraceMinutes: number
 }
 
 export type UpdateScheduleGeneralSettingsRequest = {
-    weekStartDay: ScheduleGeneralSettings['weekStartDay']
+    weekStartDay:
+    ScheduleGeneralSettings['weekStartDay']
+
     weekStartTime: string
 
     payrollSplitDay: boolean
     billingSplitDay: boolean
     useMilitaryTime: boolean
+
+    clockInGraceMinutes: number
+    clockOutGraceMinutes: number
 }
 
 export type BreakTreatment =

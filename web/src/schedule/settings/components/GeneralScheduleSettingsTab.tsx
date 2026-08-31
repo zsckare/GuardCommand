@@ -27,35 +27,35 @@ const WEEK_DAYS: Array<{
     ScheduleGeneralSettings['weekStartDay']
     label: string
 }> = [
-        {
-            value: 'MONDAY',
-            label: 'Monday',
-        },
-        {
-            value: 'TUESDAY',
-            label: 'Tuesday',
-        },
-        {
-            value: 'WEDNESDAY',
-            label: 'Wednesday',
-        },
-        {
-            value: 'THURSDAY',
-            label: 'Thursday',
-        },
-        {
-            value: 'FRIDAY',
-            label: 'Friday',
-        },
-        {
-            value: 'SATURDAY',
-            label: 'Saturday',
-        },
-        {
-            value: 'SUNDAY',
-            label: 'Sunday',
-        },
-    ]
+    {
+        value: 'MONDAY',
+        label: 'Monday',
+    },
+    {
+        value: 'TUESDAY',
+        label: 'Tuesday',
+    },
+    {
+        value: 'WEDNESDAY',
+        label: 'Wednesday',
+    },
+    {
+        value: 'THURSDAY',
+        label: 'Thursday',
+    },
+    {
+        value: 'FRIDAY',
+        label: 'Friday',
+    },
+    {
+        value: 'SATURDAY',
+        label: 'Saturday',
+    },
+    {
+        value: 'SUNDAY',
+        label: 'Sunday',
+    },
+]
 
 export function GeneralScheduleSettingsTab() {
     const settingsQuery =
@@ -91,6 +91,23 @@ export function GeneralScheduleSettingsTab() {
         setUseMilitaryTime,
     ] = useState(false)
 
+    /*
+     * Attendance grace periods are stored as minutes.
+     *
+     * These defaults match the backend/database defaults,
+     * but they are replaced by the persisted values once
+     * the settings query finishes loading.
+     */
+    const [
+        clockInGraceMinutes,
+        setClockInGraceMinutes,
+    ] = useState(5)
+
+    const [
+        clockOutGraceMinutes,
+        setClockOutGraceMinutes,
+    ] = useState(15)
+
     useEffect(() => {
         if (!settingsQuery.data) {
             return
@@ -117,6 +134,16 @@ export function GeneralScheduleSettingsTab() {
         setUseMilitaryTime(
             settingsQuery.data.useMilitaryTime,
         )
+
+        setClockInGraceMinutes(
+            settingsQuery.data
+                .clockInGraceMinutes,
+        )
+
+        setClockOutGraceMinutes(
+            settingsQuery.data
+                .clockOutGraceMinutes,
+        )
     }, [
         settingsQuery.data,
     ])
@@ -141,7 +168,7 @@ export function GeneralScheduleSettingsTab() {
 
                 <p className="mt-1 text-sm text-gray-500">
                     {settingsQuery.error instanceof
-                        ApiError
+                    ApiError
                         ? settingsQuery.error.message
                         : 'An unexpected error occurred.'}
                 </p>
@@ -149,11 +176,35 @@ export function GeneralScheduleSettingsTab() {
         )
     }
 
+    /*
+     * Keep the same limits used by the backend service
+     * and database constraints.
+     */
+    const clockInGraceIsValid =
+        clockInGraceMinutes >= 0 &&
+        clockInGraceMinutes <= 120
+
+    const clockOutGraceIsValid =
+        clockOutGraceMinutes >= 0 &&
+        clockOutGraceMinutes <= 240
+
+    const attendanceSettingsAreValid =
+        clockInGraceIsValid &&
+        clockOutGraceIsValid
+
     async function handleSubmit(
         event:
-            FormEvent<HTMLFormElement>,
+        FormEvent<HTMLFormElement>,
     ) {
         event.preventDefault()
+
+        /*
+         * Do not send an invalid request even if the
+         * form submission is triggered programmatically.
+         */
+        if (!attendanceSettingsAreValid) {
+            return
+        }
 
         try {
             await updateSettings.mutateAsync({
@@ -172,6 +223,9 @@ export function GeneralScheduleSettingsTab() {
                 payrollSplitDay,
                 billingSplitDay,
                 useMilitaryTime,
+
+                clockInGraceMinutes,
+                clockOutGraceMinutes,
             })
         } catch {
             // Rendered below.
@@ -239,8 +293,12 @@ export function GeneralScheduleSettingsTab() {
                             {WEEK_DAYS.map(
                                 (day) => (
                                     <option
-                                        key={day.value}
-                                        value={day.value}
+                                        key={
+                                            day.value
+                                        }
+                                        value={
+                                            day.value
+                                        }
                                     >
                                         {day.label}
                                     </option>
@@ -319,11 +377,147 @@ export function GeneralScheduleSettingsTab() {
                 />
             </SettingsCard>
 
+            <SettingsCard
+                title="Attendance"
+                description="Configure how much tolerance employees have around scheduled Clock In and Clock Out times."
+            >
+                <div className="grid gap-6 sm:grid-cols-2">
+                    <label>
+                        <span className="text-sm font-medium text-gray-700">
+                            Clock In Grace Period
+                        </span>
+
+                        <div className="relative mt-2">
+                            <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                step={1}
+                                value={
+                                    clockInGraceMinutes
+                                }
+                                onChange={(
+                                    event,
+                                ) => {
+                                    const value =
+                                        Number(
+                                            event
+                                                .target
+                                                .value,
+                                        )
+
+                                    setClockInGraceMinutes(
+                                        Number.isFinite(
+                                            value,
+                                        )
+                                            ? value
+                                            : 0,
+                                    )
+                                }}
+                                className={[
+                                    'h-10 w-full rounded-lg border bg-white px-3 pr-20 text-sm text-gray-900 shadow-xs outline-none focus:ring-2',
+                                    clockInGraceIsValid
+                                        ? 'border-gray-300 focus:border-gray-400 focus:ring-gray-100'
+                                        : 'border-red-300 focus:border-red-400 focus:ring-red-100',
+                                ].join(' ')}
+                            />
+
+                            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gray-500">
+                                minutes
+                            </span>
+                        </div>
+
+                        <p className="mt-2 text-xs text-gray-500">
+                            Employees clocking
+                            in within this
+                            period after the
+                            scheduled start are
+                            considered on time.
+                            Enter 0 for no
+                            grace period.
+                        </p>
+
+                        {!clockInGraceIsValid && (
+                            <p className="mt-2 text-xs font-medium text-red-600">
+                                Must be between
+                                0 and 120
+                                minutes.
+                            </p>
+                        )}
+                    </label>
+
+                    <label>
+                        <span className="text-sm font-medium text-gray-700">
+                            Clock Out Grace Period
+                        </span>
+
+                        <div className="relative mt-2">
+                            <input
+                                type="number"
+                                min={0}
+                                max={240}
+                                step={1}
+                                value={
+                                    clockOutGraceMinutes
+                                }
+                                onChange={(
+                                    event,
+                                ) => {
+                                    const value =
+                                        Number(
+                                            event
+                                                .target
+                                                .value,
+                                        )
+
+                                    setClockOutGraceMinutes(
+                                        Number.isFinite(
+                                            value,
+                                        )
+                                            ? value
+                                            : 0,
+                                    )
+                                }}
+                                className={[
+                                    'h-10 w-full rounded-lg border bg-white px-3 pr-20 text-sm text-gray-900 shadow-xs outline-none focus:ring-2',
+                                    clockOutGraceIsValid
+                                        ? 'border-gray-300 focus:border-gray-400 focus:ring-gray-100'
+                                        : 'border-red-300 focus:border-red-400 focus:ring-red-100',
+                                ].join(' ')}
+                            />
+
+                            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gray-500">
+                                minutes
+                            </span>
+                        </div>
+
+                        <p className="mt-2 text-xs text-gray-500">
+                            A missing Clock Out
+                            is reported only
+                            after this period
+                            has passed beyond
+                            the scheduled end.
+                            Enter 0 for no
+                            grace period.
+                        </p>
+
+                        {!clockOutGraceIsValid && (
+                            <p className="mt-2 text-xs font-medium text-red-600">
+                                Must be between
+                                0 and 240
+                                minutes.
+                            </p>
+                        )}
+                    </label>
+                </div>
+            </SettingsCard>
+
             <div className="flex justify-end">
                 <button
                     type="submit"
                     disabled={
-                        updateSettings.isPending
+                        updateSettings.isPending ||
+                        !attendanceSettingsAreValid
                     }
                     className="inline-flex h-10 items-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >

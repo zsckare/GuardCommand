@@ -54,6 +54,26 @@ class CompanyScheduleSettingsService(
             )
 
         /*
+         * Validate attendance grace periods before
+         * attempting to persist the settings.
+         *
+         * Clock In:
+         * 0 means no grace period.
+         * Maximum allowed value is 120 minutes.
+         *
+         * Clock Out:
+         * 0 means no grace period.
+         * Maximum allowed value is 240 minutes.
+         */
+        validateClockInGraceMinutes(
+            request.clockInGraceMinutes
+        )
+
+        validateClockOutGraceMinutes(
+            request.clockOutGraceMinutes
+        )
+
+        /*
          * Make sure the settings row exists.
          *
          * Normally it will already exist because
@@ -85,8 +105,15 @@ class CompanyScheduleSettingsService(
 
                 billingSplitDay =
                     request.billingSplitDay,
+
                 useMilitaryTime =
                     request.useMilitaryTime,
+
+                clockInGraceMinutes =
+                    request.clockInGraceMinutes,
+
+                clockOutGraceMinutes =
+                    request.clockOutGraceMinutes,
             )
                 ?: throw IllegalStateException(
                     "Unable to update company schedule settings."
@@ -146,6 +173,39 @@ class CompanyScheduleSettingsService(
             )
         }
 
+    /*
+     * Validates the allowed Clock In grace period.
+     *
+     * Keeping this validation in the service prevents
+     * invalid values from reaching the database and
+     * gives API callers a meaningful error message.
+     */
+    private fun validateClockInGraceMinutes(
+        value: Int,
+    ) {
+        require(
+            value in 0..120
+        ) {
+            "Clock In grace period must be between 0 and 120 minutes."
+        }
+    }
+
+    /*
+     * Validates the allowed Clock Out grace period.
+     *
+     * Clock Out allows a larger range because legitimate
+     * overtime after the scheduled end can be more common.
+     */
+    private fun validateClockOutGraceMinutes(
+        value: Int,
+    ) {
+        require(
+            value in 0..240
+        ) {
+            "Clock Out grace period must be between 0 and 240 minutes."
+        }
+    }
+
     private fun CompanyScheduleSettings
             .toResponse():
             CompanyScheduleSettingsResponse =
@@ -167,7 +227,14 @@ class CompanyScheduleSettingsService(
 
             billingSplitDay =
                 billingSplitDay,
+
             useMilitaryTime =
                 useMilitaryTime,
+
+            clockInGraceMinutes =
+                clockInGraceMinutes,
+
+            clockOutGraceMinutes =
+                clockOutGraceMinutes,
         )
 }

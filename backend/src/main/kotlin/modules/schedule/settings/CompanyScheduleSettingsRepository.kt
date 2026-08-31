@@ -61,6 +61,18 @@ class CompanyScheduleSettingsRepository {
         val weekStartTime =
             LocalTime.MIDNIGHT
 
+        /*
+         * Default attendance tolerances for newly-created companies.
+         *
+         * These values match the database defaults introduced by
+         * the schedule settings migration.
+         */
+        val clockInGraceMinutes =
+            5
+
+        val clockOutGraceMinutes =
+            15
+
         CompanyScheduleSettingsTable
             .insert {
                 it[CompanyScheduleSettingsTable.id] =
@@ -81,13 +93,20 @@ class CompanyScheduleSettingsRepository {
                 it[CompanyScheduleSettingsTable.billingSplitDay] =
                     false
 
+                it[CompanyScheduleSettingsTable.useMilitaryTime] =
+                    false
+
+                it[CompanyScheduleSettingsTable.clockInGraceMinutes] =
+                    clockInGraceMinutes
+
+                it[CompanyScheduleSettingsTable.clockOutGraceMinutes] =
+                    clockOutGraceMinutes
+
                 it[CompanyScheduleSettingsTable.createdAt] =
                     now
 
                 it[CompanyScheduleSettingsTable.updatedAt] =
                     now
-                it[CompanyScheduleSettingsTable.useMilitaryTime] =
-                    false
             }
 
         return CompanyScheduleSettings(
@@ -98,6 +117,10 @@ class CompanyScheduleSettingsRepository {
             payrollSplitDay = false,
             billingSplitDay = false,
             useMilitaryTime = false,
+            clockInGraceMinutes =
+                clockInGraceMinutes,
+            clockOutGraceMinutes =
+                clockOutGraceMinutes,
             createdAt = now.toInstant(),
             updatedAt = now.toInstant(),
         )
@@ -110,6 +133,8 @@ class CompanyScheduleSettingsRepository {
         payrollSplitDay: Boolean,
         billingSplitDay: Boolean,
         useMilitaryTime: Boolean,
+        clockInGraceMinutes: Int,
+        clockOutGraceMinutes: Int,
     ): CompanyScheduleSettings? =
         dbQuery {
             val now =
@@ -137,10 +162,17 @@ class CompanyScheduleSettingsRepository {
                         it[CompanyScheduleSettingsTable.billingSplitDay] =
                             billingSplitDay
 
-                        it[CompanyScheduleSettingsTable.updatedAt] =
-                            now
                         it[CompanyScheduleSettingsTable.useMilitaryTime] =
                             useMilitaryTime
+
+                        it[CompanyScheduleSettingsTable.clockInGraceMinutes] =
+                            clockInGraceMinutes
+
+                        it[CompanyScheduleSettingsTable.clockOutGraceMinutes] =
+                            clockOutGraceMinutes
+
+                        it[CompanyScheduleSettingsTable.updatedAt] =
+                            now
                     }
 
             if (updated == 0) {
@@ -190,6 +222,16 @@ class CompanyScheduleSettingsRepository {
             useMilitaryTime =
                 this[
                     CompanyScheduleSettingsTable.useMilitaryTime
+                ],
+
+            clockInGraceMinutes =
+                this[
+                    CompanyScheduleSettingsTable.clockInGraceMinutes
+                ],
+
+            clockOutGraceMinutes =
+                this[
+                    CompanyScheduleSettingsTable.clockOutGraceMinutes
                 ],
 
             createdAt =

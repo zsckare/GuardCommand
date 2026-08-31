@@ -647,6 +647,8 @@ fun Application.configureRouting() {
         LiveOperationsService(
             repository =
                 liveOperationsRepository,
+            scheduleSettingsRepository =
+                companyScheduleSettingsRepository,
         )
 
     /*
