@@ -32,3 +32,5 @@ data/post-orders/
 backend/data/
 backend/data/incident-reports/
 data/incident-reports/
+
+backend/.gradle/
