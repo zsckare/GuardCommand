@@ -85,6 +85,10 @@ type ScheduleGridProps = {
         shift: Shift,
     ) => void
 
+    onReassignEmployee: (
+        shift: Shift,
+    ) => void
+
     onClockInShift: (
         shift: Shift,
     ) => void
@@ -157,6 +161,7 @@ export function ScheduleGrid({
     employeeFilterId,
     onCreateShift,
     onEditShift,
+    onReassignEmployee,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -290,6 +295,10 @@ export function ScheduleGrid({
 
                             onEditShift={
                                 onEditShift
+                            }
+
+                            onReassignEmployee={
+                                onReassignEmployee
                             }
 
                             onClockInShift={
@@ -479,6 +488,7 @@ function ScheduleGroupSection({
     sites,
     onCreateShift,
     onEditShift,
+    onReassignEmployee,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -524,6 +534,10 @@ function ScheduleGroupSection({
     ) => void
 
     onEditShift: (
+        shift: Shift,
+    ) => void
+
+    onReassignEmployee: (
         shift: Shift,
     ) => void
 
@@ -633,6 +647,10 @@ function ScheduleGroupSection({
                             onEditShift
                         }
 
+                        onReassignEmployee={
+                            onReassignEmployee
+                        }
+
                         onClockInShift={
                             onClockInShift
                         }
@@ -712,6 +730,7 @@ function ScheduleEmployeeRowView({
     sites,
     onCreateShift,
     onEditShift,
+    onReassignEmployee,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -754,6 +773,10 @@ function ScheduleEmployeeRowView({
     ) => void
 
     onEditShift: (
+        shift: Shift,
+    ) => void
+
+    onReassignEmployee: (
         shift: Shift,
     ) => void
 
@@ -1001,6 +1024,10 @@ function ScheduleEmployeeRowView({
                                                 onEditShift
                                             }
 
+                                            onReassignEmployee={
+                                                onReassignEmployee
+                                            }
+
                                             onClockInShift={
                                                 onClockInShift
                                             }
@@ -1078,6 +1105,7 @@ function ShiftCard({
     locations,
     sites,
     onEditShift,
+    onReassignEmployee,
     onClockInShift,
     onClockOutShift,
     onConfirmShift,
@@ -1094,6 +1122,7 @@ function ShiftCard({
     locations: Location[]
     sites: Site[]
     onEditShift: (shift: Shift) => void
+    onReassignEmployee: (shift: Shift) => void
     onClockInShift: (shift: Shift) => void
     onClockOutShift: (shift: Shift) => void
     onConfirmShift: (shift: Shift) => void
@@ -1149,7 +1178,7 @@ function ShiftCard({
                     clientName={client?.name ?? null}
                     locationName={location?.name ?? null}
                     siteName={site?.name ?? null}
-                    onEditShift={onEditShift}
+                    onEditShift={onEditShift} 
                     draggable={draggable}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
@@ -1163,7 +1192,7 @@ function ShiftCard({
                     clientName={client?.name ?? null}
                     locationName={location?.name ?? null}
                     siteName={site?.name ?? null}
-                    onEditShift={onEditShift}
+                    onEditShift={onEditShift} 
                     draggable={draggable}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
@@ -1219,6 +1248,7 @@ function ShiftCard({
                         setMenuPosition(null)
                     }}
                     onEdit={onEditShift}
+                    onReassignEmployee={onReassignEmployee}
                     onClockIn={onClockInShift}
                     onClockOut={onClockOutShift}
                     onConfirmShift={onConfirmShift}

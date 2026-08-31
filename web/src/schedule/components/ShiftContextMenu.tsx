@@ -14,6 +14,7 @@ type ShiftContextMenuProps = {
 
     onClose: () => void
     onEdit: (shift: Shift) => void
+    onReassignEmployee: (shift: Shift) => void
     onClockIn: (shift: Shift) => void
     onClockOut: (shift: Shift) => void
     onConfirmShift: (shift: Shift) => void
@@ -33,6 +34,7 @@ export function ShiftContextMenu({
     y,
     onClose,
     onEdit,
+    onReassignEmployee,
     onClockIn,
     onClockOut,
     onConfirmShift,
@@ -117,6 +119,11 @@ export function ShiftContextMenu({
         shift.employeeClockOutUtc == null &&
         isPastShift(shift)
 
+    const canReassignEmployee =
+        shift.lifecycleStatus === 'ACTIVE' &&
+        shift.employeeClockInUtc == null &&
+        shift.employeeClockOutUtc == null
+
     const canCancelShift =
         shift.lifecycleStatus !== 'CANCELLED' &&
         shift.lifecycleStatus !== 'COMPLETED'
@@ -149,6 +156,21 @@ export function ShiftContextMenu({
                     onEdit(shift)
                 }}
             />
+
+            {canReassignEmployee && (
+                <MenuButton
+                    label={
+                        shift.employeeId
+                            ? 'Reassign Employee'
+                            : 'Assign Employee'
+                    }
+                    helper="Keep all other Shift details unchanged"
+                    onClick={() => {
+                        onClose()
+                        onReassignEmployee(shift)
+                    }}
+                />
+            )}
 
             {(canClockIn ||
                 canClockOut ||
@@ -282,7 +304,7 @@ function clampMenuPosition(
     y: number
 } {
     const menuWidth = 220
-    const menuHeight = 260
+    const menuHeight = 320
     const margin = 12
 
     return {

@@ -21,6 +21,10 @@ import {
 } from '../components/EditShiftModal'
 
 import {
+    ReassignShiftModal,
+} from '../components/ReassignShiftModal'
+
+import {
     useUpdateShift,
 } from '../hooks/useUpdateShift'
 
@@ -410,6 +414,21 @@ export function SchedulePage() {
     const [
         editShift,
         setEditShift,
+    ] = useState<Shift | null>(
+        null,
+    )
+
+    /*
+     * ------------------------------------------------
+     * Quick Employee Reassignment
+     * ------------------------------------------------
+     *
+     * Kept separate from the full Edit Shift modal because this action only
+     * changes the Employee assignment and preserves every other Shift field.
+     */
+    const [
+        reassignShift,
+        setReassignShift,
     ] = useState<Shift | null>(
         null,
     )
@@ -1296,6 +1315,99 @@ export function SchedulePage() {
                         'Unable to move shift.',
                     ),
             })
+        }
+    }
+
+    /*
+     * ------------------------------------------------
+     * Quick Employee Reassignment
+     * ------------------------------------------------
+     *
+     * The modal already checks Employee availability and schedule conflicts.
+     * This mutation intentionally changes only employeeId while sending the
+     * current Shift values required by the existing update endpoint.
+     */
+    async function handleReassignEmployee(
+        employeeId: string,
+    ) {
+        if (!reassignShift) {
+            return
+        }
+
+        try {
+            await updateShift
+                .mutateAsync({
+                    shiftId:
+                        reassignShift.id,
+
+                    request: {
+                        version:
+                            reassignShift.version,
+
+                        branchId:
+                            reassignShift.branchId,
+
+                        clientId:
+                            reassignShift.clientId,
+
+                        locationId:
+                            reassignShift.locationId,
+
+                        siteId:
+                            reassignShift.siteId,
+
+                        employeeId,
+
+                        startLocalDateTime:
+                            reassignShift.startLocalDateTime,
+
+                        endLocalDateTime:
+                            reassignShift.endLocalDateTime,
+
+                        billableOt:
+                            reassignShift.billableOt,
+
+                        billableOnly:
+                            reassignShift.billableOnly,
+
+                        notes:
+                            reassignShift.notes,
+
+                        breaks:
+                            reassignShift.breaks.map(
+                                (breakItem) => ({
+                                    breakTypeId:
+                                        breakItem.breakTypeId,
+
+                                    startLocalDateTime:
+                                        breakItem.startLocalDateTime,
+
+                                    endLocalDateTime:
+                                        breakItem.endLocalDateTime,
+
+                                    durationMinutes:
+                                        breakItem.durationMinutes,
+                                }),
+                            ),
+                    },
+                })
+
+            setReassignShift(
+                null,
+            )
+
+            notify({
+                tone:
+                    'success',
+                title:
+                    'Employee reassigned',
+                message:
+                    'The Shift assignment was updated successfully.',
+            })
+        } catch {
+            /*
+             * Mutation error is rendered inside ReassignShiftModal.
+             */
         }
     }
 
@@ -2390,6 +2502,16 @@ export function SchedulePage() {
                                     )
                                 }}
 
+                                onReassignEmployee={(
+                                    shift,
+                                ) => {
+                                    updateShift.reset()
+
+                                    setReassignShift(
+                                        shift,
+                                    )
+                                }}
+
                                 onClockInShift={
                                     handleClockInShift
                                 }
@@ -2499,6 +2621,46 @@ export function SchedulePage() {
                         }
                     />
                 )}
+
+            {/* Quick Employee Reassignment Modal */}
+
+            {reassignShift && (
+
+                <ReassignShiftModal
+                    shift={
+                        reassignShift
+                    }
+
+                    employees={
+                        employees
+                    }
+
+                    isSubmitting={
+                        updateShift.isPending
+                    }
+
+                    errorMessage={
+                        updateShift.isError
+                            ? getApiErrorMessage(
+                                updateShift.error,
+                                'The Employee could not be reassigned.',
+                            )
+                            : null
+                    }
+
+                    onClose={() => {
+                        updateShift.reset()
+
+                        setReassignShift(
+                            null,
+                        )
+                    }}
+
+                    onSubmit={
+                        handleReassignEmployee
+                    }
+                />
+            )}
 
             {/* Edit Shift Modal */}
 
