@@ -177,6 +177,120 @@ fun Route.coverageRoutes(
 
             /**
              * POST
+             * /api/v1/operations/coverage/shifts/{shiftId}/assign
+             *
+             * Assigns an Employee directly to an implicit UNASSIGNED Shift.
+             *
+             * CoverageService atomically:
+             *
+             * - creates an UNASSIGNED Coverage Case
+             * - assigns the Employee to the Shift
+             * - marks the Coverage Case as COVERED
+             *
+             * Once committed, SHIFT_UPDATED is published so connected
+             * Schedule clients immediately know the Shift assignment changed.
+             */
+            post(
+                "/shifts/{shiftId}/assign",
+            ) {
+
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+
+                        permission =
+                            "schedule.shift.update",
+                    )
+
+                val shiftId =
+                    call.parameters[
+                        "shiftId"
+                    ]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid Shift ID.",
+
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val request =
+                    call.receive<
+                            AssignUnassignedShiftRequest
+                            >()
+
+                val replacementEmployeeId =
+                    request
+                        .replacementEmployeeId
+                        .toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid replacement Employee ID.",
+
+                            details =
+                                mapOf(
+                                    "replacementEmployeeId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val coverageCase =
+                    service
+                        .assignUnassignedShift(
+                            companyId =
+                                user.companyId,
+
+                            shiftId =
+                                shiftId,
+
+                            replacementEmployeeId =
+                                replacementEmployeeId,
+
+                            assignedByEmployeeId =
+                                user.employeeId,
+                        )
+
+                /**
+                 * The atomic Coverage transaction has committed successfully,
+                 * including the Shift Employee assignment.
+                 */
+                realtimeHub.publish(
+                    companyId =
+                        user.companyId,
+
+                    branchId =
+                        coverageCase.branchId,
+
+                    event =
+                        ScheduleRealtimeEvent
+                            .shiftUpdated(
+                                branchId =
+                                    coverageCase.branchId,
+
+                                shiftId =
+                                    coverageCase.shiftId,
+
+                                actorEmployeeId =
+                                    user.employeeId,
+                            ),
+                )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    coverageCase.toResponse(),
+                )
+            }
+
+            /**
+             * POST
              * /api/v1/operations/coverage/{coverageCaseId}/assign
              *
              * Assigns a replacement Employee to the Shift and marks the

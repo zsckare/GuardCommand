@@ -120,38 +120,29 @@ fun CoverageCase.toResponse(): CoverageCaseResponse =
 
 @Serializable
 data class CoverageBoardItemResponse(
-    val id: String,
+    val id: String?,
     val shiftId: String,
-
     val reason: CoverageReason,
     val status: CoverageStatus,
-
     val shiftStartLocalDateTime: String,
     val shiftEndLocalDateTime: String,
-
     val branchId: String,
     val branchCode: String,
     val branchName: String,
-
     val clientId: String,
     val clientName: String,
-
     val locationId: String,
     val locationName: String,
     val locationTimezone: String?,
-
     val siteId: String?,
     val siteName: String?,
-
     val originalEmployeeId: String?,
     val originalEmployeeNumber: String?,
     val originalEmployeeFirstName: String?,
     val originalEmployeeLastName: String?,
-
-    val openedAt: String,
+    val openedAt: String?,
     val notes: String?,
 )
-
 
 /**
  * Converts the Dispatch / Coverage read model into its API representation.
@@ -160,20 +151,12 @@ data class CoverageBoardItemResponse(
  * remain local because Shifts store scheduled time in the Location's local
  * timezone.
  */
-fun CoverageBoardItem.toResponse():
-        CoverageBoardItemResponse =
+fun CoverageBoardItem.toResponse(): CoverageBoardItemResponse =
     CoverageBoardItemResponse(
-        id =
-            coverageCase.id.toString(),
-
-        shiftId =
-            coverageCase.shiftId.toString(),
-
-        reason =
-            coverageCase.reason,
-
-        status =
-            coverageCase.status,
+        id = coverageCaseId?.toString(),
+        shiftId = shiftId.toString(),
+        reason = reason,
+        status = status,
 
         shiftStartLocalDateTime =
             shiftStartLocalDateTime.toString(),
@@ -181,35 +164,19 @@ fun CoverageBoardItem.toResponse():
         shiftEndLocalDateTime =
             shiftEndLocalDateTime.toString(),
 
-        branchId =
-            branchId.toString(),
+        branchId = branchId.toString(),
+        branchCode = branchCode,
+        branchName = branchName,
 
-        branchCode =
-            branchCode,
+        clientId = clientId.toString(),
+        clientName = clientName,
 
-        branchName =
-            branchName,
+        locationId = locationId.toString(),
+        locationName = locationName,
+        locationTimezone = locationTimezone,
 
-        clientId =
-            clientId.toString(),
-
-        clientName =
-            clientName,
-
-        locationId =
-            locationId.toString(),
-
-        locationName =
-            locationName,
-
-        locationTimezone =
-            locationTimezone,
-
-        siteId =
-            siteId?.toString(),
-
-        siteName =
-            siteName,
+        siteId = siteId?.toString(),
+        siteName = siteName,
 
         originalEmployeeId =
             originalEmployeeId?.toString(),
@@ -223,9 +190,17 @@ fun CoverageBoardItem.toResponse():
         originalEmployeeLastName =
             originalEmployeeLastName,
 
-        openedAt =
-            coverageCase.openedAt.toString(),
-
-        notes =
-            coverageCase.notes,
+        openedAt = openedAt,
+        notes = notes,
     )
+
+/**
+ * Assigns an Employee directly to an implicit UNASSIGNED Shift.
+ *
+ * The backend creates and completes the Coverage Case atomically
+ * together with the Shift assignment.
+ */
+@Serializable
+data class AssignUnassignedShiftRequest(
+    val replacementEmployeeId: String,
+)

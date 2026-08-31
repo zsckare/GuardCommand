@@ -47,11 +47,26 @@ export async function assignCoverageReplacement(
 
 /**
  * Cancels an OPEN Coverage Case.
+ *
+ * Cancelling Coverage does not modify the Shift assignment.
  */
 export async function cancelCoverageCase(
     coverageCaseId: string,
 ): Promise<CoverageCase> {
     return apiClient.post<CoverageCase>(
         `${BASE_URL}/${coverageCaseId}/cancel`,
+    )
+}
+
+
+export async function assignUnassignedShift(
+    shiftId: string,
+    replacementEmployeeId: string,
+): Promise<CoverageCase> {
+    return apiClient.post<CoverageCase>(
+        `${BASE_URL}/shifts/${shiftId}/assign`,
+        {
+            replacementEmployeeId,
+        },
     )
 }

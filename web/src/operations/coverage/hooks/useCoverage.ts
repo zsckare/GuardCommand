@@ -6,6 +6,7 @@ import {
 
 import {
     assignCoverageReplacement,
+    assignUnassignedShift,
     cancelCoverageCase,
     getOpenCoverageCases,
     openCoverageCase,
@@ -125,8 +126,12 @@ export function useAssignCoverageReplacement() {
     })
 }
 
+
 /**
  * Cancels an OPEN Coverage Case.
+ *
+ * Once cancelled, the Case disappears from both Dispatch / Coverage
+ * and Live Operations because both consume the OPEN Coverage query.
  */
 export function useCancelCoverageCase() {
     const queryClient =
@@ -144,6 +149,44 @@ export function useCancelCoverageCase() {
             queryClient.invalidateQueries({
                 queryKey:
                     coverageKeys.open(),
+            })
+
+            queryClient.invalidateQueries({
+                queryKey:
+                    liveOperationsKeys.all,
+            })
+        },
+    })
+}
+
+type AssignUnassignedShiftVariables = {
+    shiftId: string
+    replacementEmployeeId: string
+}
+
+export function useAssignUnassignedShift() {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            shiftId,
+            replacementEmployeeId,
+        }: AssignUnassignedShiftVariables) =>
+            assignUnassignedShift(
+                shiftId,
+                replacementEmployeeId,
+            ),
+
+        onSuccess: () => {
+            queryClient.invalidateQueries({
+                queryKey:
+                    coverageKeys.open(),
+            })
+
+            queryClient.invalidateQueries({
+                queryKey:
+                    liveOperationsKeys.all,
             })
         },
     })

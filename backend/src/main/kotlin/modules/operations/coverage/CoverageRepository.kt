@@ -16,6 +16,9 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.core.isNull
+import java.time.Instant
+import java.time.ZoneId
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -100,7 +103,17 @@ class CoverageRepository {
             )
         }
     }
-
+    /**
+     * Returns the complete Dispatch / Coverage Board.
+     *
+     * The board combines:
+     *
+     * 1. Persisted OPEN Coverage Cases.
+     * 2. Published ACTIVE Shifts without an assigned Employee.
+     *
+     * If an unassigned Shift already has a persisted OPEN Coverage Case,
+     * only the persisted Coverage Case is returned.
+     */
     suspend fun findOpenBoardByCompanyAndBranches(
         companyId: UUID,
         branchIds: List<UUID>,
@@ -111,10 +124,36 @@ class CoverageRepository {
         }
 
         return dbQuery {
-            findOpenBoardByCompanyAndBranchesInTransaction(
-                companyId = companyId,
-                branchIds = branchIds,
-            )
+            val persistedCoverage =
+                findOpenBoardByCompanyAndBranchesInTransaction(
+                    companyId = companyId,
+                    branchIds = branchIds,
+                )
+
+            val persistedShiftIds =
+                persistedCoverage
+                    .map {
+                        it.shiftId
+                    }
+                    .toSet()
+
+            val implicitUnassigned =
+                findImplicitUnassignedBoardByCompanyAndBranchesInTransaction(
+                    companyId = companyId,
+                    branchIds = branchIds,
+                )
+                    .filterNot {
+                        it.shiftId in
+                                persistedShiftIds
+                    }
+
+            (
+                    persistedCoverage +
+                            implicitUnassigned
+                    )
+                .sortedBy {
+                    it.shiftStartLocalDateTime
+                }
         }
     }
 
@@ -190,9 +229,21 @@ class CoverageRepository {
                 SortOrder.ASC,
             )
             .map { row ->
+                val coverageCase =
+                    row.toCoverageCase()
+
                 CoverageBoardItem(
-                    coverageCase =
-                        row.toCoverageCase(),
+                    coverageCaseId =
+                        coverageCase.id,
+
+                    shiftId =
+                        coverageCase.shiftId,
+
+                    reason =
+                        coverageCase.reason,
+
+                    status =
+                        coverageCase.status,
 
                     shiftStartLocalDateTime =
                         row[
@@ -279,6 +330,14 @@ class CoverageRepository {
                             EmployeesTable
                                 .lastName,
                         ),
+
+                    openedAt =
+                        coverageCase
+                            .openedAt
+                            .toString(),
+
+                    notes =
+                        coverageCase.notes,
                 )
             }
     }
@@ -612,6 +671,186 @@ class CoverageRepository {
         )
     }
 
+    /**
+     * Finds published ACTIVE Shifts that currently require Coverage because
+     * they do not have an Employee assigned.
+     *
+     * These Shifts do not create a persisted Coverage Case simply by being
+     * displayed on the Dispatch / Coverage Board.
+     *
+     * A Shift is considered operationally relevant while its scheduled
+     * local end time has not passed in the Location's timezone.
+     */
+    fun findImplicitUnassignedBoardByCompanyAndBranchesInTransaction(
+        companyId: UUID,
+        branchIds: List<UUID>,
+        now: Instant = Instant.now(),
+    ): List<CoverageBoardItem> {
+
+        if (branchIds.isEmpty()) {
+            return emptyList()
+        }
+
+        val query =
+            ShiftsTable
+                .join(
+                    otherTable = BranchesTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftsTable.branchId,
+                    otherColumn = BranchesTable.id,
+                )
+                .join(
+                    otherTable = ClientsTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftsTable.clientId,
+                    otherColumn = ClientsTable.id,
+                )
+                .join(
+                    otherTable = LocationsTable,
+                    joinType = JoinType.INNER,
+                    onColumn = ShiftsTable.locationId,
+                    otherColumn = LocationsTable.id,
+                )
+                .join(
+                    otherTable = SitesTable,
+                    joinType = JoinType.LEFT,
+                    onColumn = ShiftsTable.siteId,
+                    otherColumn = SitesTable.id,
+                )
+
+        return query
+            .selectAll()
+            .where {
+                (ShiftsTable.companyId eq companyId) and
+                        (ShiftsTable.branchId inList branchIds) and
+                        ShiftsTable.employeeId.isNull() and
+                        (ShiftsTable.lifecycleStatus eq "ACTIVE") and
+                        (ShiftsTable.publicationStatus eq "PUBLISHED")
+            }
+            .mapNotNull { row ->
+
+                val locationTimezone =
+                    row[LocationsTable.timezone]
+
+                val zoneId =
+                    try {
+                        ZoneId.of(
+                            locationTimezone,
+                        )
+                    } catch (_: Exception) {
+                        /*
+                         * A Shift without a valid Location timezone cannot be
+                         * evaluated safely against its scheduled local time.
+                         */
+                        return@mapNotNull null
+                    }
+
+                val currentLocalDateTime =
+                    now
+                        .atZone(zoneId)
+                        .toLocalDateTime()
+
+                val shiftEndLocalDateTime =
+                    row[
+                        ShiftsTable
+                            .endLocalDateTime
+                    ]
+
+                /*
+                 * Historical Open Shifts should not remain indefinitely on
+                 * the Dispatch / Coverage Board.
+                 */
+                if (
+                    shiftEndLocalDateTime <
+                    currentLocalDateTime
+                ) {
+                    return@mapNotNull null
+                }
+
+                CoverageBoardItem(
+                    coverageCaseId = null,
+
+                    shiftId =
+                        row[
+                            ShiftsTable.id
+                        ],
+
+                    reason =
+                        CoverageReason.UNASSIGNED,
+
+                    status =
+                        CoverageStatus.OPEN,
+
+                    shiftStartLocalDateTime =
+                        row[
+                            ShiftsTable
+                                .startLocalDateTime
+                        ],
+
+                    shiftEndLocalDateTime =
+                        shiftEndLocalDateTime,
+
+                    branchId =
+                        row[
+                            BranchesTable.id
+                        ],
+
+                    branchCode =
+                        row[
+                            BranchesTable.code
+                        ],
+
+                    branchName =
+                        row[
+                            BranchesTable.name
+                        ],
+
+                    clientId =
+                        row[
+                            ClientsTable.id
+                        ],
+
+                    clientName =
+                        row[
+                            ClientsTable.name
+                        ],
+
+                    locationId =
+                        row[
+                            LocationsTable.id
+                        ],
+
+                    locationName =
+                        row[
+                            LocationsTable.name
+                        ],
+
+                    locationTimezone =
+                        locationTimezone,
+
+                    siteId =
+                        row.getOrNull(
+                            SitesTable.id,
+                        ),
+
+                    siteName =
+                        row.getOrNull(
+                            SitesTable.name,
+                        ),
+
+                    originalEmployeeId = null,
+                    originalEmployeeNumber = null,
+                    originalEmployeeFirstName = null,
+                    originalEmployeeLastName = null,
+
+                    openedAt = null,
+                    notes =
+                        row[
+                            ShiftsTable.notes
+                        ],
+                )
+            }
+    }
     /**
      * Maps an Exposed ResultRow into the Coverage domain model.
      *
