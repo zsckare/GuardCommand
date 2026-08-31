@@ -124,3 +124,42 @@ export type Shift = {
     createdAt: string
     updatedAt: string
 }
+/**
+ * Immutable Attendance audit action recorded for a Shift.
+ */
+export type ShiftAttendanceAction =
+    | 'CLOCK_IN'
+    | 'CLOCK_OUT'
+
+/**
+ * Surface or workflow from which the attendance action originated.
+ */
+export type ShiftAttendanceSource =
+    | 'MOBILE_APP'
+    | 'WEB_SCHEDULE'
+    | 'WEB_SCHEDULE_CONFIRMATION'
+    | 'WEB_LIVE_OPERATIONS'
+    | 'ADMIN_API'
+
+/**
+ * One immutable Attendance audit event returned by the Schedule API.
+ */
+export type ShiftAttendanceEvent = {
+    id: string
+    action: ShiftAttendanceAction
+    source: ShiftAttendanceSource
+    employeeId: string
+    performedByEmployeeId: string
+    performedByEmployeeNumber: string | null
+    performedByName: string | null
+    effectiveAt: string
+    recordedAt: string
+}
+
+/**
+ * Complete Attendance audit trail for one Shift.
+ */
+export type ShiftAttendanceHistory = {
+    shiftId: string
+    events: ShiftAttendanceEvent[]
+}

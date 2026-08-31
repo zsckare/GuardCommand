@@ -1,5 +1,7 @@
 package com
 
+import com.modules.attendance.AttendanceRepository
+import com.modules.attendance.AttendanceService
 import com.modules.auth.AuthService
 import com.modules.auth.CredentialsRepository
 import com.modules.auth.CredentialsService
@@ -753,6 +755,26 @@ fun Application.configureRouting() {
         ScheduleRealtimeHub()
 
     /*
+     * Shared attendance workflow.
+     *
+     * Mobile and web Schedule use the same service so Clock In / Clock Out
+     * rules, server timestamps, audit events and realtime updates cannot drift
+     * between surfaces.
+     */
+    val attendanceRepository =
+        AttendanceRepository()
+
+    val attendanceService =
+        AttendanceService(
+            attendanceRepository = attendanceRepository,
+            shiftRepository = shiftRepository,
+            shiftBreakRepository = shiftBreakRepository,
+            locationRepository = locationRepository,
+            employeeRepository = employeeRepository,
+            realtimeHub = scheduleRealtimeHub,
+        )
+
+    /*
      * Employee Post Orders.
      *
      * This shares the same Post Order repository/storage used by the admin
@@ -868,6 +890,7 @@ fun Application.configureRouting() {
     val mobileScheduleService =
         MobileScheduleService(
             shiftRepository = shiftRepository,
+            attendanceService = attendanceService,
             shiftBreakRepository = shiftBreakRepository,
             breakTypeRepository = breakTypeRepository,
             clientRepository = clientRepository,
@@ -1321,6 +1344,9 @@ fun Application.configureRouting() {
 
             realtimeHub =
                 scheduleRealtimeHub,
+
+            attendanceService =
+                attendanceService,
         )
 
         shiftSeriesRoutes(

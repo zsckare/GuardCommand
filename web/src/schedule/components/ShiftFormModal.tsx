@@ -179,6 +179,13 @@ type ShiftFormModalProps = {
         ReactNode
 
     /*
+     * Optional read-only Attendance audit rendered as its own visible section.
+     * It intentionally lives outside the collapsed Tasks / Checklists area.
+     */
+    attendanceContent?:
+        ReactNode
+
+    /*
      * Optional operational modules rendered outside the Shift form state.
      * Tasks use this slot so their CRUD lifecycle remains independent from
      * Shift optimistic-concurrency/version updates.
@@ -230,6 +237,7 @@ export function ShiftFormModal({
     errorMessage = null,
     secondaryAction,
     notice,
+    attendanceContent,
     operationalContent,
     onFormContextChange,
     submitDisabled = false,
@@ -2428,6 +2436,12 @@ export function ShiftFormModal({
                         )}
 
                     </form>
+
+                    {attendanceContent && (
+                        <div className="border-t border-gray-200 px-6 py-4">
+                            {attendanceContent}
+                        </div>
+                    )}
 
                     {operationalContent && (
                         <div className="border-t border-gray-200 px-6 py-4">

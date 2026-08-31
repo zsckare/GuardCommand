@@ -24,6 +24,10 @@ import {
     ShiftPatrolsPanel,
 } from './ShiftPatrolsPanel'
 
+import {
+    ShiftAttendancePanel,
+} from './ShiftAttendancePanel'
+
 import type {
     ShiftSeries,
 } from '../api/shiftSeries'
@@ -54,13 +58,7 @@ type EditShiftModalProps = {
         void |
         Promise<void>
 
-    onCancelShift: () =>
-        void |
-        Promise<void>
-
     isSubmitting?: boolean
-
-    isCancelling?: boolean
 
     errorMessage?:
         string | null
@@ -81,9 +79,7 @@ export function EditShiftModal({
     isSeriesLoading = false,
     onClose,
     onSubmit,
-    onCancelShift,
     isSubmitting = false,
-    isCancelling = false,
     errorMessage = null,
     concurrentChangeType = null,
     onReloadLatest,
@@ -258,6 +254,14 @@ export function EditShiftModal({
                 shift.breaks
             }
 
+            attendanceContent={
+                <ShiftAttendancePanel
+                    shiftId={
+                        shift.id
+                    }
+                />
+            }
+
             operationalContent={
                 <div className="space-y-4">
                     <ShiftPatrolsPanel
@@ -309,8 +313,7 @@ export function EditShiftModal({
             }
 
             isSubmitting={
-                isSubmitting ||
-                isCancelling
+                isSubmitting
             }
 
             errorMessage={
@@ -343,8 +346,7 @@ export function EditShiftModal({
                                         )
                                     }
                                     disabled={
-                                        isSubmitting ||
-                                        isCancelling
+                                        isSubmitting
                                     }
                                     className={[
                                         'rounded-lg border px-3 py-3 text-left transition',
@@ -373,7 +375,6 @@ export function EditShiftModal({
                                     }
                                     disabled={
                                         isSubmitting ||
-                                        isCancelling ||
                                         isSeriesLoading ||
                                         !series
                                     }
@@ -433,27 +434,6 @@ export function EditShiftModal({
                 </>
             }
 
-            secondaryAction={
-
-                <button
-                    type="button"
-                    onClick={
-                        onCancelShift
-                    }
-                    disabled={
-                        isSubmitting ||
-                        isCancelling ||
-                        concurrentChangeType !=
-                            null
-                    }
-                    className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 shadow-xs hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {isCancelling
-                        ? 'Cancelling...'
-                        : 'Cancel Shift'}
-                </button>
-
-            }
         />
     )
 }

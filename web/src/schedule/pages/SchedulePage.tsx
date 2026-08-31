@@ -116,6 +116,13 @@ import type {
 import {
     useCancelShift,
 } from '../hooks/useCancelShift'
+
+import {
+    useClockInShift,
+    useClockOutShift,
+    useConfirmShift,
+} from '../hooks/useShiftAttendanceActions'
+
 import { getApiErrorMessage } from '../api/getApiErrorMessage'
 
 import {
@@ -168,6 +175,15 @@ export function SchedulePage() {
 
     const cancelShift =
         useCancelShift()
+
+    const clockInShift =
+        useClockInShift()
+
+    const clockOutShift =
+        useClockOutShift()
+
+    const confirmShift =
+        useConfirmShift()
 
     const publishScheduleWeek =
         usePublishScheduleWeek()
@@ -1217,16 +1233,167 @@ export function SchedulePage() {
 
     /*
      * ------------------------------------------------
-     * Cancel Shift
+     * Shift Operational Actions
      * ------------------------------------------------
      */
 
-    async function handleCancelShift() {
+    async function handleClockInShift(
+        shift: Shift,
+    ) {
+        const confirmed =
+            await confirm({
+                title:
+                    'Clock in this employee?',
+                description:
+                    'Clock In will be recorded now using the server time.',
+                confirmLabel:
+                    'Clock In',
+            })
 
-        if (!editShift) {
+        if (!confirmed) {
             return
         }
 
+        try {
+            const updatedShift =
+                await clockInShift
+                    .mutateAsync(
+                        shift.id,
+                    )
+
+            if (
+                editShift?.id ===
+                updatedShift.id
+            ) {
+                setEditShift(
+                    updatedShift,
+                )
+            }
+
+            notify({
+                tone: 'success',
+                title: 'Employee clocked in',
+                message: 'Clock In was recorded from Schedule.',
+            })
+        } catch (error) {
+            notify({
+                tone: 'error',
+                title: 'Unable to clock in',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'Clock In could not be recorded.',
+                    ),
+            })
+        }
+    }
+
+    async function handleClockOutShift(
+        shift: Shift,
+    ) {
+        const confirmed =
+            await confirm({
+                title:
+                    'Clock out this employee?',
+                description:
+                    'Clock Out will be recorded now using the server time.',
+                confirmLabel:
+                    'Clock Out',
+            })
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+            const updatedShift =
+                await clockOutShift
+                    .mutateAsync(
+                        shift.id,
+                    )
+
+            if (
+                editShift?.id ===
+                updatedShift.id
+            ) {
+                setEditShift(
+                    updatedShift,
+                )
+            }
+
+            notify({
+                tone: 'success',
+                title: 'Employee clocked out',
+                message: 'Clock Out was recorded from Schedule.',
+            })
+        } catch (error) {
+            notify({
+                tone: 'error',
+                title: 'Unable to clock out',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'Clock Out could not be recorded.',
+                    ),
+            })
+        }
+    }
+
+    async function handleConfirmShift(
+        shift: Shift,
+    ) {
+        const confirmed =
+            await confirm({
+                title:
+                    'Confirm this past shift?',
+                description:
+                    'GuardCommand will use the scheduled start and end times as the effective Clock In and Clock Out times.',
+                confirmLabel:
+                    'Confirm Shift',
+            })
+
+        if (!confirmed) {
+            return
+        }
+
+        try {
+            const updatedShift =
+                await confirmShift
+                    .mutateAsync(
+                        shift.id,
+                    )
+
+            if (
+                editShift?.id ===
+                updatedShift.id
+            ) {
+                setEditShift(
+                    updatedShift,
+                )
+            }
+
+            notify({
+                tone: 'success',
+                title: 'Shift confirmed',
+                message:
+                    'Scheduled start and end times were recorded as attendance.',
+            })
+        } catch (error) {
+            notify({
+                tone: 'error',
+                title: 'Unable to confirm shift',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'The shift could not be confirmed.',
+                    ),
+            })
+        }
+    }
+
+    async function handleCancelShift(
+        shift: Shift,
+    ) {
         const confirmed =
             await confirm({
                 title:
@@ -1244,44 +1411,41 @@ export function SchedulePage() {
         }
 
         try {
+            const updatedShift =
+                await cancelShift
+                    .mutateAsync({
+                        shiftId:
+                            shift.id,
+                        request: {
+                            version:
+                                shift.version,
+                        },
+                    })
 
-            await cancelShift
-                .mutateAsync({
-                    shiftId:
-                        editShift.id,
-
-                    request: {
-                        version:
-                            editShift.version,
-                    },
-                })
-
-            updateShift.reset()
-            cancelShift.reset()
-
-            setConcurrentEditChange(
-                null,
-            )
-
-            setEditShift(
-                null,
-            )
+            if (
+                editShift?.id ===
+                updatedShift.id
+            ) {
+                setEditShift(
+                    null,
+                )
+            }
 
             notify({
-                tone:
-                    'success',
-                title:
-                    'Shift cancelled',
-                message:
-                    'The shift was cancelled successfully.',
+                tone: 'success',
+                title: 'Shift cancelled',
+                message: 'The shift was cancelled successfully.',
             })
-
-        } catch {
-
-            /*
-             * Mutation error is displayed
-             * in EditShiftModal.
-             */
+        } catch (error) {
+            notify({
+                tone: 'error',
+                title: 'Unable to cancel shift',
+                message:
+                    getApiErrorMessage(
+                        error,
+                        'Unable to cancel shift.',
+                    ),
+            })
         }
     }
 
@@ -2158,6 +2322,22 @@ export function SchedulePage() {
                                     )
                                 }}
 
+                                onClockInShift={
+                                    handleClockInShift
+                                }
+
+                                onClockOutShift={
+                                    handleClockOutShift
+                                }
+
+                                onConfirmShift={
+                                    handleConfirmShift
+                                }
+
+                                onCancelShift={
+                                    handleCancelShift
+                                }
+
                                 onMoveShift={
                                     handleMoveShift
                                 }
@@ -2291,10 +2471,6 @@ export function SchedulePage() {
                         handleEditShiftSubmit
                     }
 
-                    onCancelShift={
-                        handleCancelShift
-                    }
-
                     concurrentChangeType={
                         concurrentEditChange
                     }
@@ -2306,10 +2482,6 @@ export function SchedulePage() {
                     isSubmitting={
                         updateShift.isPending ||
                         updateFutureShiftSeries.isPending
-                    }
-
-                    isCancelling={
-                        cancelShift.isPending
                     }
 
                     errorMessage={
@@ -2328,12 +2500,7 @@ export function SchedulePage() {
                                         shiftSeriesQuery.error,
                                         'Unable to load recurrence settings.',
                                     )
-                                    : cancelShift.isError
-                                        ? getApiErrorMessage(
-                                            cancelShift.error,
-                                            'Unable to cancel shift.',
-                                        )
-                                        : null
+                                    : null
                     }
                 />
             )}

@@ -4,6 +4,10 @@ import {
     useState,
 } from 'react'
 
+import {
+    ShiftContextMenu,
+} from './ShiftContextMenu'
+
 import type {
     Employee,
 } from '../../employees/types'
@@ -81,6 +85,22 @@ type ScheduleGridProps = {
         shift: Shift,
     ) => void
 
+    onClockInShift: (
+        shift: Shift,
+    ) => void
+
+    onClockOutShift: (
+        shift: Shift,
+    ) => void
+
+    onConfirmShift: (
+        shift: Shift,
+    ) => void
+
+    onCancelShift: (
+        shift: Shift,
+    ) => void
+
     onMoveShift: (
         context:
             ScheduleMoveShiftContext,
@@ -137,6 +157,10 @@ export function ScheduleGrid({
     employeeFilterId,
     onCreateShift,
     onEditShift,
+    onClockInShift,
+    onClockOutShift,
+    onConfirmShift,
+    onCancelShift,
     onMoveShift,
     viewMode,
 }: ScheduleGridProps) {
@@ -266,6 +290,22 @@ export function ScheduleGrid({
 
                             onEditShift={
                                 onEditShift
+                            }
+
+                            onClockInShift={
+                                onClockInShift
+                            }
+
+                            onClockOutShift={
+                                onClockOutShift
+                            }
+
+                            onConfirmShift={
+                                onConfirmShift
+                            }
+
+                            onCancelShift={
+                                onCancelShift
                             }
 
                             dragAndDropEnabled={
@@ -439,6 +479,10 @@ function ScheduleGroupSection({
     sites,
     onCreateShift,
     onEditShift,
+    onClockInShift,
+    onClockOutShift,
+    onConfirmShift,
+    onCancelShift,
     dragAndDropEnabled,
     groupBy,
     onMoveShift,
@@ -482,6 +526,11 @@ function ScheduleGroupSection({
     onEditShift: (
         shift: Shift,
     ) => void
+
+    onClockInShift: (shift: Shift) => void
+    onClockOutShift: (shift: Shift) => void
+    onConfirmShift: (shift: Shift) => void
+    onCancelShift: (shift: Shift) => void
 
     dragAndDropEnabled:
         boolean
@@ -584,6 +633,22 @@ function ScheduleGroupSection({
                             onEditShift
                         }
 
+                        onClockInShift={
+                            onClockInShift
+                        }
+
+                        onClockOutShift={
+                            onClockOutShift
+                        }
+
+                        onConfirmShift={
+                            onConfirmShift
+                        }
+
+                        onCancelShift={
+                            onCancelShift
+                        }
+
                         dragAndDropEnabled={
                             dragAndDropEnabled
                         }
@@ -647,6 +712,10 @@ function ScheduleEmployeeRowView({
     sites,
     onCreateShift,
     onEditShift,
+    onClockInShift,
+    onClockOutShift,
+    onConfirmShift,
+    onCancelShift,
     dragAndDropEnabled,
     groupBy,
     onMoveShift,
@@ -687,6 +756,11 @@ function ScheduleEmployeeRowView({
     onEditShift: (
         shift: Shift,
     ) => void
+
+    onClockInShift: (shift: Shift) => void
+    onClockOutShift: (shift: Shift) => void
+    onConfirmShift: (shift: Shift) => void
+    onCancelShift: (shift: Shift) => void
 
     dragAndDropEnabled:
         boolean
@@ -927,6 +1001,22 @@ function ScheduleEmployeeRowView({
                                                 onEditShift
                                             }
 
+                                            onClockInShift={
+                                                onClockInShift
+                                            }
+
+                                            onClockOutShift={
+                                                onClockOutShift
+                                            }
+
+                                            onConfirmShift={
+                                                onConfirmShift
+                                            }
+
+                                            onCancelShift={
+                                                onCancelShift
+                                            }
+
                                             draggable={
                                                 dragAndDropEnabled
                                             }
@@ -988,164 +1078,154 @@ function ShiftCard({
     locations,
     sites,
     onEditShift,
+    onClockInShift,
+    onClockOutShift,
+    onConfirmShift,
+    onCancelShift,
     draggable,
     onDragStart,
     onDragEnd,
     isDragging,
 }: {
-    shift:
-        Shift
-
-    viewMode:
-        ScheduleViewMode
-
-    showAssignmentContext:
-        boolean
-
-    clients:
-        Client[]
-
-    locations:
-        Location[]
-
-    sites:
-        Site[]
-
-    onEditShift: (
-        shift: Shift,
-    ) => void
-
-    draggable:
-        boolean
-
-    onDragStart: (
-        shift: Shift,
-    ) => void
-
-    onDragEnd:
-        () => void
-
-    isDragging:
-        boolean
+    shift: Shift
+    viewMode: ScheduleViewMode
+    showAssignmentContext: boolean
+    clients: Client[]
+    locations: Location[]
+    sites: Site[]
+    onEditShift: (shift: Shift) => void
+    onClockInShift: (shift: Shift) => void
+    onClockOutShift: (shift: Shift) => void
+    onConfirmShift: (shift: Shift) => void
+    onCancelShift: (shift: Shift) => void
+    draggable: boolean
+    onDragStart: (shift: Shift) => void
+    onDragEnd: () => void
+    isDragging: boolean
 }) {
+    const [
+        menuPosition,
+        setMenuPosition,
+    ] = useState<{
+        x: number
+        y: number
+    } | null>(null)
 
     const client =
         clients.find(
             (item) =>
-                item.id ===
-                shift.clientId,
+                item.id === shift.clientId,
         )
 
     const location =
         locations.find(
             (item) =>
-                item.id ===
-                shift.locationId,
+                item.id === shift.locationId,
         )
 
     const site =
         shift.siteId
             ? sites.find(
                 (item) =>
-                    item.id ===
-                    shift.siteId,
+                    item.id === shift.siteId,
             )
             : undefined
 
-    if (
-        viewMode ===
-        'day'
+    function openMenuAt(
+        x: number,
+        y: number,
     ) {
-
-        return (
-            <DayShiftCard
-                shift={
-                    shift
-                }
-
-                clientName={
-                    client?.name ??
-                    null
-                }
-
-                locationName={
-                    location?.name ??
-                    null
-                }
-
-                siteName={
-                    site?.name ??
-                    null
-                }
-
-                onEditShift={
-                    onEditShift
-                }
-
-                draggable={
-                    draggable
-                }
-
-                onDragStart={
-                    onDragStart
-                }
-
-                onDragEnd={
-                    onDragEnd
-                }
-
-                isDragging={
-                    isDragging
-                }
-            />
-        )
+        setMenuPosition({
+            x,
+            y,
+        })
     }
 
+    const card =
+        viewMode === 'day'
+            ? (
+                <DayShiftCard
+                    shift={shift}
+                    clientName={client?.name ?? null}
+                    locationName={location?.name ?? null}
+                    siteName={site?.name ?? null}
+                    onEditShift={onEditShift}
+                    draggable={draggable}
+                    onDragStart={onDragStart}
+                    onDragEnd={onDragEnd}
+                    isDragging={isDragging}
+                />
+            )
+            : (
+                <WeekShiftCard
+                    shift={shift}
+                    showAssignmentContext={showAssignmentContext}
+                    clientName={client?.name ?? null}
+                    locationName={location?.name ?? null}
+                    siteName={site?.name ?? null}
+                    onEditShift={onEditShift}
+                    draggable={draggable}
+                    onDragStart={onDragStart}
+                    onDragEnd={onDragEnd}
+                    isDragging={isDragging}
+                />
+            )
+
     return (
-        <WeekShiftCard
-            shift={
-                shift
-            }
+        <div
+            className="relative"
+            onContextMenu={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
 
-            showAssignmentContext={
-                showAssignmentContext
-            }
+                openMenuAt(
+                    event.clientX,
+                    event.clientY,
+                )
+            }}
+        >
+            {card}
 
-            clientName={
-                client?.name ??
-                null
-            }
+            <button
+                type="button"
+                aria-label="Shift actions"
+                title="Shift actions"
+                onClick={(event) => {
+                    event.stopPropagation()
 
-            locationName={
-                location?.name ??
-                null
-            }
+                    const rect =
+                        event.currentTarget
+                            .getBoundingClientRect()
 
-            siteName={
-                site?.name ??
-                null
-            }
+                    openMenuAt(
+                        rect.right,
+                        rect.bottom + 4,
+                    )
+                }}
+                onDoubleClick={(event) => {
+                    event.stopPropagation()
+                }}
+                className="absolute right-1.5 top-1.5 z-10 flex size-7 items-center justify-center rounded-md bg-white/90 text-base font-semibold leading-none text-gray-500 shadow-sm ring-1 ring-gray-200 hover:bg-white hover:text-gray-900"
+            >
+                ⋯
+            </button>
 
-            onEditShift={
-                onEditShift
-            }
-
-            draggable={
-                draggable
-            }
-
-            onDragStart={
-                onDragStart
-            }
-
-            onDragEnd={
-                onDragEnd
-            }
-
-            isDragging={
-                isDragging
-            }
-        />
+            {menuPosition && (
+                <ShiftContextMenu
+                    shift={shift}
+                    x={menuPosition.x}
+                    y={menuPosition.y}
+                    onClose={() => {
+                        setMenuPosition(null)
+                    }}
+                    onEdit={onEditShift}
+                    onClockIn={onClockInShift}
+                    onClockOut={onClockOutShift}
+                    onConfirmShift={onConfirmShift}
+                    onCancelShift={onCancelShift}
+                />
+            )}
+        </div>
     )
 }
 

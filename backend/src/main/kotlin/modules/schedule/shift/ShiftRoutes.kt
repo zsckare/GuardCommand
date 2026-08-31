@@ -1,6 +1,10 @@
 package com.modules.schedule.shift
 
 import com.common.ValidationException
+import com.modules.attendance.AttendanceActionSource
+import com.modules.attendance.AttendanceService
+import com.modules.attendance.ShiftAttendanceHistoryResponse
+import com.modules.attendance.toResponse
 import com.modules.authorization.AuthorizationService
 import com.modules.schedule.realtime.ScheduleRealtimeEvent
 import com.modules.schedule.realtime.ScheduleRealtimeHub
@@ -22,6 +26,7 @@ fun Route.shiftRoutes(
     service: ShiftService,
     authorizationService: AuthorizationService,
     realtimeHub: ScheduleRealtimeHub,
+    attendanceService: AttendanceService,
 ) {
     authenticate("auth-jwt") {
 
@@ -337,6 +342,59 @@ fun Route.shiftRoutes(
             }
 
             /*
+             * GET /api/v1/schedule/shifts/{shiftId}/attendance
+             *
+             * Returns the immutable Attendance audit trail for the Shift.
+             */
+            get("/{shiftId}/attendance") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+                        permission =
+                            "schedule.shift.view",
+                    )
+
+                val shiftId =
+                    call.parameters["shiftId"]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid shift ID.",
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val events =
+                    attendanceService
+                        .findShiftAttendanceHistory(
+                            companyId =
+                                user.companyId,
+                            shiftId =
+                                shiftId,
+                        )
+                        .map { event ->
+                            event.toResponse()
+                        }
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    ShiftAttendanceHistoryResponse(
+                        shiftId =
+                            shiftId.toString(),
+                        events =
+                            events,
+                    ),
+                )
+            }
+
+            /*
              * PUT /api/v1/schedule/shifts/{shiftId}
              *
              * Used both for regular edits and
@@ -415,6 +473,219 @@ fun Route.shiftRoutes(
                 call.respond(
                     HttpStatusCode.OK,
                     shift.toResponse(),
+                )
+            }
+
+            /*
+             * POST /api/v1/schedule/shifts/{shiftId}/clock-in
+             *
+             * Performs Clock In for the employee currently assigned to the
+             * Shift. Because this action originates from Schedule, the audit
+             * event is recorded with WEB_SCHEDULE as its source and the
+             * authenticated employee as the actor.
+             */
+            post("/{shiftId}/clock-in") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+                        permission =
+                            "schedule.shift.view",
+                    )
+
+                val shiftId =
+                    call.parameters["shiftId"]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid shift ID.",
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val current =
+                    service.findById(
+                        companyId =
+                            user.companyId,
+                        id =
+                            shiftId,
+                    )
+
+                val assignedEmployeeId =
+                    current.shift.employeeId
+                        ?: throw ValidationException(
+                            message =
+                                "Shift must be assigned before Clock In.",
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "required",
+                                ),
+                        )
+
+                attendanceService.clockIn(
+                    companyId =
+                        user.companyId,
+                    shiftId =
+                        shiftId,
+                    employeeId =
+                        assignedEmployeeId,
+                    performedByEmployeeId =
+                        user.employeeId,
+                    source =
+                        AttendanceActionSource.WEB_SCHEDULE,
+                )
+
+                val updated =
+                    service.findById(
+                        companyId =
+                            user.companyId,
+                        id =
+                            shiftId,
+                    )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    updated.toResponse(),
+                )
+            }
+
+            /*
+             * POST /api/v1/schedule/shifts/{shiftId}/clock-out
+             *
+             * Uses the same AttendanceService as Mobile, so Schedule cannot
+             * bypass attendance state or active-break validation.
+             */
+            post("/{shiftId}/clock-out") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+                        permission =
+                            "schedule.shift.view",
+                    )
+
+                val shiftId =
+                    call.parameters["shiftId"]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid shift ID.",
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                val current =
+                    service.findById(
+                        companyId =
+                            user.companyId,
+                        id =
+                            shiftId,
+                    )
+
+                val assignedEmployeeId =
+                    current.shift.employeeId
+                        ?: throw ValidationException(
+                            message =
+                                "Shift must be assigned before Clock Out.",
+                            details =
+                                mapOf(
+                                    "employeeId" to
+                                            "required",
+                                ),
+                        )
+
+                attendanceService.clockOut(
+                    companyId =
+                        user.companyId,
+                    shiftId =
+                        shiftId,
+                    employeeId =
+                        assignedEmployeeId,
+                    performedByEmployeeId =
+                        user.employeeId,
+                    source =
+                        AttendanceActionSource.WEB_SCHEDULE,
+                )
+
+                val updated =
+                    service.findById(
+                        companyId =
+                            user.companyId,
+                        id =
+                            shiftId,
+                    )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    updated.toResponse(),
+                )
+            }
+
+            /*
+             * POST /api/v1/schedule/shifts/{shiftId}/confirm
+             *
+             * Confirms a historical Shift using its scheduled Location-local
+             * start/end as the effective Clock In / Clock Out timestamps. The
+             * attendance audit preserves the real confirmation time and actor.
+             */
+            post("/{shiftId}/confirm") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        employeeId =
+                            user.employeeId,
+                        permission =
+                            "schedule.shift.view",
+                    )
+
+                val shiftId =
+                    call.parameters["shiftId"]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Invalid shift ID.",
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "invalid_format",
+                                ),
+                        )
+
+                attendanceService.confirmShift(
+                    companyId =
+                        user.companyId,
+                    shiftId =
+                        shiftId,
+                    performedByEmployeeId =
+                        user.employeeId,
+                )
+
+                val updated =
+                    service.findById(
+                        companyId =
+                            user.companyId,
+                        id =
+                            shiftId,
+                    )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    updated.toResponse(),
                 )
             }
 

@@ -4,6 +4,7 @@ import {
 
 import type {
     Shift,
+    ShiftAttendanceHistory,
 } from '../types'
 
 export type GetShiftsRequest = {
@@ -150,6 +151,39 @@ export async function cancelShift(
     )
 }
 
+
+export async function clockInShift(
+    shiftId: string,
+): Promise<Shift> {
+
+    return apiClient.post<Shift>(
+        `/api/v1/schedule/shifts/${shiftId}/clock-in`,
+    )
+}
+
+export async function clockOutShift(
+    shiftId: string,
+): Promise<Shift> {
+
+    return apiClient.post<Shift>(
+        `/api/v1/schedule/shifts/${shiftId}/clock-out`,
+    )
+}
+
+
+
+/**
+ * Loads the immutable Attendance audit trail for one Shift.
+ */
+export async function getShiftAttendanceHistory(
+    shiftId: string,
+): Promise<ShiftAttendanceHistory> {
+
+    return apiClient.get<ShiftAttendanceHistory>(
+        `/api/v1/schedule/shifts/${shiftId}/attendance`,
+    )
+}
+
 export type CheckShiftConflictRequest = {
     employeeId: string
     startLocalDateTime: string
@@ -195,5 +229,20 @@ export async function checkShiftConflict(
 
     return apiClient.get<ShiftConflictCheckResponse>(
         `/api/v1/schedule/shifts/conflict-check?${params.toString()}`,
+    )
+}
+
+
+/**
+ * Confirms a past published Shift using its scheduled start/end times as the
+ * effective Clock In/Out timestamps. The backend records the administrative
+ * confirmation separately in the immutable attendance audit.
+ */
+export async function confirmShift(
+    shiftId: string,
+): Promise<Shift> {
+
+    return apiClient.post<Shift>(
+        `/api/v1/schedule/shifts/${shiftId}/confirm`,
     )
 }
