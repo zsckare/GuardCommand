@@ -70,6 +70,8 @@ import com.modules.mobile.schedule.MobileScheduleService
 import com.modules.mobile.schedule.mobileScheduleRoutes
 import com.modules.dar.DarRepository
 import com.modules.dar.LocalDarFileStorage
+import com.modules.dashboard.DashboardOverviewService
+import com.modules.dashboard.dashboardOverviewRoutes
 import com.modules.dev.DevelopmentClientSeederService
 import com.modules.dev.DevelopmentEmployeeSeederService
 import com.modules.dev.developmentClientSeederRoutes
@@ -1159,6 +1161,20 @@ fun Application.configureRouting() {
             clientPatrolService =
                 clientPatrolService,
         )
+
+    /*
+ * Home -> Dashboard Overview.
+ *
+ * Read-only composition over Live Operations and Coverage.
+ */
+    val dashboardOverviewService =
+        DashboardOverviewService(
+            liveOperationsService =
+                liveOperationsService,
+
+            coverageService =
+                coverageService,
+        )
     /*
      * Routes.
      */
@@ -1476,6 +1492,16 @@ fun Application.configureRouting() {
 
             isDevelopment =
                 true,
+        )
+        dashboardOverviewRoutes(
+            service =
+                dashboardOverviewService,
+
+            authorizationService =
+                authorizationService,
+
+            branchScopeService =
+                branchScopeService,
         )
     }
 }

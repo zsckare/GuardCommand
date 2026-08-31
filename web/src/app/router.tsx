@@ -31,7 +31,7 @@ import { EditLocationPage } from '../locations/pages/EditLocationPage'
 import { AppLayout } from '../layout/AppLayout'
 
 import { ForbiddenPage } from './ForbiddenPage'
-import { HomePage } from './HomePage'
+import { HomePage } from '@/dashboard/pages/HomePage'
 import { SiteDetailPage } from '@/sites/pages/SiteDetailPage'
 import { EditSitePage } from '@/sites/pages/EditSitePage'
 import { CreateSitePage } from '@/sites/pages/ CreateSitePage'
