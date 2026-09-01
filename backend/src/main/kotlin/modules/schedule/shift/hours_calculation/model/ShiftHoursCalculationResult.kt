@@ -12,10 +12,60 @@ import java.util.UUID
  *
  * El resultado conserva la razón de clasificación de cada segmento
  * y también expone totales agregados convenientes.
+ *
+ * Accumulation snapshots are attached by the calculation engine after
+ * Daily and Weekly classification has completed.
+ *
+ * Los snapshots de acumulación son agregados por el motor de cálculo
+ * después de completar la clasificación Daily y Weekly.
  */
 data class ShiftHoursCalculationResult(
     val shiftId: UUID,
     val segments: List<ShiftHoursSegment>,
+
+    /**
+     * Daily accumulation immediately before this Shift contributes
+     * its time.
+     *
+     * Acumulación Daily inmediatamente antes de que este Shift
+     * contribuya su tiempo.
+     */
+    val dailyAccumulationBefore:
+    ShiftHoursAccumulationSnapshot =
+        ShiftHoursAccumulationSnapshot.EMPTY,
+
+    /**
+     * Daily accumulation immediately after this Shift contributes
+     * its time.
+     *
+     * Acumulación Daily inmediatamente después de que este Shift
+     * contribuya su tiempo.
+     */
+    val dailyAccumulationAfter:
+    ShiftHoursAccumulationSnapshot =
+        ShiftHoursAccumulationSnapshot.EMPTY,
+
+    /**
+     * Weekly accumulation immediately before this Shift contributes
+     * its time.
+     *
+     * Acumulación Weekly inmediatamente antes de que este Shift
+     * contribuya su tiempo.
+     */
+    val weeklyAccumulationBefore:
+    ShiftHoursAccumulationSnapshot =
+        ShiftHoursAccumulationSnapshot.EMPTY,
+
+    /**
+     * Weekly accumulation immediately after this Shift contributes
+     * its time.
+     *
+     * Acumulación Weekly inmediatamente después de que este Shift
+     * contribuya su tiempo.
+     */
+    val weeklyAccumulationAfter:
+    ShiftHoursAccumulationSnapshot =
+        ShiftHoursAccumulationSnapshot.EMPTY,
 ) {
 
     /**

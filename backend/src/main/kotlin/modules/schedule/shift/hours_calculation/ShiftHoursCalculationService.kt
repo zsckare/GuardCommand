@@ -1,8 +1,10 @@
 package com.modules.schedule.shift.hours_calculation
 
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculatedShift
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationContext
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationInput
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationResult
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationTimeline
 import java.util.UUID
 
 /**
@@ -89,6 +91,11 @@ class ShiftHoursCalculationService(
             engine.calculate(
                 shifts =
                     shifts,
+                context =
+                    ShiftHoursCalculationContext(
+                        timeline =
+                            ShiftHoursCalculationTimeline.SCHEDULED,
+                    ),
             )
 
         /*

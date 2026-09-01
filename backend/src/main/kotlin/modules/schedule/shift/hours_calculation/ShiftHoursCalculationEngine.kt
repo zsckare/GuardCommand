@@ -1,10 +1,15 @@
 package com.modules.schedule.shift.hours_calculation
 
-import com.modules.schedule.shift.hours_calculation.daily.DailyHoursAccumulator
+import com.modules.schedule.shift.hours_calculation.accumulator.ShiftHoursWorkedProjectedAccumulator
 import com.modules.schedule.shift.hours_calculation.daily.DailyOvertimeClassifier
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationContext
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationInput
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationResult
-import com.modules.schedule.shift.hours_calculation.weekly.WeeklyHoursAccumulator
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationTimeline
+import com.modules.schedule.shift.hours_calculation.seventhday.SeventhDayAccumulator
+import com.modules.schedule.shift.hours_calculation.seventhday.SeventhDayContext
+import com.modules.schedule.shift.hours_calculation.seventhday.SeventhDayHoursClassifier
+import com.modules.schedule.shift.hours_calculation.timeline.ScheduledShiftHoursIntervalProvider
 import com.modules.schedule.shift.hours_calculation.weekly.WeeklyOvertimeClassifier
 import java.time.Instant
 import java.util.UUID
@@ -25,6 +30,7 @@ import java.util.UUID
  *
  * Actualmente soportado:
  *
+ * - Scheduled timeline
  * - Regular
  * - Daily Overtime
  * - Daily Double Overtime
@@ -32,7 +38,13 @@ import java.util.UUID
  * - Weekly Overtime
  * - Weekly Double Overtime
  * - Non-pyramid Daily / Weekly precedence
+ * - Daily Worked / Projected accumulation
+ * - Weekly Worked / Projected accumulation
+ * - Daily and Weekly accumulation snapshots
+ * - Seventh Day detection
+ * - Seventh Day classification
  *
+ * - Timeline Scheduled
  * - Regular
  * - Daily Overtime
  * - Daily Double Overtime
@@ -40,16 +52,22 @@ import java.util.UUID
  * - Weekly Overtime
  * - Weekly Double Overtime
  * - Precedencia Daily / Weekly sin pyramid
+ * - Acumulación Daily Worked / Projected
+ * - Acumulación Weekly Worked / Projected
+ * - Snapshots de acumulación Daily y Weekly
+ * - Detección Seventh Day
+ * - Clasificación Seventh Day
  *
  * Still pending:
  *
  * Todavía pendiente:
  *
+ * - Payroll timeline
+ * - Billing timeline
  * - Pyramid Overtime
- * - Worked vs Projected accumulators
- * - Seventh Day
  * - Breaks
  * - Payroll Split Day
+ * - Billing Split Day
  * - Shifts crossing calculation-day boundaries
  */
 class ShiftHoursCalculationEngine(
@@ -60,22 +78,46 @@ class ShiftHoursCalculationEngine(
     private val weeklyOvertimeClassifier:
     WeeklyOvertimeClassifier =
         WeeklyOvertimeClassifier(),
+
+    private val seventhDayHoursClassifier:
+    SeventhDayHoursClassifier =
+        SeventhDayHoursClassifier(),
+
+    private val scheduledIntervalProvider:
+    ScheduledShiftHoursIntervalProvider =
+        ScheduledShiftHoursIntervalProvider(),
 ) {
 
     /**
-     * Calculates one isolated Shift.
+     * Calculates one isolated Shift using an explicit calculation
+     * context.
      *
-     * Calcula un Shift de manera aislada.
+     * Calcula un Shift de manera aislada utilizando un contexto de
+     * cálculo explícito.
      *
-     * Both Daily and Weekly accumulators start at zero because no
-     * previous calculation context exists.
+     * There is no previous accumulation context for an isolated Shift,
+     * so Daily and Weekly accumulated time both start at zero.
      *
-     * Los acumuladores Daily y Weekly comienzan en cero porque no
-     * existe contexto de cálculo anterior.
+     * No existe contexto de acumulación previo para un Shift aislado,
+     * por lo que el tiempo acumulado Daily y Weekly comienza en cero.
+     *
+     * Seventh Day is intentionally not evaluated here because an
+     * isolated Shift does not contain the previous six calculation
+     * days required to determine Seventh Day correctly.
+     *
+     * Seventh Day intencionalmente no se evalúa aquí porque un Shift
+     * aislado no contiene los seis días de cálculo anteriores necesarios
+     * para determinar Seventh Day correctamente.
      */
     fun calculate(
         shift: ShiftHoursCalculationInput,
+        context: ShiftHoursCalculationContext,
     ): ShiftHoursCalculationResult {
+
+        requireSupportedTimeline(
+            context =
+                context,
+        )
 
         val dailyResult =
             dailyOvertimeClassifier
@@ -86,27 +128,106 @@ class ShiftHoursCalculationEngine(
                         0L,
                 )
 
-        return weeklyOvertimeClassifier
-            .classify(
+        val finalResult =
+            weeklyOvertimeClassifier
+                .classify(
+                    shift =
+                        shift,
+                    dailyResult =
+                        dailyResult,
+                    accumulatedSecondsBeforeShift =
+                        0L,
+                )
+
+        /*
+         * Resolve the intervals so the isolated result also exposes
+         * accurate accumulation snapshots.
+         *
+         * Resolvemos los intervalos para que el resultado aislado
+         * también exponga snapshots de acumulación correctos.
+         */
+        val accumulationIntervals =
+            scheduledIntervalProvider.resolve(
                 shift =
                     shift,
-                dailyResult =
-                    dailyResult,
-                accumulatedSecondsBeforeShift =
-                    0L,
             )
+
+        val dailyAccumulator =
+            ShiftHoursWorkedProjectedAccumulator()
+
+        val weeklyAccumulator =
+            ShiftHoursWorkedProjectedAccumulator()
+
+        val dailyAccumulationBefore =
+            dailyAccumulator.snapshot()
+
+        val weeklyAccumulationBefore =
+            weeklyAccumulator.snapshot()
+
+        accumulationIntervals.forEach { interval ->
+
+            dailyAccumulator.add(
+                basis =
+                    interval.basis,
+                seconds =
+                    interval.durationSeconds,
+            )
+
+            weeklyAccumulator.add(
+                basis =
+                    interval.basis,
+                seconds =
+                    interval.durationSeconds,
+            )
+        }
+
+        val dailyAccumulationAfter =
+            dailyAccumulator.snapshot()
+
+        val weeklyAccumulationAfter =
+            weeklyAccumulator.snapshot()
+
+        return finalResult.copy(
+            dailyAccumulationBefore =
+                dailyAccumulationBefore,
+            dailyAccumulationAfter =
+                dailyAccumulationAfter,
+            weeklyAccumulationBefore =
+                weeklyAccumulationBefore,
+            weeklyAccumulationAfter =
+                weeklyAccumulationAfter,
+        )
     }
 
     /**
-     * Calculates multiple Shifts while maintaining Daily and Weekly
-     * accumulation independently for every employee.
+     * Calculates multiple Shifts while maintaining Daily, Weekly and
+     * Seventh Day accumulation independently for every employee.
      *
-     * Calcula múltiples Shifts manteniendo acumulación Daily y Weekly
-     * independientemente para cada empleado.
+     * Calcula múltiples Shifts manteniendo acumulación Daily, Weekly y
+     * Seventh Day independientemente para cada empleado.
+     *
+     * The calculation timeline is explicit and shared by the complete
+     * batch.
+     *
+     * El timeline de cálculo es explícito y es compartido por todo el
+     * lote.
      */
     fun calculate(
         shifts: List<ShiftHoursCalculationInput>,
+        context: ShiftHoursCalculationContext,
     ): List<ShiftHoursCalculationResult> {
+
+        /*
+         * Validate the requested timeline before performing any
+         * calculation.
+         *
+         * Validamos el timeline solicitado antes de realizar cualquier
+         * cálculo.
+         */
+        requireSupportedTimeline(
+            context =
+                context,
+        )
 
         if (
             shifts.isEmpty()
@@ -115,11 +236,11 @@ class ShiftHoursCalculationEngine(
         }
 
         /*
-         * Calculation order matters because both Daily and Weekly
-         * thresholds depend on hours accumulated before each Shift.
+         * Calculation order matters because Daily, Weekly and Seventh
+         * Day calculations depend on previously accumulated time.
          *
-         * El orden del cálculo importa porque los thresholds Daily y
-         * Weekly dependen de las horas acumuladas antes de cada Shift.
+         * El orden del cálculo importa porque Daily, Weekly y Seventh
+         * Day dependen del tiempo acumulado previamente.
          */
         val orderedShifts =
             shifts.sortedWith(
@@ -130,81 +251,71 @@ class ShiftHoursCalculationEngine(
             )
 
         /*
-         * Daily accumulators are keyed by the UTC boundaries of the
-         * calendar day already resolved by PostgreSQL.
+         * Daily accumulation keeps WORKED and PROJECTED time separated.
          *
-         * Los acumuladores Daily se identifican mediante las fronteras
-         * UTC del día calendario ya resueltas por PostgreSQL.
-         *
-         * Multiple Shifts belonging to the same local calendar day
-         * therefore share the same accumulator even when their UTC
-         * timestamps fall on different UTC dates.
-         *
-         * Múltiples Shifts pertenecientes al mismo día calendario local
-         * comparten el mismo acumulador aunque sus timestamps UTC caigan
-         * en fechas UTC diferentes.
+         * La acumulación Daily mantiene separado el tiempo WORKED y
+         * PROJECTED.
          */
         val dailyAccumulators =
             mutableMapOf<
                     DailyAccumulatorKey,
-                    DailyHoursAccumulator
+                    ShiftHoursWorkedProjectedAccumulator
                     >()
 
         /*
-         * Weekly accumulators are keyed by the operational-week UTC
-         * boundaries resolved by PostgreSQL.
+         * Weekly accumulation keeps WORKED and PROJECTED time separated.
          *
-         * Los acumuladores Weekly se identifican mediante las fronteras
-         * UTC de la semana operacional resueltas por PostgreSQL.
+         * La acumulación Weekly mantiene separado el tiempo WORKED y
+         * PROJECTED.
          */
         val weeklyAccumulators =
             mutableMapOf<
                     WeeklyAccumulatorKey,
-                    WeeklyHoursAccumulator
+                    ShiftHoursWorkedProjectedAccumulator
+                    >()
+
+        /*
+         * Seventh Day accumulation tracks distinct calculation days for
+         * each employee inside each operational week.
+         *
+         * La acumulación Seventh Day rastrea los días de cálculo
+         * distintos de cada empleado dentro de cada semana operacional.
+         */
+        val seventhDayAccumulators =
+            mutableMapOf<
+                    WeeklyAccumulatorKey,
+                    SeventhDayAccumulator
                     >()
 
         return orderedShifts.map { shift ->
 
-            /*
-             * Unassigned Shifts currently calculate independently.
-             *
-             * Los Shifts sin empleado asignado actualmente se calculan
-             * de forma independiente.
-             *
-             * They cannot participate in employee accumulators because
-             * there is no employee identity to associate them with.
-             *
-             * No pueden participar en acumuladores de empleado porque
-             * no existe una identidad de empleado a la cual asociarlos.
-             */
             val employeeId =
                 shift.employeeId
 
+            /*
+             * Unassigned Shifts cannot participate in employee-level
+             * accumulation.
+             *
+             * Los Shifts sin empleado asignado no pueden participar en
+             * acumulación a nivel empleado.
+             */
             if (
                 employeeId == null
             ) {
                 return@map calculate(
                     shift =
                         shift,
+                    context =
+                        context,
                 )
             }
 
             /*
-             * IMPORTANT:
+             * Daily grouping uses the complete calculation-day range
+             * already resolved by PostgreSQL.
              *
-             * The daily key must use the complete calculation-day range,
-             * not the Shift start/end range.
-             *
-             * IMPORTANTE:
-             *
-             * El key diario debe utilizar el rango completo del día de
-             * cálculo, no el rango start/end del Shift.
-             *
-             * PostgreSQL guarantees that Shifts belonging to the same
-             * local calendar day receive identical UTC day boundaries.
-             *
-             * PostgreSQL garantiza que los Shifts pertenecientes al mismo
-             * día calendario local reciben fronteras UTC idénticas.
+             * El agrupamiento Daily utiliza el rango completo del día de
+             * cálculo ya resuelto por PostgreSQL.
              */
             val dailyKey =
                 DailyAccumulatorKey(
@@ -217,16 +328,11 @@ class ShiftHoursCalculationEngine(
                 )
 
             /*
-             * Use the operational week already resolved by PostgreSQL.
+             * Weekly grouping uses the operational-week UTC range already
+             * resolved by PostgreSQL.
              *
-             * Utilizamos la semana operacional ya resuelta por
-             * PostgreSQL.
-             *
-             * The Kotlin engine must not independently recalculate
-             * company week boundaries.
-             *
-             * El motor Kotlin no debe recalcular independientemente
-             * los límites de semana de la compañía.
+             * El agrupamiento Weekly utiliza el rango UTC de la semana
+             * operacional ya resuelto por PostgreSQL.
              */
             val weeklyKey =
                 WeeklyAccumulatorKey(
@@ -241,18 +347,81 @@ class ShiftHoursCalculationEngine(
             val dailyAccumulator =
                 dailyAccumulators
                     .getOrPut(
-                        dailyKey
+                        dailyKey,
                     ) {
-                        DailyHoursAccumulator()
+                        ShiftHoursWorkedProjectedAccumulator()
                     }
 
             val weeklyAccumulator =
                 weeklyAccumulators
                     .getOrPut(
-                        weeklyKey
+                        weeklyKey,
                     ) {
-                        WeeklyHoursAccumulator()
+                        ShiftHoursWorkedProjectedAccumulator()
                     }
+
+            /*
+             * Seventh Day uses the same employee + operational week
+             * scope as Weekly accumulation.
+             *
+             * Seventh Day utiliza el mismo scope de empleado + semana
+             * operacional que la acumulación Weekly.
+             */
+            val seventhDayAccumulator =
+                seventhDayAccumulators
+                    .getOrPut(
+                        weeklyKey,
+                    ) {
+                        SeventhDayAccumulator()
+                    }
+
+            /*
+             * Determine the employee's position inside the operational
+             * week before registering the current calculation day.
+             *
+             * Determinamos la posición del empleado dentro de la semana
+             * operacional antes de registrar el día de cálculo actual.
+             */
+            val seventhDayContext =
+                SeventhDayContext(
+                    accumulatedDayCountBefore =
+                        seventhDayAccumulator
+                            .accumulatedDayCount,
+                    isSeventhDay =
+                        seventhDayAccumulator
+                            .isSeventhDay(
+                                dayStartUtc =
+                                    shift.scheduledDayStartUtc,
+                                dayEndUtc =
+                                    shift.scheduledDayEndUtc,
+                            ),
+                )
+
+            /*
+             * Temporary development output.
+             *
+             * Salida temporal de desarrollo.
+             */
+            println(
+                "Seventh Day Context: " +
+                        "daysBefore=" +
+                        seventhDayContext.accumulatedDayCountBefore +
+                        ", isSeventhDay=" +
+                        seventhDayContext.isSeventhDay
+            )
+
+            /*
+             * Capture the state immediately before the current Shift
+             * contributes time.
+             *
+             * Capturamos el estado inmediatamente antes de que el Shift
+             * actual contribuya tiempo.
+             */
+            val dailyAccumulationBefore =
+                dailyAccumulator.snapshot()
+
+            val weeklyAccumulationBefore =
+                weeklyAccumulator.snapshot()
 
             /*
              * Phase 1:
@@ -277,16 +446,8 @@ class ShiftHoursCalculationEngine(
              *
              * Fase 2:
              * Clasificación Weekly.
-             *
-             * Weekly rules receive the already classified Daily
-             * segments so Daily premium classifications can be
-             * preserved when pyramiding is disabled.
-             *
-             * Las reglas Weekly reciben los segmentos ya clasificados
-             * por Daily para poder conservar los premiums diarios
-             * cuando pyramiding está deshabilitado.
              */
-            val finalResult =
+            val weeklyResult =
                 weeklyOvertimeClassifier
                     .classify(
                         shift =
@@ -299,43 +460,182 @@ class ShiftHoursCalculationEngine(
                     )
 
             /*
-             * Daily and Weekly accumulators both advance using the
-             * complete Shift duration.
+             * Phase 3:
+             * Seventh Day classification.
              *
-             * Los acumuladores Daily y Weekly avanzan utilizando la
-             * duración completa del Shift.
+             * Fase 3:
+             * Clasificación Seventh Day.
              *
-             * Classification does not change the number of accumulated
-             * hours.
+             * Seventh Day is evaluated after Daily and Weekly
+             * classification and may replace the previous non-pyramid
+             * classification when the current calculation day is the
+             * employee's seventh accumulated day.
              *
-             * La clasificación no cambia el número de horas
-             * acumuladas.
+             * Seventh Day se evalúa después de las clasificaciones Daily
+             * y Weekly y puede reemplazar la clasificación non-pyramid
+             * previa cuando el día de cálculo actual es el séptimo día
+             * acumulado del empleado.
              */
-            dailyAccumulator.add(
-                seconds =
-                    finalResult.totalSeconds,
-            )
+            val seventhDayResult =
+                seventhDayHoursClassifier
+                    .classify(
+                        shift =
+                            shift,
+                        inputResult =
+                            weeklyResult,
+                        context =
+                            seventhDayContext,
+                        accumulatedSecondsBeforeShift =
+                            dailyAccumulator
+                                .accumulatedSeconds,
+                    )
 
-            weeklyAccumulator.add(
-                seconds =
-                    finalResult.totalSeconds,
-            )
+            /*
+             * Resolve the accumulation intervals for the current
+             * Scheduled timeline.
+             *
+             * Resolvemos los intervalos de acumulación para el timeline
+             * Scheduled actual.
+             *
+             * The provider determines whether each interval contributes
+             * as WORKED or PROJECTED.
+             *
+             * El provider determina si cada intervalo contribuye como
+             * WORKED o PROJECTED.
+             */
+            val accumulationIntervals =
+                scheduledIntervalProvider.resolve(
+                    shift =
+                        shift,
+                )
 
-            finalResult
+            /*
+             * Apply exactly the same accumulation contributions to Daily
+             * and Weekly scopes.
+             *
+             * Aplicamos exactamente las mismas contribuciones de
+             * acumulación a los scopes Daily y Weekly.
+             */
+            accumulationIntervals.forEach { interval ->
+
+                dailyAccumulator.add(
+                    basis =
+                        interval.basis,
+                    seconds =
+                        interval.durationSeconds,
+                )
+
+                weeklyAccumulator.add(
+                    basis =
+                        interval.basis,
+                    seconds =
+                        interval.durationSeconds,
+                )
+            }
+
+            /*
+             * Register the current calculation day only after the Shift
+             * has actually contributed accumulation intervals.
+             *
+             * Registramos el día de cálculo actual solamente después de
+             * que el Shift haya contribuido intervalos de acumulación.
+             *
+             * Registering another Shift on the same calculation day does
+             * not increase the distinct-day count.
+             *
+             * Registrar otro Shift en el mismo día de cálculo no
+             * incrementa el contador de días distintos.
+             */
+            if (
+                accumulationIntervals.isNotEmpty()
+            ) {
+                seventhDayAccumulator.add(
+                    dayStartUtc =
+                        shift.scheduledDayStartUtc,
+                    dayEndUtc =
+                        shift.scheduledDayEndUtc,
+                )
+            }
+
+            /*
+             * Capture the state immediately after this Shift contributes
+             * its intervals.
+             *
+             * Capturamos el estado inmediatamente después de que este
+             * Shift contribuya sus intervalos.
+             */
+            val dailyAccumulationAfter =
+                dailyAccumulator.snapshot()
+
+            val weeklyAccumulationAfter =
+                weeklyAccumulator.snapshot()
+
+            /*
+             * Classification and accumulation metadata remain separate.
+             *
+             * La clasificación y la metadata de acumulación permanecen
+             * separadas.
+             *
+             * The classifiers only classify temporal segments. The Engine
+             * attaches accumulation context to the final result.
+             *
+             * Los classifiers solamente clasifican segmentos temporales.
+             * El Engine agrega el contexto de acumulación al resultado
+             * final.
+             */
+            seventhDayResult.copy(
+                dailyAccumulationBefore =
+                    dailyAccumulationBefore,
+                dailyAccumulationAfter =
+                    dailyAccumulationAfter,
+                weeklyAccumulationBefore =
+                    weeklyAccumulationBefore,
+                weeklyAccumulationAfter =
+                    weeklyAccumulationAfter,
+            )
         }
     }
 
     /**
-     * Identifies one employee's accumulation inside one calculation day.
+     * Ensures that the requested calculation timeline is currently
+     * supported by the engine.
+     *
+     * Garantiza que el timeline de cálculo solicitado sea soportado
+     * actualmente por el motor.
+     *
+     * Unsupported timelines fail explicitly instead of silently
+     * falling back to Scheduled calculation.
+     *
+     * Los timelines no soportados fallan explícitamente en lugar de
+     * hacer fallback silencioso al cálculo Scheduled.
+     */
+    private fun requireSupportedTimeline(
+        context: ShiftHoursCalculationContext,
+    ) {
+        when (
+            context.timeline
+        ) {
+            ShiftHoursCalculationTimeline.SCHEDULED ->
+                Unit
+
+            ShiftHoursCalculationTimeline.PAYROLL ->
+                throw UnsupportedOperationException(
+                    "Payroll Shift Hours calculation is not implemented yet."
+                )
+
+            ShiftHoursCalculationTimeline.BILLING ->
+                throw UnsupportedOperationException(
+                    "Billing Shift Hours calculation is not implemented yet."
+                )
+        }
+    }
+
+    /**
+     * Identifies one employee's accumulation inside one calculation
+     * day.
      *
      * Identifica la acumulación de un empleado dentro de un día de
      * cálculo.
-     *
-     * The day boundaries are calculated by PostgreSQL using the Location
-     * timezone and transported to Kotlin as UTC Instants.
-     *
-     * Las fronteras del día son calculadas por PostgreSQL utilizando el
-     * timezone de la Location y transportadas a Kotlin como Instants UTC.
      */
     private data class DailyAccumulatorKey(
         val employeeId: UUID,

@@ -20,10 +20,11 @@ class ShiftHoursCalculationConsoleLogger {
 
     /**
      * Prints calculation input information, overtime rules, generated
-     * segments and aggregate totals.
+     * segments, accumulation snapshots and aggregate totals.
      *
      * Imprime información del input de cálculo, reglas de overtime,
-     * segmentos generados y totales agregados.
+     * segmentos generados, snapshots de acumulación y totales
+     * agregados.
      */
     fun log(
         shift: ShiftHoursCalculationInput,
@@ -81,6 +82,13 @@ class ShiftHoursCalculationConsoleLogger {
         println()
 
         logSegments(
+            result =
+                result,
+        )
+
+        println()
+
+        logAccumulation(
             result =
                 result,
         )
@@ -272,6 +280,150 @@ class ShiftHoursCalculationConsoleLogger {
 
                 println()
             }
+    }
+
+    /**
+     * Prints Daily and Weekly accumulation snapshots before and after
+     * the current Shift.
+     *
+     * Imprime los snapshots de acumulación Daily y Weekly antes y
+     * después del Shift actual.
+     *
+     * WORKED and PROJECTED are displayed independently while Total
+     * represents their combined accumulated duration.
+     *
+     * WORKED y PROJECTED se muestran de manera independiente mientras
+     * Total representa su duración acumulada combinada.
+     */
+    private fun logAccumulation(
+        result: ShiftHoursCalculationResult,
+    ) {
+
+        println(
+            "ACCUMULATION"
+        )
+
+        println(
+            "------------------------------------------------------------"
+        )
+
+        println(
+            "Daily Before:"
+        )
+
+        println(
+            "  Worked:      " +
+                    formatHours(
+                        result.dailyAccumulationBefore.workedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Projected:   " +
+                    formatHours(
+                        result.dailyAccumulationBefore.projectedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Total:       " +
+                    formatHours(
+                        result.dailyAccumulationBefore.accumulatedSeconds
+                    ) +
+                    "h"
+        )
+
+        println()
+
+        println(
+            "Daily After:"
+        )
+
+        println(
+            "  Worked:      " +
+                    formatHours(
+                        result.dailyAccumulationAfter.workedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Projected:   " +
+                    formatHours(
+                        result.dailyAccumulationAfter.projectedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Total:       " +
+                    formatHours(
+                        result.dailyAccumulationAfter.accumulatedSeconds
+                    ) +
+                    "h"
+        )
+
+        println()
+
+        println(
+            "Weekly Before:"
+        )
+
+        println(
+            "  Worked:      " +
+                    formatHours(
+                        result.weeklyAccumulationBefore.workedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Projected:   " +
+                    formatHours(
+                        result.weeklyAccumulationBefore.projectedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Total:       " +
+                    formatHours(
+                        result.weeklyAccumulationBefore.accumulatedSeconds
+                    ) +
+                    "h"
+        )
+
+        println()
+
+        println(
+            "Weekly After:"
+        )
+
+        println(
+            "  Worked:      " +
+                    formatHours(
+                        result.weeklyAccumulationAfter.workedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Projected:   " +
+                    formatHours(
+                        result.weeklyAccumulationAfter.projectedSeconds
+                    ) +
+                    "h"
+        )
+
+        println(
+            "  Total:       " +
+                    formatHours(
+                        result.weeklyAccumulationAfter.accumulatedSeconds
+                    ) +
+                    "h"
+        )
     }
 
     /**
