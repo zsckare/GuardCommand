@@ -123,6 +123,11 @@ import com.modules.schedule.settings.companyScheduleSettingsRoutes
 import com.modules.schedule.shift.ShiftBreakRepository
 import com.modules.schedule.shift.ShiftRepository
 import com.modules.schedule.shift.ShiftService
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationConsoleLogger
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationEngine
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRepository
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRunner
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import com.modules.schedule.shift.shiftRoutes
 import com.modules.schedule.shiftseries.ShiftSeriesRepository
 import com.modules.schedule.shiftseries.ShiftSeriesService
@@ -726,6 +731,27 @@ fun Application.configureRouting() {
     val shiftBreakRepository =
         ShiftBreakRepository()
 
+    val shiftHoursCalculationRepository =
+        ShiftHoursCalculationRepository()
+
+    val shiftHoursCalculationEngine =
+        ShiftHoursCalculationEngine()
+
+    val shiftHoursCalculationService =
+        ShiftHoursCalculationService(
+            repository = shiftHoursCalculationRepository,
+            engine = shiftHoursCalculationEngine,
+        )
+
+    val shiftHoursCalculationConsoleLogger =
+        ShiftHoursCalculationConsoleLogger()
+
+    val shiftHoursCalculationRunner =
+        ShiftHoursCalculationRunner(
+            service = shiftHoursCalculationService,
+            consoleLogger = shiftHoursCalculationConsoleLogger,
+        )
+
     val shiftService =
         ShiftService(
             shiftRepository =
@@ -754,6 +780,7 @@ fun Application.configureRouting() {
 
             weekStateService =
                 scheduleWeekStateService,
+
         )
 
     /*
@@ -1432,6 +1459,7 @@ fun Application.configureRouting() {
 
             attendanceService =
                 attendanceService,
+            shiftHoursCalculationRunner = shiftHoursCalculationRunner
         )
 
         shiftSeriesRoutes(

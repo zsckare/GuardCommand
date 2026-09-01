@@ -8,6 +8,7 @@ import com.modules.attendance.toResponse
 import com.modules.authorization.AuthorizationService
 import com.modules.schedule.realtime.ScheduleRealtimeEvent
 import com.modules.schedule.realtime.ScheduleRealtimeHub
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRunner
 import com.security.authenticatedUser
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
@@ -27,6 +28,7 @@ fun Route.shiftRoutes(
     authorizationService: AuthorizationService,
     realtimeHub: ScheduleRealtimeHub,
     attendanceService: AttendanceService,
+    shiftHoursCalculationRunner: ShiftHoursCalculationRunner,
 ) {
     authenticate("auth-jwt") {
 
@@ -769,6 +771,95 @@ fun Route.shiftRoutes(
                 )
             }
         }
+    }
+
+    /*
+ * POST /shift-hours-calculation/test/{shiftId}
+ *
+ * Development-only endpoint used to manually test the
+ * Shift Hours Calculation engine without authentication.
+ *
+ * Endpoint exclusivo de desarrollo utilizado para probar
+ * manualmente el motor de Shift Hours Calculation sin autenticación.
+ *
+ * This endpoint must not be exposed in production.
+ *
+ * Este endpoint no debe exponerse en producción.
+ */
+    post("/shift-hours-calculation/test/{shiftId}") {
+
+        val companyId =
+            call.request
+                .queryParameters["companyId"]
+                ?.toUUID()
+                ?: throw ValidationException(
+                    message =
+                        "Company ID is required.",
+                    details =
+                        mapOf(
+                            "companyId" to
+                                    "required_or_invalid",
+                        ),
+                )
+
+        val shiftId =
+            call.parameters["shiftId"]
+                ?.toUUID()
+                ?: throw ValidationException(
+                    message =
+                        "Shift ID is required.",
+                    details =
+                        mapOf(
+                            "shiftId" to
+                                    "required_or_invalid",
+                        ),
+                )
+
+        val employeeId =
+            call.request
+                .queryParameters["employeeId"]
+                ?.toUUID()
+                ?: throw ValidationException(
+                    message =
+                        "Employee ID is required.",
+                    details =
+                        mapOf(
+                            "employeeId" to
+                                    "required_or_invalid",
+                        ),
+                )
+
+        /*
+         * Execute the calculation with values supplied directly
+         * from the development request.
+         *
+         * Ejecuta el cálculo con valores enviados directamente
+         * desde la petición de desarrollo.
+         */
+        shiftHoursCalculationRunner.run(
+            companyId =
+                companyId,
+            shiftId =
+                shiftId,
+            previousEmployeeId =
+                null,
+            currentEmployeeId =
+                employeeId,
+        )
+
+        call.respond(
+            HttpStatusCode.OK,
+            mapOf(
+                "status" to
+                        "calculated",
+                "companyId" to
+                        companyId.toString(),
+                "shiftId" to
+                        shiftId.toString(),
+                "employeeId" to
+                        employeeId.toString(),
+            ),
+        )
     }
 }
 
