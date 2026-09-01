@@ -192,6 +192,87 @@ class ShiftHoursCalculationWeeklyOvertimeClassifier {
         )
     }
 
+    /**
+     * Applies the Weekly stage to one unassigned Billing Shift.
+     *
+     * An unassigned Shift has no Employee, therefore it cannot participate in
+     * Employee-based Weekly OT accumulation.
+     *
+     * The Daily classification is preserved, while Weekly OT / Double OT
+     * overlays remain empty and the Weekly accumulator remains at zero.
+     */
+    fun classifyUnassignedBillingShift(
+        shift:
+        ShiftHoursCalculationBillingDailyShiftResult,
+    ): ShiftHoursCalculationBillingWeeklyShiftResult {
+
+        require(
+            shift.input.employeeId == null
+        ) {
+            "classifyUnassignedBillingShift requires an unassigned Shift."
+        }
+
+        require(
+            !shift.overtimeEligible
+        ) {
+            "An unassigned Billing Shift cannot be Weekly OT eligible."
+        }
+
+        val classification =
+            classifyShift(
+                shiftId =
+                    shift.shiftId,
+
+                daily =
+                    shift.daily,
+
+                rules =
+                    shift.input.overtimeRules,
+
+                /*
+                 * There is no Employee accumulator for an unassigned Shift.
+                 */
+                accumulatesOvertime =
+                    false,
+
+                initialAccumulatorSeconds =
+                    0L,
+            )
+
+        /*
+         * Defensive invariant:
+         *
+         * The generic classifier already preserves Daily classifications and
+         * produces no Weekly premiums when accumulatesOvertime=false.
+         *
+         * Keep the invariant explicit here so future changes cannot accidentally
+         * make an unassigned Shift participate in Weekly Billing OT.
+         */
+        require(
+            classification.finalAccumulatorSeconds == 0L
+        ) {
+            "Unassigned Billing Shift cannot advance the Weekly OT accumulator."
+        }
+
+        require(
+            classification.weeklyOvertimeSeconds == 0L &&
+                    classification.weeklyDoubleOvertimeSeconds == 0L
+        ) {
+            "Unassigned Billing Shift cannot receive Weekly OT."
+        }
+
+        return ShiftHoursCalculationBillingWeeklyShiftResult(
+            shiftId =
+                shift.shiftId,
+
+            dailyShift =
+                shift,
+
+            weekly =
+                classification,
+        )
+    }
+
     private fun classifyShift(
         shiftId: UUID,
 

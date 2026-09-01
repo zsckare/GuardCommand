@@ -212,6 +212,42 @@ class ShiftHoursCalculationRoundingProcessor {
                 shifts,
         )
     }
+    /**
+     * Rounds one unassigned Billing Shift.
+     *
+     * Unassigned Billing does not belong to an Employee + Client weekly
+     * workload, but duration rounding itself is Employee-independent.
+     *
+     * The same Billing rounding policy used by assigned Shifts applies here.
+     */
+    fun roundUnassignedBillingShift(
+        shift:
+        ShiftHoursCalculationBillingConsolidatedShiftResult,
+
+        rule:
+        ShiftHoursCalculationRoundingRule,
+    ): ShiftHoursCalculationBillingRoundedShiftResult {
+
+        require(
+            shift.input.employeeId == null
+        ) {
+            "roundUnassignedBillingShift requires an unassigned Shift."
+        }
+
+        require(
+            !shift.overtimeEligible
+        ) {
+            "An unassigned Billing Shift cannot be overtime eligible."
+        }
+
+        return roundBillingShift(
+            shift =
+                shift,
+
+            rule =
+                rule,
+        )
+    }
 
     private fun roundPayrollShift(
         shift:

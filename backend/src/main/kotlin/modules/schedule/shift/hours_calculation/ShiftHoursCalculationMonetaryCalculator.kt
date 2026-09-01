@@ -126,6 +126,167 @@ class ShiftHoursCalculationMonetaryCalculator(
                 ),
         )
     }
+    /**
+     * Calculates monetary values for one unassigned Billing Shift.
+     *
+     * An unassigned Shift can still produce Billing because its Billing base
+     * rate belongs to the Location and does not depend on an Employee.
+     *
+     * Employee-based OT classifications are intentionally unavailable, but
+     * Regular, BASE, EXCLUDED and Holiday classifications remain financially
+     * applicable.
+     */
+    fun calculateUnassignedBillingShift(
+        shift:
+        ShiftHoursCalculationBillingRoundedShiftResult,
+    ): ShiftHoursCalculationBillingMonetaryShiftResult {
+
+        require(
+            shift.input.employeeId == null
+        ) {
+            "calculateUnassignedBillingShift requires an unassigned Shift."
+        }
+
+        val resolvedRate =
+            rateResolver
+                .resolveBillingBaseRate(
+                    shift.input
+                )
+
+        val baseRate =
+            resolvedRate.rate
+
+        /*
+         * Missing Billing rate is kept explicit instead of silently converting
+         * it to zero.
+         */
+        if (
+            baseRate == null
+        ) {
+
+            return ShiftHoursCalculationBillingMonetaryShiftResult(
+                shiftId =
+                    shift.shiftId,
+
+                resolvedRate =
+                    resolvedRate,
+
+                buckets =
+                    emptyList(),
+
+                exactSeconds =
+                    shift.buckets.sumOf {
+                        it.exactSeconds
+                    },
+
+                roundedSeconds =
+                    shift.buckets.sumOf {
+                        it.roundedSeconds
+                    },
+
+                totalAmount =
+                    BigDecimal.ZERO,
+
+                skipped =
+                    true,
+
+                skipReason =
+                    ShiftHoursCalculationMonetarySkipReason
+                        .MISSING_BASE_RATE,
+            )
+        }
+
+        /*
+         * Defensive invariant.
+         *
+         * Unassigned Billing must never arrive at the monetary stage with an
+         * Employee-based OT classification.
+         */
+        require(
+            shift.buckets.none { bucket ->
+
+                bucket.key.weeklyClassification !=
+                        ShiftHoursCalculationWeeklyBucket.NONE ||
+                        bucket.key.seventhDayClassification !=
+                        ShiftHoursCalculationSeventhDayBucket.NONE
+            }
+        ) {
+            "Unassigned Billing Shift cannot contain Weekly or Seventh-Day OT."
+        }
+
+        val buckets =
+            shift.buckets.map { bucket ->
+
+                /*
+                 * Daily OT should also be absent because an unassigned Shift is
+                 * not Billing OT eligible.
+                 */
+                require(
+                    bucket.key.baseClassification !=
+                            ShiftHoursCalculationBaseBucket.DAILY_OVERTIME &&
+                            bucket.key.baseClassification !=
+                            ShiftHoursCalculationBaseBucket.DAILY_DOUBLE_OVERTIME
+                ) {
+                    "Unassigned Billing Shift cannot contain Daily OT."
+                }
+
+                bucketCalculator
+                    .calculateBilling(
+                        bucket =
+                            bucket,
+
+                        baseRate =
+                            baseRate,
+
+                        /*
+                         * These multipliers are intentionally supplied even
+                         * though no OT bucket should exist. Holiday calculation
+                         * remains independent and can still apply normally.
+                         */
+                        overtimeMultiplier =
+                            shift.input
+                                .contractOvertimeMultiplier,
+
+                        doubleTimeMultiplier =
+                            shift.input
+                                .contractDoubleTimeMultiplier,
+                    )
+            }
+
+        return ShiftHoursCalculationBillingMonetaryShiftResult(
+            shiftId =
+                shift.shiftId,
+
+            resolvedRate =
+                resolvedRate,
+
+            buckets =
+                buckets,
+
+            exactSeconds =
+                buckets.sumOf {
+                    it.exactSeconds
+                },
+
+            roundedSeconds =
+                buckets.sumOf {
+                    it.roundedSeconds
+                },
+
+            totalAmount =
+                sumMoney(
+                    buckets.map {
+                        it.totalAmount
+                    }
+                ),
+
+            skipped =
+                false,
+
+            skipReason =
+                null,
+        )
+    }
 
     /**
      * Calculates one Payroll Shift.

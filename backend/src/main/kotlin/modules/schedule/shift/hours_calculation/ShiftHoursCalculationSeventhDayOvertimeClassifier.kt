@@ -273,6 +273,131 @@ class ShiftHoursCalculationSeventhDayOvertimeClassifier {
     }
 
     /**
+     * Applies the Seventh-Day stage to one unassigned Billing Shift.
+     *
+     * Seventh-Day OT is an Employee-based rule because qualification depends on
+     * the Employee having eligible WORK on all seven calculation days.
+     *
+     * An unassigned Shift has no Employee, so it cannot qualify for Seventh-Day
+     * OT and cannot participate in a Seventh-Day accumulator.
+     *
+     * The existing Daily and Weekly classifications are preserved unchanged.
+     */
+    fun classifyUnassignedBillingShift(
+        shift:
+        ShiftHoursCalculationBillingWeeklyShiftResult,
+    ): ShiftHoursCalculationBillingSeventhDayShiftResult {
+
+        require(
+            shift.dailyShift.input.employeeId == null
+        ) {
+            "classifyUnassignedBillingShift requires an unassigned Shift."
+        }
+
+        require(
+            !shift.dailyShift.overtimeEligible
+        ) {
+            "An unassigned Billing Shift cannot be Seventh-Day OT eligible."
+        }
+
+        /*
+         * Build an explicit non-qualified Seventh-Day context.
+         *
+         * The dates are still derived from the Shift operational week so the
+         * resulting metadata remains meaningful and deterministic.
+         */
+        val firstCalculationDay =
+            shift.dailyShift
+                .input
+                .weekRangeStart
+                .toLocalDate()
+
+        val requiredDays =
+            (0L..6L)
+                .map {
+                    firstCalculationDay.plusDays(it)
+                }
+
+        val qualification =
+            ShiftHoursCalculationSeventhDayQualification(
+                firstCalculationDay =
+                    firstCalculationDay,
+
+                seventhCalculationDay =
+                    requiredDays.last(),
+
+                requiredDays =
+                    requiredDays,
+
+                /*
+                 * There is no Employee whose worked days can be accumulated.
+                 */
+                workedDays =
+                    emptySet(),
+
+                qualified =
+                    false,
+            )
+
+        val classification =
+            classifyShift(
+                shiftId =
+                    shift.shiftId,
+
+                weekly =
+                    shift.weekly,
+
+                rules =
+                    shift.dailyShift
+                        .input
+                        .overtimeRules,
+
+                /*
+                 * No Employee means no Seventh-Day accumulation or premium.
+                 */
+                accumulatesOvertime =
+                    false,
+
+                qualification =
+                    qualification,
+
+                initialAccumulatorSeconds =
+                    0L,
+            )
+
+        /*
+         * Defensive invariants.
+         *
+         * These protect the unassigned Billing path if the generic Seventh-Day
+         * classifier changes in the future.
+         */
+        require(
+            classification.finalAccumulatorSeconds == 0L
+        ) {
+            "Unassigned Billing Shift cannot advance the Seventh-Day OT accumulator."
+        }
+
+        require(
+            classification.seventhDayOvertimeSeconds == 0L &&
+                    classification.seventhDayDoubleOvertimeSeconds == 0L
+        ) {
+            "Unassigned Billing Shift cannot receive Seventh-Day OT."
+        }
+
+        return ShiftHoursCalculationBillingSeventhDayShiftResult(
+            shiftId =
+                shift.shiftId,
+
+            weeklyShift =
+                shift,
+
+            seventhDay =
+                classification,
+        )
+    }
+
+
+    /**
      * Determines whether all seven operational calculation days contain
      * eligible WORK.
      */

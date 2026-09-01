@@ -190,6 +190,80 @@ class ShiftHoursCalculationBucketConsolidator {
     }
 
     /**
+     * Consolidates one unassigned Billing Shift into atomic calculation buckets.
+     *
+     * An unassigned Shift does not belong to an Employee + Client overtime
+     * workload, so it must not be wrapped in a normal Billing week result.
+     *
+     * At this stage Daily, Weekly, Seventh-Day and Holiday classifications have
+     * already been resolved. Consolidation itself is Employee-independent.
+     */
+    fun consolidateUnassignedBillingShift(
+        shift:
+        ShiftHoursCalculationBillingHolidayShiftResult,
+    ): ShiftHoursCalculationBillingConsolidatedShiftResult {
+
+        val dailyShift =
+            shift
+                .seventhDayShift
+                .weeklyShift
+                .dailyShift
+
+        require(
+            dailyShift.input.employeeId == null
+        ) {
+            "consolidateUnassignedBillingShift requires an unassigned Shift."
+        }
+
+        require(
+            !dailyShift.overtimeEligible
+        ) {
+            "An unassigned Billing Shift cannot be overtime eligible."
+        }
+
+        /*
+         * Reuse the same segment consolidation used by assigned Billing Shifts.
+         *
+         * No financial rules are recalculated here. Daily, Weekly, Seventh-Day
+         * and Holiday classifications have already been resolved upstream.
+         */
+        val segments =
+            shift
+                .holiday
+                .segments
+                .map { segment ->
+
+                    consolidateSegment(
+                        shiftId =
+                            shift.shiftId,
+
+                        segment =
+                            segment,
+                    )
+                }
+
+        return ShiftHoursCalculationBillingConsolidatedShiftResult(
+            shiftId =
+                shift.shiftId,
+
+            input =
+                dailyShift.input,
+
+            worked =
+                dailyShift.worked,
+
+            /*
+             * Unassigned Billing cannot participate in Employee-based OT.
+             */
+            overtimeEligible =
+                false,
+
+            segments =
+                segments,
+        )
+    }
+
+    /**
      * Converts one Holiday-stage segment into atomic pieces.
      *
      * Every boundary that can change classification becomes a split point.

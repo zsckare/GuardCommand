@@ -177,6 +177,81 @@ class ShiftHoursCalculationHolidayClassifier(
     }
 
     /**
+     * Applies Holiday classification to one unassigned Billing Shift.
+     *
+     * Holiday classification does not require an Employee.
+     *
+     * It depends on:
+     *
+     * - Contract Holiday configuration,
+     * - Location timezone,
+     * - effective Billing interval.
+     *
+     * Daily / Weekly / Seventh-Day classifications are preserved exactly as
+     * received. The Shift simply gains its Holiday overlays.
+     */
+    fun classifyUnassignedBillingShift(
+        shift:
+        ShiftHoursCalculationBillingSeventhDayShiftResult,
+    ): ShiftHoursCalculationBillingHolidayShiftResult {
+
+        val dailyShift =
+            shift
+                .weeklyShift
+                .dailyShift
+
+        require(
+            dailyShift.input.employeeId == null
+        ) {
+            "classifyUnassignedBillingShift requires an unassigned Shift."
+        }
+
+        require(
+            !dailyShift.overtimeEligible
+        ) {
+            "An unassigned Billing Shift cannot be overtime eligible."
+        }
+
+        /*
+         * Holiday resolution already knows how to determine the authoritative
+         * Billing UTC interval.
+         *
+         * Actual Billing clocks are used when available; otherwise the scheduled
+         * local interval is projected through the Location timezone.
+         */
+        val holidayResolution =
+            holidayResolver
+                .resolveBilling(
+                    dailyShift
+                )
+
+        val classification =
+            classifyShift(
+                shiftId =
+                    shift.shiftId,
+
+                input =
+                    dailyShift.input,
+
+                seventhDay =
+                    shift.seventhDay,
+
+                holidayResolution =
+                    holidayResolution,
+            )
+
+        return ShiftHoursCalculationBillingHolidayShiftResult(
+            shiftId =
+                shift.shiftId,
+
+            seventhDayShift =
+                shift,
+
+            holiday =
+                classification,
+        )
+    }
+    /**
      * Projects every Holiday UTC intersection onto the already existing
      * calculation timeline segments.
      *
