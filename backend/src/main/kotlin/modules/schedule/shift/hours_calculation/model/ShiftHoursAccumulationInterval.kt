@@ -4,60 +4,32 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Represents one time interval that contributes to overtime
- * accumulation using a specific accumulation basis.
+ * Effective timeline interval used by overtime calculation.
  *
- * Representa un intervalo de tiempo que contribuye a la acumulación
- * de overtime utilizando un basis de acumulación específico.
- *
- * The interval keeps its temporal boundaries because future calculation
- * stages may need to split it because of overtime thresholds, breaks,
- * day boundaries, or other calculation rules.
- *
- * El intervalo conserva sus fronteras temporales porque futuras etapas
- * de cálculo pueden necesitar dividirlo por thresholds de overtime,
- * breaks, fronteras de día u otras reglas de cálculo.
+ * Intervalo efectivo del timeline utilizado por el cálculo de overtime.
  */
 data class ShiftHoursAccumulationInterval(
     val startUtc: Instant,
     val endUtc: Instant,
     val basis: ShiftHoursAccumulationBasis,
+    val overtimeEligible: Boolean = true,
+    val baseType: ShiftHoursType = ShiftHoursType.REGULAR,
 ) {
-
     init {
-        require(
-            endUtc > startUtc
-        ) {
-            "Accumulation interval end must be after start."
+        require(endUtc > startUtc) { "Accumulation interval end must be after start." }
+        if (overtimeEligible) {
+            require(baseType == ShiftHoursType.REGULAR) {
+                "Overtime-eligible intervals must begin as REGULAR."
+            }
         }
     }
 
-    /**
-     * Duration of this accumulation interval in seconds.
-     *
-     * Duración de este intervalo de acumulación en segundos.
-     */
     val durationSeconds: Long
-        get() =
-            Duration
-                .between(
-                    startUtc,
-                    endUtc,
-                )
-                .seconds
+        get() = Duration.between(startUtc, endUtc).seconds
 
-    /**
-     * Converts this temporal interval into an accumulator contribution.
-     *
-     * Convierte este intervalo temporal en una contribución para el
-     * acumulador.
-     */
-    fun toContribution():
-            ShiftHoursAccumulationContribution =
+    fun toContribution(): ShiftHoursAccumulationContribution =
         ShiftHoursAccumulationContribution(
-            basis =
-                basis,
-            seconds =
-                durationSeconds,
+            basis = basis,
+            seconds = durationSeconds,
         )
 }

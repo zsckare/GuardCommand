@@ -8,353 +8,138 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 
 /**
- * Applies Weekly Overtime classification after Daily Overtime has
- * already been calculated.
+ * Weekly OT classifier. Supports both non-pyramid and Pyramid modes.
  *
- * Aplica la clasificación de Weekly Overtime después de que Daily
- * Overtime ya fue calculado.
- *
- * Weekly accumulation includes every hour processed during the week,
- * including hours already classified as Daily Overtime.
- *
- * La acumulación semanal incluye cada hora procesada durante la
- * semana, incluyendo las horas ya clasificadas como Daily Overtime.
- *
- * When pyramiding is disabled, Daily premium segments keep their
- * existing classification and Weekly Overtime only replaces REGULAR
- * segments.
- *
- * Cuando pyramiding está deshabilitado, los segmentos con premium
- * diario conservan su clasificación existente y Weekly Overtime
- * solamente reemplaza segmentos REGULAR.
+ * Clasificador Weekly OT. Soporta modos non-pyramid y Pyramid.
  */
 class WeeklyOvertimeClassifier {
 
-    /**
-     * Applies weekly rules to a Shift that has already passed through
-     * Daily Overtime classification.
-     *
-     * Aplica las reglas semanales a un Shift que ya pasó por la
-     * clasificación de Daily Overtime.
-     */
     fun classify(
         shift: ShiftHoursCalculationInput,
         dailyResult: ShiftHoursCalculationResult,
         accumulatedSecondsBeforeShift: Long,
     ): ShiftHoursCalculationResult {
+        require(accumulatedSecondsBeforeShift >= 0L)
 
-        require(
-            accumulatedSecondsBeforeShift >= 0L
-        ) {
-            "Accumulated weekly seconds cannot be negative."
-        }
+        val rules = shift.overtimeRules ?: return dailyResult
+        val weeklyOt =
+            if (rules.weeklyOtActive) rules.weeklyOtMinHours.toSeconds() else null
+        val weeklyDouble =
+            if (rules.weeklyDoubleOtActive) rules.weeklyDoubleOtMinHours.toSeconds() else null
 
-        val rules =
-            shift.overtimeRules
-                ?: return dailyResult
+        if (weeklyOt == null && weeklyDouble == null) return dailyResult
 
-        /*
-         * Pyramid OT requires representing multiple simultaneous
-         * classifications for the same time interval.
-         *
-         * Pyramid OT requiere representar múltiples clasificaciones
-         * simultáneas para el mismo intervalo de tiempo.
-         *
-         * The current segment model intentionally stores one
-         * classification per interval, therefore pyramid calculations
-         * are not supported yet.
-         *
-         * El modelo actual de segmentos almacena intencionalmente una
-         * clasificación por intervalo, por lo tanto los cálculos con
-         * pyramid todavía no están soportados.
-         */
-        if (
-            rules.allowPyramidOt &&
-            (
-                    rules.weeklyOtActive ||
-                            rules.weeklyDoubleOtActive
-                    )
-        ) {
-            throw UnsupportedOperationException(
-                "Pyramid Overtime is not supported yet by " +
-                        "ShiftHoursCalculationEngine."
-            )
-        }
+        var accumulated = accumulatedSecondsBeforeShift
+        val output = mutableListOf<ShiftHoursSegment>()
 
-        val weeklyOtThresholdSeconds =
-            if (rules.weeklyOtActive) {
-                rules.weeklyOtMinHours
-                    ?.toSeconds()
-            } else {
-                null
-            }
-
-        val weeklyDoubleOtThresholdSeconds =
-            if (rules.weeklyDoubleOtActive) {
-                rules.weeklyDoubleOtMinHours
-                    ?.toSeconds()
-            } else {
-                null
-            }
-
-        /*
-         * Without active weekly thresholds, the Daily result can be
-         * returned unchanged.
-         *
-         * Sin thresholds semanales activos, el resultado Daily puede
-         * retornarse sin cambios.
-         */
-        if (
-            weeklyOtThresholdSeconds == null &&
-            weeklyDoubleOtThresholdSeconds == null
-        ) {
-            return dailyResult
-        }
-
-        val segments =
-            mutableListOf<ShiftHoursSegment>()
-
-        var weeklySeconds =
-            accumulatedSecondsBeforeShift
-
-        /*
-         * Daily classification has already split the Shift into
-         * chronological segments.
-         *
-         * La clasificación Daily ya dividió el Shift en segmentos
-         * cronológicos.
-         */
         dailyResult.segments.forEach { segment ->
-
-            /*
-             * Daily premium time participates in the weekly hour
-             * accumulator, but with pyramiding disabled its
-             * classification must not be overwritten.
-             *
-             * El tiempo con premium Daily participa en el acumulador
-             * semanal, pero con pyramiding deshabilitado su
-             * clasificación no debe ser reemplazada.
-             */
-            if (
-                segment.type !=
-                ShiftHoursType.REGULAR
-            ) {
-                segments +=
-                    segment
-
-                weeklySeconds +=
-                    segment.durationSeconds
-
+            if (!segment.overtimeEligible) {
+                output += segment
                 return@forEach
             }
 
-            val weeklySegments =
-                classifyRegularSegment(
-                    segment =
-                        segment,
-                    accumulatedWeeklySeconds =
-                        weeklySeconds,
-                    weeklyOtThresholdSeconds =
-                        weeklyOtThresholdSeconds,
-                    weeklyDoubleOtThresholdSeconds =
-                        weeklyDoubleOtThresholdSeconds,
+            var cursor = segment.start
+            var remaining = segment.durationSeconds
+
+            while (remaining > 0L) {
+                val weeklyType = resolveType(accumulated, weeklyOt, weeklyDouble)
+                val next = listOfNotNull(weeklyOt, weeklyDouble)
+                    .filter { it > accumulated }
+                    .minOrNull()
+                val seconds =
+                    if (next == null) remaining
+                    else minOf(remaining, next - accumulated)
+                val end = cursor.plusSeconds(seconds)
+
+                val piece = segment.copy(start = cursor, end = end)
+                output += applyWeekly(
+                    piece = piece,
+                    weeklyType = weeklyType,
+                    pyramid = rules.allowPyramidOt,
                 )
 
-            segments +=
-                weeklySegments
-
-            weeklySeconds +=
-                segment.durationSeconds
-        }
-
-        return ShiftHoursCalculationResult(
-            shiftId =
-                dailyResult.shiftId,
-            segments =
-                segments,
-        )
-    }
-
-    /**
-     * Applies Weekly Overtime thresholds to a segment that is still
-     * classified as REGULAR after Daily processing.
-     *
-     * Aplica los thresholds de Weekly Overtime a un segmento que
-     * todavía está clasificado como REGULAR después del procesamiento
-     * Daily.
-     */
-    private fun classifyRegularSegment(
-        segment: ShiftHoursSegment,
-        accumulatedWeeklySeconds: Long,
-        weeklyOtThresholdSeconds: Long?,
-        weeklyDoubleOtThresholdSeconds: Long?,
-    ): List<ShiftHoursSegment> {
-
-        val segments =
-            mutableListOf<ShiftHoursSegment>()
-
-        var cursor =
-            segment.start
-
-        var weeklySeconds =
-            accumulatedWeeklySeconds
-
-        while (
-            cursor <
-            segment.end
-        ) {
-
-            val type =
-                resolveType(
-                    accumulatedWeeklySeconds =
-                        weeklySeconds,
-                    weeklyOtThresholdSeconds =
-                        weeklyOtThresholdSeconds,
-                    weeklyDoubleOtThresholdSeconds =
-                        weeklyDoubleOtThresholdSeconds,
-                )
-
-            val nextThreshold =
-                findNextThreshold(
-                    accumulatedWeeklySeconds =
-                        weeklySeconds,
-                    weeklyOtThresholdSeconds =
-                        weeklyOtThresholdSeconds,
-                    weeklyDoubleOtThresholdSeconds =
-                        weeklyDoubleOtThresholdSeconds,
-                )
-
-            val remainingSeconds =
-                java.time.Duration
-                    .between(
-                        cursor,
-                        segment.end,
-                    )
-                    .seconds
-
-            val segmentSeconds =
-                if (nextThreshold != null) {
-
-                    val secondsUntilThreshold =
-                        nextThreshold -
-                                weeklySeconds
-
-                    minOf(
-                        remainingSeconds,
-                        secondsUntilThreshold,
-                    )
-                } else {
-                    remainingSeconds
-                }
-
-            if (
-                segmentSeconds <= 0L
-            ) {
-                throw IllegalStateException(
-                    "Unable to advance Weekly Overtime calculation " +
-                            "for interval $cursor -> ${segment.end}."
-                )
+                cursor = end
+                remaining -= seconds
+                accumulated += seconds
             }
-
-            val segmentEnd =
-                cursor.plusSeconds(
-                    segmentSeconds
-                )
-
-            segments +=
-                ShiftHoursSegment(
-                    start =
-                        cursor,
-                    end =
-                        segmentEnd,
-                    type =
-                        type,
-                )
-
-            cursor =
-                segmentEnd
-
-            weeklySeconds +=
-                segmentSeconds
         }
 
-        return segments
+        return dailyResult.copy(segments = mergeAdjacent(output))
     }
 
-    /**
-     * Resolves the weekly classification for the current accumulated
-     * weekly time.
-     *
-     * Resuelve la clasificación semanal correspondiente al tiempo
-     * semanal acumulado actual.
-     *
-     * Weekly Double Overtime has precedence over Weekly Overtime.
-     *
-     * Weekly Double Overtime tiene precedencia sobre Weekly Overtime.
-     */
+    private fun applyWeekly(
+        piece: ShiftHoursSegment,
+        weeklyType: ShiftHoursType?,
+        pyramid: Boolean,
+    ): ShiftHoursSegment {
+        if (weeklyType == null) return piece
+
+        if (pyramid) {
+            return piece.withClassification(
+                classification = weeklyType,
+                makePrimary = primaryRank(weeklyType) > primaryRank(piece.type),
+            )
+        }
+
+        // Daily/Seventh style premiums keep precedence in non-pyramid mode.
+        // Los premiums Daily/Seventh conservan precedencia en non-pyramid.
+        return if (piece.type == ShiftHoursType.REGULAR) {
+            piece.copy(
+                type = weeklyType,
+                classifications = setOf(weeklyType),
+            )
+        } else {
+            piece
+        }
+    }
+
     private fun resolveType(
-        accumulatedWeeklySeconds: Long,
-        weeklyOtThresholdSeconds: Long?,
-        weeklyDoubleOtThresholdSeconds: Long?,
-    ): ShiftHoursType {
-
-        if (
-            weeklyDoubleOtThresholdSeconds != null &&
-            accumulatedWeeklySeconds >=
-            weeklyDoubleOtThresholdSeconds
-        ) {
-            return ShiftHoursType
-                .WEEKLY_DOUBLE_OVERTIME
+        accumulated: Long,
+        overtime: Long?,
+        doubleOvertime: Long?,
+    ): ShiftHoursType? {
+        if (doubleOvertime != null && accumulated >= doubleOvertime) {
+            return ShiftHoursType.WEEKLY_DOUBLE_OVERTIME
         }
-
-        if (
-            weeklyOtThresholdSeconds != null &&
-            accumulatedWeeklySeconds >=
-            weeklyOtThresholdSeconds
-        ) {
-            return ShiftHoursType
-                .WEEKLY_OVERTIME
+        if (overtime != null && accumulated >= overtime) {
+            return ShiftHoursType.WEEKLY_OVERTIME
         }
-
-        return ShiftHoursType.REGULAR
+        return null
     }
 
-    /**
-     * Finds the nearest active weekly threshold that has not yet been
-     * reached.
-     *
-     * Encuentra el threshold semanal activo más cercano que todavía
-     * no ha sido alcanzado.
-     */
-    private fun findNextThreshold(
-        accumulatedWeeklySeconds: Long,
-        weeklyOtThresholdSeconds: Long?,
-        weeklyDoubleOtThresholdSeconds: Long?,
-    ): Long? =
-        listOfNotNull(
-            weeklyOtThresholdSeconds,
-            weeklyDoubleOtThresholdSeconds,
-        )
-            .filter {
-                it >
-                        accumulatedWeeklySeconds
-            }
-            .minOrNull()
+    private fun primaryRank(type: ShiftHoursType): Int =
+        when (type) {
+            ShiftHoursType.SEVENTH_DAY_DOUBLE_OVERTIME -> 70
+            ShiftHoursType.DAILY_DOUBLE_OVERTIME -> 60
+            ShiftHoursType.WEEKLY_DOUBLE_OVERTIME -> 50
+            ShiftHoursType.SEVENTH_DAY_OVERTIME -> 40
+            ShiftHoursType.DAILY_OVERTIME -> 30
+            ShiftHoursType.WEEKLY_OVERTIME -> 20
+            ShiftHoursType.REGULAR -> 10
+            ShiftHoursType.BASE -> 5
+            ShiftHoursType.HOLIDAY -> 0
+        }
 
-    /**
-     * Converts a configured hour threshold into seconds.
-     *
-     * Convierte un threshold configurado en horas a segundos.
-     */
-    private fun BigDecimal.toSeconds(): Long =
-        multiply(
-            BigDecimal.valueOf(
-                3600L
-            )
-        )
-            .setScale(
-                0,
-                RoundingMode.HALF_UP,
-            )
-            .longValueExact()
+    private fun mergeAdjacent(input: List<ShiftHoursSegment>): List<ShiftHoursSegment> {
+        if (input.isEmpty()) return input
+        val output = mutableListOf<ShiftHoursSegment>()
+        input.forEach { current ->
+            val previous = output.lastOrNull()
+            if (
+                previous != null && previous.end == current.start &&
+                previous.type == current.type &&
+                previous.classifications == current.classifications &&
+                previous.basis == current.basis &&
+                previous.overtimeEligible == current.overtimeEligible
+            ) {
+                output[output.lastIndex] = previous.copy(end = current.end)
+            } else output += current
+        }
+        return output
+    }
+
+    private fun BigDecimal?.toSeconds(): Long? =
+        this?.multiply(BigDecimal.valueOf(3600L))
+            ?.setScale(0, RoundingMode.HALF_UP)
+            ?.longValueExact()
 }

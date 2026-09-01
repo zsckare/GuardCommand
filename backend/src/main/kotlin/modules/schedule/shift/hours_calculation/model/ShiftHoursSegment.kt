@@ -4,56 +4,46 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Represents one classified temporal segment produced by Shift Hours
- * Calculation.
+ * One non-overlapping temporal segment produced by the engine.
  *
- * Representa un segmento temporal clasificado producido por Shift Hours
- * Calculation.
+ * Un segmento temporal no superpuesto producido por el motor.
  *
- * All boundaries are absolute UTC Instants.
+ * `type` remains the primary classification for compatibility with the
+ * existing logger/UI. `classifications` allows Pyramid OT and Holiday
+ * overlays to coexist on the same elapsed time.
  *
- * Todas las fronteras son Instants UTC absolutos.
+ * `type` permanece como clasificación primaria por compatibilidad con el
+ * logger/UI existente. `classifications` permite que Pyramid OT y Holiday
+ * coexistan sobre el mismo tiempo transcurrido.
  */
 data class ShiftHoursSegment(
     val start: Instant,
     val end: Instant,
     val type: ShiftHoursType,
+    val classifications: Set<ShiftHoursType> = setOf(type),
+    val basis: ShiftHoursAccumulationBasis = ShiftHoursAccumulationBasis.PROJECTED,
+    val overtimeEligible: Boolean = true,
 ) {
-
     init {
-        require(end > start) {
-            "Shift Hours segment end must be after start."
-        }
+        require(end > start) { "Shift Hours segment end must be after start." }
+        require(classifications.isNotEmpty()) { "Shift Hours segment classifications cannot be empty." }
+        require(type in classifications) { "Primary Shift Hours type must exist in classifications." }
     }
 
-    /**
-     * Segment duration in seconds.
-     *
-     * Duración del segmento en segundos.
-     *
-     * Instant-to-Instant duration is used intentionally so DST and local
-     * timezone transitions cannot alter the real elapsed duration.
-     *
-     * Se utiliza duración entre Instants intencionalmente para que DST y
-     * las transiciones de timezone local no alteren la duración real.
-     */
     val durationSeconds: Long
-        get() =
-            Duration.between(
-                start,
-                end,
-            ).seconds
+        get() = Duration.between(start, end).seconds
 
-    /**
-     * Segment duration represented as decimal hours.
-     *
-     * Duración del segmento representada como horas decimales.
-     */
     val durationHours: Double
-        get() =
-            durationSeconds / SECONDS_PER_HOUR
+        get() = durationSeconds / 3600.0
 
-    private companion object {
-        const val SECONDS_PER_HOUR = 3600.0
+    fun withClassification(
+        classification: ShiftHoursType,
+        makePrimary: Boolean,
+    ): ShiftHoursSegment {
+        val updated = classifications + classification
+        return copy(
+            type = if (makePrimary) classification else type,
+            classifications = updated,
+        )
     }
 }

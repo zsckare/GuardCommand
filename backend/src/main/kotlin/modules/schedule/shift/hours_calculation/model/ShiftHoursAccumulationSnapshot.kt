@@ -1,21 +1,18 @@
 package com.modules.schedule.shift.hours_calculation.model
 
 /**
- * Immutable snapshot of accumulated WORKED and PROJECTED time.
+ * Immutable snapshot of Worked and Projected accumulated time.
  *
- * Snapshot inmutable del tiempo acumulado WORKED y PROJECTED.
+ * Snapshot inmutable del tiempo acumulado Worked y Projected.
  *
- * This model represents the state of an accumulator at a specific
- * moment during the Shift Hours calculation.
+ * Worked and Projected are intentionally stored separately because
+ * different calculation timelines may contribute different kinds of
+ * time while overtime thresholds operate over their combined total.
  *
- * Este modelo representa el estado de un acumulador en un momento
- * específico durante el cálculo de Shift Hours.
- *
- * It intentionally keeps WORKED and PROJECTED separated while also
- * exposing their combined total.
- *
- * Intencionalmente mantiene WORKED y PROJECTED separados, además de
- * exponer su total combinado.
+ * Worked y Projected se almacenan intencionalmente por separado porque
+ * diferentes timelines de cálculo pueden contribuir distintos tipos de
+ * tiempo, mientras que los thresholds de overtime operan sobre el total
+ * combinado.
  */
 data class ShiftHoursAccumulationSnapshot(
     val workedSeconds: Long,
@@ -24,23 +21,25 @@ data class ShiftHoursAccumulationSnapshot(
 
     init {
         require(workedSeconds >= 0L) {
-            "Worked seconds cannot be negative."
+            "Worked accumulated seconds cannot be negative."
         }
 
         require(projectedSeconds >= 0L) {
-            "Projected seconds cannot be negative."
+            "Projected accumulated seconds cannot be negative."
         }
     }
 
     /**
-     * Combined amount of WORKED and PROJECTED accumulated time.
+     * Total accumulated time participating in overtime thresholds.
      *
-     * Cantidad combinada de tiempo acumulado WORKED y PROJECTED.
+     * Tiempo acumulado total que participa en los thresholds de overtime.
      */
     val accumulatedSeconds: Long
         get() =
-            workedSeconds +
-                    projectedSeconds
+            Math.addExact(
+                workedSeconds,
+                projectedSeconds,
+            )
 
     companion object {
 
