@@ -43,6 +43,7 @@ import java.util.UUID
  * - Daily and Weekly accumulation snapshots
  * - Seventh Day detection
  * - Seventh Day classification
+ * - Scheduled Break exclusion
  *
  * - Timeline Scheduled
  * - Regular
@@ -57,6 +58,7 @@ import java.util.UUID
  * - Snapshots de acumulación Daily y Weekly
  * - Detección Seventh Day
  * - Clasificación Seventh Day
+ * - Exclusión de Breaks Scheduled
  *
  * Still pending:
  *
@@ -65,7 +67,7 @@ import java.util.UUID
  * - Payroll timeline
  * - Billing timeline
  * - Pyramid Overtime
- * - Breaks
+ * - Payroll/Billing Break treatment
  * - Payroll Split Day
  * - Billing Split Day
  * - Shifts crossing calculation-day boundaries
@@ -119,15 +121,53 @@ class ShiftHoursCalculationEngine(
                 context,
         )
 
+        /*
+         * Resolve effective Scheduled intervals before classification.
+         *
+         * Resolvemos los intervalos Scheduled efectivos antes de la
+         * clasificación.
+         *
+         * Scheduled Breaks have already been removed from these intervals.
+         *
+         * Los Breaks Scheduled ya fueron eliminados de estos intervalos.
+         */
+        val accumulationIntervals =
+            scheduledIntervalProvider.resolve(
+                shift =
+                    shift,
+            )
+
+        /*
+         * Phase 1:
+         * Daily classification.
+         *
+         * Fase 1:
+         * Clasificación Daily.
+         *
+         * Daily classification receives the effective intervals instead of
+         * assuming the complete Shift is one continuous accumulation window.
+         *
+         * Daily recibe los intervalos efectivos en lugar de asumir que todo
+         * el Shift es una sola ventana continua de acumulación.
+         */
         val dailyResult =
             dailyOvertimeClassifier
                 .classify(
                     shift =
                         shift,
+                    intervals =
+                        accumulationIntervals,
                     accumulatedSecondsBeforeShift =
                         0L,
                 )
 
+        /*
+         * Phase 2:
+         * Weekly classification.
+         *
+         * Fase 2:
+         * Clasificación Weekly.
+         */
         val finalResult =
             weeklyOvertimeClassifier
                 .classify(
@@ -140,18 +180,12 @@ class ShiftHoursCalculationEngine(
                 )
 
         /*
-         * Resolve the intervals so the isolated result also exposes
-         * accurate accumulation snapshots.
+         * Isolated calculation still creates accumulation snapshots so the
+         * returned result accurately describes its contribution.
          *
-         * Resolvemos los intervalos para que el resultado aislado
-         * también exponga snapshots de acumulación correctos.
+         * El cálculo aislado también crea snapshots de acumulación para que
+         * el resultado describa correctamente su contribución.
          */
-        val accumulationIntervals =
-            scheduledIntervalProvider.resolve(
-                shift =
-                    shift,
-            )
-
         val dailyAccumulator =
             ShiftHoursWorkedProjectedAccumulator()
 
@@ -164,6 +198,13 @@ class ShiftHoursCalculationEngine(
         val weeklyAccumulationBefore =
             weeklyAccumulator.snapshot()
 
+        /*
+         * Daily and Weekly accumulation advance through exactly the same
+         * effective intervals used by Daily classification.
+         *
+         * Daily y Weekly avanzan utilizando exactamente los mismos
+         * intervalos efectivos utilizados por la clasificación Daily.
+         */
         accumulationIntervals.forEach { interval ->
 
             dailyAccumulator.add(
@@ -411,11 +452,11 @@ class ShiftHoursCalculationEngine(
             )
 
             /*
-             * Capture the state immediately before the current Shift
-             * contributes time.
+             * Capture the accumulator states before the current Shift
+             * contributes any effective time.
              *
-             * Capturamos el estado inmediatamente antes de que el Shift
-             * actual contribuya tiempo.
+             * Capturamos los estados de acumulación antes de que el Shift
+             * actual contribuya tiempo efectivo.
              */
             val dailyAccumulationBefore =
                 dailyAccumulator.snapshot()
@@ -424,17 +465,47 @@ class ShiftHoursCalculationEngine(
                 weeklyAccumulator.snapshot()
 
             /*
+             * Resolve effective Scheduled intervals BEFORE any overtime
+             * classification.
+             *
+             * Resolvemos los intervalos Scheduled efectivos ANTES de
+             * cualquier clasificación de overtime.
+             *
+             * Scheduled Breaks are removed here, therefore every later
+             * classifier sees only time that participates in Scheduled
+             * accumulation.
+             *
+             * Los Breaks Scheduled son eliminados aquí, por lo tanto todos
+             * los classifiers posteriores reciben únicamente tiempo que
+             * participa en la acumulación Scheduled.
+             */
+            val accumulationIntervals =
+                scheduledIntervalProvider.resolve(
+                    shift =
+                        shift,
+                )
+
+            /*
              * Phase 1:
              * Daily classification.
              *
              * Fase 1:
              * Clasificación Daily.
+             *
+             * Daily thresholds advance only through effective intervals.
+             * Break gaps do not consume Daily accumulated seconds.
+             *
+             * Los thresholds Daily avanzan únicamente a través de los
+             * intervalos efectivos. Los huecos de Break no consumen
+             * segundos acumulados Daily.
              */
             val dailyResult =
                 dailyOvertimeClassifier
                     .classify(
                         shift =
                             shift,
+                        intervals =
+                            accumulationIntervals,
                         accumulatedSecondsBeforeShift =
                             dailyAccumulator
                                 .accumulatedSeconds,
@@ -446,6 +517,11 @@ class ShiftHoursCalculationEngine(
              *
              * Fase 2:
              * Clasificación Weekly.
+             *
+             * Weekly receives the already Break-aware Daily segments.
+             *
+             * Weekly recibe los segmentos Daily que ya consideran los
+             * Breaks.
              */
             val weeklyResult =
                 weeklyOvertimeClassifier
@@ -475,6 +551,12 @@ class ShiftHoursCalculationEngine(
              * y Weekly y puede reemplazar la clasificación non-pyramid
              * previa cuando el día de cálculo actual es el séptimo día
              * acumulado del empleado.
+             *
+             * The accumulated Daily seconds passed here are still the value
+             * from BEFORE the current Shift.
+             *
+             * Los segundos Daily acumulados enviados aquí continúan siendo
+             * el valor ANTERIOR al Shift actual.
              */
             val seventhDayResult =
                 seventhDayHoursClassifier
@@ -491,30 +573,17 @@ class ShiftHoursCalculationEngine(
                     )
 
             /*
-             * Resolve the accumulation intervals for the current
-             * Scheduled timeline.
+             * Apply exactly the same effective interval contributions to
+             * Daily and Weekly scopes.
              *
-             * Resolvemos los intervalos de acumulación para el timeline
-             * Scheduled actual.
+             * Aplicamos exactamente las mismas contribuciones de intervalos
+             * efectivos a los scopes Daily y Weekly.
              *
-             * The provider determines whether each interval contributes
-             * as WORKED or PROJECTED.
+             * This guarantees classification and accumulation use the same
+             * amount of time.
              *
-             * El provider determina si cada intervalo contribuye como
-             * WORKED o PROJECTED.
-             */
-            val accumulationIntervals =
-                scheduledIntervalProvider.resolve(
-                    shift =
-                        shift,
-                )
-
-            /*
-             * Apply exactly the same accumulation contributions to Daily
-             * and Weekly scopes.
-             *
-             * Aplicamos exactamente las mismas contribuciones de
-             * acumulación a los scopes Daily y Weekly.
+             * Esto garantiza que clasificación y acumulación utilicen la
+             * misma cantidad de tiempo.
              */
             accumulationIntervals.forEach { interval ->
 
@@ -534,17 +603,17 @@ class ShiftHoursCalculationEngine(
             }
 
             /*
-             * Register the current calculation day only after the Shift
-             * has actually contributed accumulation intervals.
+             * Register the current calculation day only when the Shift
+             * actually contributes effective accumulation time.
              *
-             * Registramos el día de cálculo actual solamente después de
-             * que el Shift haya contribuido intervalos de acumulación.
+             * Registramos el día de cálculo actual solamente cuando el Shift
+             * realmente contribuye tiempo efectivo de acumulación.
              *
              * Registering another Shift on the same calculation day does
              * not increase the distinct-day count.
              *
-             * Registrar otro Shift en el mismo día de cálculo no
-             * incrementa el contador de días distintos.
+             * Registrar otro Shift en el mismo día de cálculo no incrementa
+             * el contador de días distintos.
              */
             if (
                 accumulationIntervals.isNotEmpty()
@@ -558,11 +627,11 @@ class ShiftHoursCalculationEngine(
             }
 
             /*
-             * Capture the state immediately after this Shift contributes
-             * its intervals.
+             * Capture accumulator states after the current Shift contributes
+             * its effective intervals.
              *
-             * Capturamos el estado inmediatamente después de que este
-             * Shift contribuya sus intervalos.
+             * Capturamos los estados de acumulación después de que el Shift
+             * actual contribuya sus intervalos efectivos.
              */
             val dailyAccumulationAfter =
                 dailyAccumulator.snapshot()

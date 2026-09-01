@@ -1,5 +1,6 @@
 package com.modules.schedule.shift.hours_calculation.daily
 
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursAccumulationInterval
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationInput
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationResult
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursSegment
@@ -10,46 +11,52 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Classifies one Shift using the number of hours the employee already
- * accumulated earlier during the same calculation day.
+ * Applies Daily Overtime classification to one Shift.
  *
- * Clasifica un Shift utilizando el número de horas que el empleado ya
- * acumuló anteriormente durante el mismo día de cálculo.
+ * Aplica la clasificación Daily Overtime a un Shift.
  *
- * The classifier works exclusively with UTC Instants.
+ * Daily thresholds are evaluated against accumulated calculation time,
+ * not against wall-clock distance from the Shift start.
  *
- * El classifier trabaja exclusivamente con Instants UTC.
+ * Los thresholds Daily se evalúan contra tiempo de cálculo acumulado,
+ * no contra la distancia de reloj desde el inicio del Shift.
  *
- * PostgreSQL is responsible for resolving timezone-sensitive calendar
- * boundaries before the calculation reaches this class.
+ * This distinction is important when Breaks create gaps inside the Shift.
  *
- * PostgreSQL es responsable de resolver las fronteras de calendario
- * sensibles al timezone antes de que el cálculo llegue a esta clase.
+ * Esta distinción es importante cuando los Breaks crean huecos dentro
+ * del Shift.
  *
  * Example:
  *
  * Ejemplo:
  *
- * Daily OT threshold = 8h
+ * Shift:
+ * 07:00 -> 16:00
  *
- * Shift A = 5h
+ * Break:
+ * 11:00 -> 11:30
  *
- * Shift B = 5h
+ * Daily OT:
+ * 8h
  *
- * Before Shift B the employee already accumulated 5h, therefore:
+ * Effective worked/projected time reaches 8h at 15:30, not at 15:00.
  *
- * Antes del Shift B el empleado ya acumuló 5h, por lo tanto:
- *
- * Shift B:
- * 3h REGULAR
- * 2h DAILY_OVERTIME
+ * El tiempo efectivo trabajado/proyectado alcanza las 8h a las 15:30,
+ * no a las 15:00.
  */
 class DailyOvertimeClassifier {
 
     /**
-     * Classifies a single Shift against the current daily accumulator.
+     * Legacy/convenience overload for one continuous Scheduled Shift.
      *
-     * Clasifica un solo Shift contra el acumulador diario actual.
+     * Overload de compatibilidad/conveniencia para un Shift Scheduled
+     * continuo.
+     *
+     * This method remains available while callers are migrated to effective
+     * calculation intervals.
+     *
+     * Este método permanece disponible mientras los callers son migrados a
+     * intervalos efectivos de cálculo.
      */
     fun classify(
         shift: ShiftHoursCalculationInput,
@@ -63,36 +70,111 @@ class DailyOvertimeClassifier {
             "Shift ${shift.shiftId} must end after it starts."
         }
 
+        val interval =
+            ShiftHoursAccumulationInterval(
+                startUtc =
+                    shift.scheduledStartUtc,
+                endUtc =
+                    shift.scheduledEndUtc,
+                basis =
+                    com.modules.schedule.shift.hours_calculation.model
+                        .ShiftHoursAccumulationBasis.PROJECTED,
+            )
+
+        return classify(
+            shift =
+                shift,
+            intervals =
+                listOf(
+                    interval
+                ),
+            accumulatedSecondsBeforeShift =
+                accumulatedSecondsBeforeShift,
+        )
+    }
+
+    /**
+     * Classifies the effective calculation intervals for one Shift.
+     *
+     * Clasifica los intervalos efectivos de cálculo de un Shift.
+     *
+     * The intervals may contain gaps.
+     *
+     * Los intervalos pueden contener huecos.
+     *
+     * A gap represents time that does not participate in accumulation,
+     * such as an excluded Scheduled Break.
+     *
+     * Un hueco representa tiempo que no participa en acumulación,
+     * como un Break Scheduled excluido.
+     */
+    fun classify(
+        shift: ShiftHoursCalculationInput,
+        intervals: List<ShiftHoursAccumulationInterval>,
+        accumulatedSecondsBeforeShift: Long,
+    ): ShiftHoursCalculationResult {
+
         require(
             accumulatedSecondsBeforeShift >= 0L
         ) {
             "Accumulated daily seconds cannot be negative."
         }
 
+        /*
+         * Effective intervals must be ordered and non-overlapping.
+         *
+         * Los intervalos efectivos deben estar ordenados y no deben
+         * superponerse.
+         */
+        validateIntervals(
+            shift =
+                shift,
+            intervals =
+                intervals,
+        )
+
+        /*
+         * No effective intervals means this Shift contributes no Scheduled
+         * calculation time.
+         *
+         * Si no existen intervalos efectivos, este Shift no contribuye
+         * tiempo al cálculo Scheduled.
+         */
+        if (
+            intervals.isEmpty()
+        ) {
+            return ShiftHoursCalculationResult(
+                shiftId =
+                    shift.shiftId,
+                segments =
+                    emptyList(),
+            )
+        }
+
         val rules =
             shift.overtimeRules
 
         /*
-         * Without overtime configuration there is nothing to classify.
-         * The complete Shift remains Regular.
+         * Without overtime rules every effective interval remains Regular.
          *
-         * Sin configuración de Overtime no existe nada que clasificar.
-         * El Shift completo permanece como Regular.
+         * Sin reglas de overtime todos los intervalos efectivos permanecen
+         * como Regular.
          */
-        if (rules == null) {
+        if (
+            rules == null
+        ) {
             return regularOnly(
-                shift = shift,
+                shift =
+                    shift,
+                intervals =
+                    intervals,
             )
         }
 
-        /*
-         * Only active thresholds participate in classification.
-         *
-         * Solamente los thresholds activos participan en la
-         * clasificación.
-         */
         val dailyOtThresholdSeconds =
-            if (rules.dailyOtActive) {
+            if (
+                rules.dailyOtActive
+            ) {
                 rules.dailyOtMinHours
                     ?.toSeconds()
             } else {
@@ -100,93 +182,128 @@ class DailyOvertimeClassifier {
             }
 
         val dailyDoubleOtThresholdSeconds =
-            if (rules.dailyDoubleOtActive) {
+            if (
+                rules.dailyDoubleOtActive
+            ) {
                 rules.dailyDoubleOtMinHours
                     ?.toSeconds()
             } else {
                 null
             }
 
+        /*
+         * No active thresholds means every effective interval is Regular.
+         *
+         * Si no existen thresholds activos, todos los intervalos efectivos
+         * son Regular.
+         */
         if (
             dailyOtThresholdSeconds == null &&
             dailyDoubleOtThresholdSeconds == null
         ) {
             return regularOnly(
-                shift = shift,
+                shift =
+                    shift,
+                intervals =
+                    intervals,
             )
         }
 
-        val segments =
-            buildSegments(
-                start =
-                    shift.scheduledStartUtc,
-                end =
-                    shift.scheduledEndUtc,
-                accumulatedSecondsBeforeShift =
-                    accumulatedSecondsBeforeShift,
-                dailyOtThresholdSeconds =
-                    dailyOtThresholdSeconds,
-                dailyDoubleOtThresholdSeconds =
-                    dailyDoubleOtThresholdSeconds,
+        /*
+         * Daily accumulation advances only through effective calculation
+         * intervals.
+         *
+         * La acumulación Daily avanza únicamente a través de intervalos
+         * efectivos de cálculo.
+         *
+         * Break gaps therefore consume zero accumulated seconds.
+         *
+         * Por lo tanto, los huecos de Break consumen cero segundos
+         * acumulados.
+         */
+        var accumulatedDailySeconds =
+            accumulatedSecondsBeforeShift
+
+        val outputSegments =
+            mutableListOf<ShiftHoursSegment>()
+
+        intervals.forEach { interval ->
+
+            val intervalSegments =
+                buildSegments(
+                    start =
+                        interval.startUtc,
+                    end =
+                        interval.endUtc,
+                    accumulatedSecondsBeforeInterval =
+                        accumulatedDailySeconds,
+                    dailyOtThresholdSeconds =
+                        dailyOtThresholdSeconds,
+                    dailyDoubleOtThresholdSeconds =
+                        dailyDoubleOtThresholdSeconds,
+                )
+
+            outputSegments.addAll(
+                intervalSegments
             )
+
+            accumulatedDailySeconds +=
+                interval.durationSeconds
+        }
 
         return ShiftHoursCalculationResult(
             shiftId =
                 shift.shiftId,
             segments =
-                segments,
+                outputSegments,
         )
     }
 
     /**
-     * Splits the Shift whenever the employee crosses one of the
-     * configured daily thresholds.
+     * Classifies one continuous effective interval.
      *
-     * Divide el Shift cada vez que el empleado cruza uno de los
-     * thresholds diarios configurados.
+     * Clasifica un intervalo efectivo continuo.
      *
-     * Thresholds are evaluated against accumulated DAILY time instead of
-     * being recalculated independently from the beginning of every Shift.
+     * The interval can be split whenever an active Daily threshold is crossed.
      *
-     * Los thresholds se evalúan contra el tiempo DIARIO acumulado en lugar
-     * de recalcularse independientemente desde el inicio de cada Shift.
-     *
-     * The interval is represented as [start, end).
-     *
-     * El intervalo se representa como [start, end).
+     * El intervalo puede dividirse cuando se cruza un threshold Daily activo.
      */
     private fun buildSegments(
         start: Instant,
         end: Instant,
-        accumulatedSecondsBeforeShift: Long,
+        accumulatedSecondsBeforeInterval: Long,
         dailyOtThresholdSeconds: Long?,
         dailyDoubleOtThresholdSeconds: Long?,
     ): List<ShiftHoursSegment> {
 
-        val segments =
-            mutableListOf<ShiftHoursSegment>()
+        require(
+            end >
+                    start
+        ) {
+            "Daily calculation interval must end after start."
+        }
 
         var cursor =
             start
 
         var dailySeconds =
-            accumulatedSecondsBeforeShift
+            accumulatedSecondsBeforeInterval
 
-        /*
-         * Process the Shift sequentially.
-         *
-         * Each loop iteration determines the classification at the
-         * current accumulated daily time and finds the next threshold
-         * that could change that classification.
-         *
-         * Procesamos el Shift secuencialmente.
-         *
-         * Cada iteración determina la clasificación correspondiente
-         * al tiempo diario acumulado actual y encuentra el siguiente
-         * threshold que podría cambiar dicha clasificación.
-         */
-        while (cursor < end) {
+        val segments =
+            mutableListOf<ShiftHoursSegment>()
 
+        while (
+            cursor <
+            end
+        ) {
+
+            /*
+             * Determine the classification at the current accumulated
+             * position.
+             *
+             * Determinamos la clasificación en la posición acumulada
+             * actual.
+             */
             val type =
                 resolveType(
                     accumulatedDailySeconds =
@@ -207,51 +324,45 @@ class DailyOvertimeClassifier {
                         dailyDoubleOtThresholdSeconds,
                 )
 
-            val remainingShiftSeconds =
-                Duration.between(
-                    cursor,
-                    end,
-                ).seconds
+            val remainingIntervalSeconds =
+                Duration
+                    .between(
+                        cursor,
+                        end,
+                    )
+                    .seconds
 
             /*
-             * If another threshold exists, consume only the amount of
-             * time required to reach it.
+             * If another threshold exists, calculate how much effective
+             * duration remains before reaching it.
              *
-             * If there are no remaining thresholds, consume the rest
-             * of the Shift using the current classification.
-             *
-             * Si existe otro threshold, consumimos solamente el tiempo
-             * necesario para alcanzarlo.
-             *
-             * Si ya no existen thresholds pendientes, consumimos el
-             * resto del Shift utilizando la clasificación actual.
+             * Si existe otro threshold, calculamos cuánto tiempo efectivo
+             * falta para alcanzarlo.
              */
+            val secondsUntilThreshold =
+                nextThreshold
+                    ?.minus(
+                        dailySeconds
+                    )
+
             val segmentSeconds =
-                if (nextThreshold != null) {
-
-                    val secondsUntilThreshold =
-                        nextThreshold -
-                                dailySeconds
-
+                if (
+                    secondsUntilThreshold != null
+                ) {
                     minOf(
-                        remainingShiftSeconds,
+                        remainingIntervalSeconds,
                         secondsUntilThreshold,
                     )
                 } else {
-                    remainingShiftSeconds
+                    remainingIntervalSeconds
                 }
 
-            /*
-             * Defensive fallback against invalid threshold configuration.
-             *
-             * Protección defensiva contra una configuración inválida de
-             * thresholds.
-             */
-            if (segmentSeconds <= 0L) {
-                throw IllegalStateException(
-                    "Unable to advance Shift Hours calculation " +
-                            "for interval $cursor -> $end."
-                )
+            require(
+                segmentSeconds >
+                        0L
+            ) {
+                "Unable to advance Daily Shift Hours calculation " +
+                        "for interval $cursor -> $end."
             }
 
             val segmentEnd =
@@ -259,7 +370,7 @@ class DailyOvertimeClassifier {
                     segmentSeconds
                 )
 
-            segments +=
+            segments.add(
                 ShiftHoursSegment(
                     start =
                         cursor,
@@ -268,6 +379,7 @@ class DailyOvertimeClassifier {
                     type =
                         type,
                 )
+            )
 
             cursor =
                 segmentEnd
@@ -280,15 +392,13 @@ class DailyOvertimeClassifier {
     }
 
     /**
-     * Determines the classification corresponding to the accumulated
-     * daily time at the current cursor position.
+     * Determines the Daily classification at one accumulated position.
      *
-     * Determina la clasificación correspondiente al tiempo diario
-     * acumulado en la posición actual del cursor.
+     * Determina la clasificación Daily en una posición acumulada.
      *
-     * Double Overtime has the highest daily precedence.
+     * Daily Double Overtime has the highest precedence.
      *
-     * Daily Double Overtime tiene la mayor precedencia diaria.
+     * Daily Double Overtime tiene la mayor precedencia.
      */
     private fun resolveType(
         accumulatedDailySeconds: Long,
@@ -318,11 +428,10 @@ class DailyOvertimeClassifier {
     }
 
     /**
-     * Finds the nearest active daily threshold that has not yet been
-     * reached.
+     * Finds the nearest active threshold that has not yet been reached.
      *
-     * Encuentra el threshold diario activo más cercano que todavía no
-     * ha sido alcanzado.
+     * Encuentra el threshold activo más cercano que todavía no ha sido
+     * alcanzado.
      */
     private fun findNextThreshold(
         accumulatedDailySeconds: Long,
@@ -334,42 +443,91 @@ class DailyOvertimeClassifier {
             dailyDoubleOtThresholdSeconds,
         )
             .filter {
-                it > accumulatedDailySeconds
+                it >
+                        accumulatedDailySeconds
             }
             .minOrNull()
 
     /**
-     * Creates a result where the complete Shift is Regular.
+     * Creates Regular segments for every effective calculation interval.
      *
-     * Crea un resultado donde el Shift completo es Regular.
+     * Crea segmentos Regular para cada intervalo efectivo de cálculo.
      */
     private fun regularOnly(
         shift: ShiftHoursCalculationInput,
+        intervals: List<ShiftHoursAccumulationInterval>,
     ): ShiftHoursCalculationResult =
         ShiftHoursCalculationResult(
             shiftId =
                 shift.shiftId,
             segments =
-                listOf(
+                intervals.map { interval ->
                     ShiftHoursSegment(
                         start =
-                            shift.scheduledStartUtc,
+                            interval.startUtc,
                         end =
-                            shift.scheduledEndUtc,
+                            interval.endUtc,
                         type =
                             ShiftHoursType.REGULAR,
                     )
-                ),
+                },
         )
 
     /**
-     * Converts a configured threshold from hours to seconds.
+     * Validates interval ordering and containment.
      *
-     * Convierte un threshold configurado de horas a segundos.
+     * Valida el orden y contención de los intervalos.
      *
-     * Example / Ejemplo:
+     * Gaps are allowed because a Break intentionally creates a gap.
      *
-     * 8.5h * 3600 = 30600 seconds
+     * Los huecos están permitidos porque un Break crea intencionalmente
+     * un hueco.
+     */
+    private fun validateIntervals(
+        shift: ShiftHoursCalculationInput,
+        intervals: List<ShiftHoursAccumulationInterval>,
+    ) {
+
+        intervals.forEach { interval ->
+
+            require(
+                interval.startUtc >=
+                        shift.scheduledStartUtc
+            ) {
+                "Calculation interval starts before Shift '${shift.shiftId}'."
+            }
+
+            require(
+                interval.endUtc <=
+                        shift.scheduledEndUtc
+            ) {
+                "Calculation interval ends after Shift '${shift.shiftId}'."
+            }
+        }
+
+        for (
+        index in
+        1 until intervals.size
+        ) {
+            val previous =
+                intervals[index - 1]
+
+            val current =
+                intervals[index]
+
+            require(
+                previous.endUtc <=
+                        current.startUtc
+            ) {
+                "Calculation intervals overlap for Shift '${shift.shiftId}'."
+            }
+        }
+    }
+
+    /**
+     * Converts decimal hours into seconds.
+     *
+     * Convierte horas decimales a segundos.
      */
     private fun BigDecimal.toSeconds(): Long =
         multiply(
