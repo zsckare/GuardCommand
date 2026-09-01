@@ -3,65 +3,104 @@ package com.modules.schedule.shift.hours_calculation.model
 import java.util.UUID
 
 /**
- * Contains the calculated hour segments for one Shift.
+ * Final temporal classification result for one Shift.
  *
- * Contiene los segmentos de horas calculados para un Shift.
+ * Resultado final de clasificación temporal para un Shift.
  *
- * The result preserves the classification reason for every segment
- * while also exposing convenient aggregate totals.
+ * Monetary calculations are intentionally outside this model.
  *
- * El resultado conserva la razón de clasificación de cada segmento
- * y también expone totales agregados convenientes.
- *
- * Accumulation snapshots are attached by the calculation engine after
- * Daily and Weekly classification has completed.
- *
- * Los snapshots de acumulación son agregados por el motor de cálculo
- * después de completar la clasificación Daily y Weekly.
+ * Los cálculos monetarios están intencionalmente fuera de este modelo.
  */
 data class ShiftHoursCalculationResult(
+
     val shiftId: UUID,
+
+    /**
+     * Chronological classified effective intervals.
+     *
+     * Intervalos efectivos clasificados en orden cronológico.
+     *
+     * Break gaps and other excluded Scheduled time are not represented as
+     * working segments.
+     *
+     * Los huecos de Break y otro tiempo Scheduled excluido no se
+     * representan como segmentos de trabajo.
+     */
     val segments: List<ShiftHoursSegment>,
 
     /**
-     * Daily accumulation immediately before this Shift contributes
-     * its time.
+     * Daily accumulation snapshots for every calculation day touched by
+     * this Shift.
      *
-     * Acumulación Daily inmediatamente antes de que este Shift
-     * contribuya su tiempo.
+     * Snapshots de acumulación Daily para cada día de cálculo tocado por
+     * este Shift.
+     *
+     * This collection is the authoritative Daily accumulation metadata
+     * for cross-midnight Shifts.
+     *
+     * Esta colección es la metadata autoritativa de acumulación Daily para
+     * Shifts que cruzan medianoche.
+     *
+     * A normal single-day Shift contains one entry.
+     *
+     * Un Shift normal de un solo día contiene una entrada.
+     *
+     * A Shift crossing midnight can contain two or more entries.
+     *
+     * Un Shift que cruza medianoche puede contener dos o más entradas.
      */
+    val dailyAccumulations:
+    List<ShiftHoursDailyAccumulationSnapshot> =
+        emptyList(),
+
+    /*
+     * -----------------------------------------------------------------
+     * Legacy single-day Daily snapshots
+     * -----------------------------------------------------------------
+     *
+     * Snapshots Daily legacy para un solo día.
+     * -----------------------------------------------------------------
+     *
+     * These fields remain temporarily for compatibility with the current
+     * Engine and console logger.
+     *
+     * Estos campos permanecen temporalmente por compatibilidad con el
+     * Engine y console logger actuales.
+     *
+     * New cross-midnight logic must use dailyAccumulations instead.
+     *
+     * La nueva lógica cross-midnight debe utilizar dailyAccumulations.
+     *
+     * They can be removed once all consumers have migrated to the
+     * per-day collection.
+     *
+     * Podrán eliminarse cuando todos los consumers hayan migrado a la
+     * colección por día.
+     */
+
     val dailyAccumulationBefore:
     ShiftHoursAccumulationSnapshot =
         ShiftHoursAccumulationSnapshot.EMPTY,
 
-    /**
-     * Daily accumulation immediately after this Shift contributes
-     * its time.
-     *
-     * Acumulación Daily inmediatamente después de que este Shift
-     * contribuya su tiempo.
-     */
     val dailyAccumulationAfter:
     ShiftHoursAccumulationSnapshot =
         ShiftHoursAccumulationSnapshot.EMPTY,
 
     /**
-     * Weekly accumulation immediately before this Shift contributes
-     * its time.
+     * Weekly accumulation immediately before this Shift contributes time.
      *
-     * Acumulación Weekly inmediatamente antes de que este Shift
-     * contribuya su tiempo.
+     * Acumulación Weekly inmediatamente antes de que este Shift contribuya
+     * tiempo.
      */
     val weeklyAccumulationBefore:
     ShiftHoursAccumulationSnapshot =
         ShiftHoursAccumulationSnapshot.EMPTY,
 
     /**
-     * Weekly accumulation immediately after this Shift contributes
-     * its time.
+     * Weekly accumulation immediately after this Shift contributes time.
      *
      * Acumulación Weekly inmediatamente después de que este Shift
-     * contribuya su tiempo.
+     * contribuya tiempo.
      */
     val weeklyAccumulationAfter:
     ShiftHoursAccumulationSnapshot =
@@ -127,12 +166,6 @@ data class ShiftHoursCalculationResult(
      * Total Seventh Day Overtime seconds.
      *
      * Total de segundos Seventh Day Overtime.
-     *
-     * Seventh Day classification is not implemented yet, but the
-     * result model already exposes its totals.
-     *
-     * La clasificación Seventh Day todavía no está implementada, pero
-     * el modelo de resultado ya expone sus totales.
      */
     val seventhDayOvertimeSeconds: Long
         get() =
@@ -152,10 +185,9 @@ data class ShiftHoursCalculationResult(
             )
 
     /**
-     * Complete duration represented by all calculated segments.
+     * Total effective classified seconds.
      *
-     * Duración completa representada por todos los segmentos
-     * calculados.
+     * Total de segundos efectivos clasificados.
      */
     val totalSeconds: Long
         get() =
@@ -164,9 +196,9 @@ data class ShiftHoursCalculationResult(
             }
 
     /**
-     * Returns the accumulated duration for one classification type.
+     * Returns the total duration classified with the requested type.
      *
-     * Retorna la duración acumulada para un tipo de clasificación.
+     * Devuelve la duración total clasificada con el tipo solicitado.
      */
     private fun secondsFor(
         type: ShiftHoursType,

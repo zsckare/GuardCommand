@@ -241,6 +241,13 @@ class ShiftHoursCalculationRepository {
                     "scheduled_day_end_utc"
                 ),
 
+            scheduledDayBoundariesUtc =
+                parseInstantArray(
+                    getString(
+                        "scheduled_day_boundaries_utc"
+                    )
+                ),
+
             /*
              * ------------------------------------------------
              * Attendance timeline
@@ -289,6 +296,13 @@ class ShiftHoursCalculationRepository {
                     "payroll_day_end_utc"
                 ),
 
+            payrollDayBoundariesUtc =
+                parseInstantArray(
+                    getString(
+                        "payroll_day_boundaries_utc"
+                    )
+                ),
+
             /*
              * ------------------------------------------------
              * Billing timeline
@@ -322,6 +336,13 @@ class ShiftHoursCalculationRepository {
             billingDayEndUtc =
                 getInstant(
                     "billing_day_end_utc"
+                ),
+
+            billingDayBoundariesUtc =
+                parseInstantArray(
+                    getString(
+                        "billing_day_boundaries_utc"
+                    )
                 ),
 
             /*
@@ -675,6 +696,60 @@ class ShiftHoursCalculationRepository {
             ?: error(
                 "Required TIMESTAMPTZ column '$column' was NULL."
             )
+
+    /**
+     * Converts a JSONB array of PostgreSQL-resolved UTC timestamps into
+     * Instants.
+     *
+     * Convierte un arreglo JSONB de timestamps UTC resueltos por
+     * PostgreSQL en Instants.
+     *
+     * PostgreSQL remains responsible for resolving local calendar
+     * boundaries. This repository only normalizes the returned absolute
+     * timestamps.
+     *
+     * PostgreSQL continúa siendo responsable de resolver las fronteras
+     * locales de calendario. Este repository únicamente normaliza los
+     * timestamps absolutos retornados.
+     */
+    private fun parseInstantArray(
+        rawJson: String?,
+    ): List<Instant> {
+
+        val array =
+            parseJsonArray(
+                rawJson
+            )
+
+        return array.map { element ->
+
+            val value =
+                element
+                    .jsonPrimitive
+                    .contentOrNull
+                    ?: error(
+                        "Expected UTC timestamp in Shift Hours Calculation day boundaries."
+                    )
+
+            try {
+
+                OffsetDateTime
+                    .parse(
+                        value
+                    )
+                    .toInstant()
+
+            } catch (
+                exception: Exception
+            ) {
+
+                throw IllegalArgumentException(
+                    "Invalid UTC timestamp '$value' in Shift Hours Calculation day boundaries.",
+                    exception,
+                )
+            }
+        }
+    }
 
     /**
      * Converts nullable JSON into JsonArray.

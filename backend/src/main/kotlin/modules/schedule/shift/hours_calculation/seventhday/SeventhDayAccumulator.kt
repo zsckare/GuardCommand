@@ -3,183 +3,137 @@ package com.modules.schedule.shift.hours_calculation.seventhday
 import java.time.Instant
 
 /**
- * Tracks calculation days that already contain accumulated time for one
- * employee inside one operational week.
+ * Tracks the distinct calculation days accumulated by one Employee inside
+ * one operational week.
  *
- * Rastrea los días de cálculo que ya contienen tiempo acumulado para un
- * empleado dentro de una semana operacional.
+ * Rastrea los días de cálculo distintos acumulados por un Employee dentro
+ * de una semana operacional.
  *
- * Day identity is represented exclusively by the UTC boundaries already
+ * Calculation-day identity is represented exclusively by the UTC day start
  * resolved by PostgreSQL.
  *
- * La identidad del día se representa exclusivamente mediante las
- * fronteras UTC ya resueltas por PostgreSQL.
+ * La identidad del día de cálculo se representa exclusivamente mediante
+ * el inicio UTC del día resuelto por PostgreSQL.
  *
- * Kotlin must not reconstruct local dates or timezone boundaries.
+ * Kotlin must never calculate or infer the corresponding day end.
  *
- * Kotlin no debe reconstruir fechas locales ni fronteras de timezone.
+ * Kotlin nunca debe calcular ni inferir el final correspondiente del día.
+ *
+ * This is important for DST because a local calendar day can represent
+ * 23, 24 or 25 hours in UTC.
+ *
+ * Esto es importante para DST porque un día calendario local puede
+ * representar 23, 24 o 25 horas en UTC.
  */
 class SeventhDayAccumulator {
 
-    private val accumulatedDays =
-        linkedSetOf<CalculationDayKey>()
+    /**
+     * Distinct PostgreSQL-resolved calculation-day starts already
+     * accumulated.
+     *
+     * Inicios de días de cálculo distintos resueltos por PostgreSQL que ya
+     * fueron acumulados.
+     */
+    private val accumulatedDayStartsUtc =
+        linkedSetOf<Instant>()
 
     /**
-     * Number of distinct calculation days that currently contain time.
+     * Number of distinct calculation days accumulated so far.
      *
-     * Número de días de cálculo distintos que actualmente contienen
-     * tiempo.
+     * Número de días de cálculo distintos acumulados hasta el momento.
      */
     val accumulatedDayCount: Int
         get() =
-            accumulatedDays.size
+            accumulatedDayStartsUtc.size
 
     /**
-     * Returns true when the supplied calculation day already contains
-     * accumulated time.
+     * Determines whether the supplied calculation day must be treated as
+     * the Employee's seventh accumulated day.
      *
-     * Retorna true cuando el día de cálculo proporcionado ya contiene
-     * tiempo acumulado.
-     */
-    fun contains(
-        dayStartUtc: Instant,
-        dayEndUtc: Instant,
-    ): Boolean {
-
-        validateDayRange(
-            dayStartUtc =
-                dayStartUtc,
-            dayEndUtc =
-                dayEndUtc,
-        )
-
-        return accumulatedDays.contains(
-            CalculationDayKey(
-                startUtc =
-                    dayStartUtc,
-                endUtc =
-                    dayEndUtc,
-            )
-        )
-    }
-
-    /**
-     * Registers one calculation day as containing accumulated time.
+     * Determina si el día de cálculo recibido debe tratarse como el séptimo
+     * día acumulado del Employee.
      *
-     * Registra un día de cálculo como un día que contiene tiempo
-     * acumulado.
+     * If the same day was already registered, its existing Seventh Day
+     * state remains stable for additional Shifts on that day.
      *
-     * Registering the same day more than once does not increase the day
-     * count.
-     *
-     * Registrar el mismo día más de una vez no incrementa el contador de
-     * días.
-     */
-    fun add(
-        dayStartUtc: Instant,
-        dayEndUtc: Instant,
-    ) {
-
-        validateDayRange(
-            dayStartUtc =
-                dayStartUtc,
-            dayEndUtc =
-                dayEndUtc,
-        )
-
-        accumulatedDays.add(
-            CalculationDayKey(
-                startUtc =
-                    dayStartUtc,
-                endUtc =
-                    dayEndUtc,
-            )
-        )
-    }
-
-    /**
-     * Determines whether the supplied day would become the seventh
-     * distinct accumulated day in the current operational week.
-     *
-     * Determina si el día proporcionado se convertiría en el séptimo día
-     * distinto con acumulación dentro de la semana operacional actual.
-     *
-     * If the current day was already registered, it remains the same
-     * accumulated day and does not advance the count.
-     *
-     * Si el día actual ya fue registrado, continúa siendo el mismo día
-     * acumulado y no incrementa el contador.
+     * Si el mismo día ya fue registrado, su estado Seventh Day permanece
+     * estable para Shifts adicionales en ese mismo día.
      */
     fun isSeventhDay(
         dayStartUtc: Instant,
-        dayEndUtc: Instant,
     ): Boolean {
 
-        validateDayRange(
-            dayStartUtc =
-                dayStartUtc,
-            dayEndUtc =
-                dayEndUtc,
-        )
-
-        val day =
-            CalculationDayKey(
-                startUtc =
-                    dayStartUtc,
-                endUtc =
-                    dayEndUtc,
-            )
-
+        /*
+         * Once a registered day is the seventh distinct day, subsequent
+         * Shifts on that same day must also remain Seventh Day.
+         *
+         * Una vez que un día registrado es el séptimo día distinto, los
+         * Shifts posteriores del mismo día también deben continuar siendo
+         * Seventh Day.
+         */
         if (
-            accumulatedDays.contains(
-                day
-            )
+            dayStartUtc in
+            accumulatedDayStartsUtc
         ) {
-            /*
-             * If this day is already registered and six previous unique
-             * days also exist, this Shift still belongs to the seventh
-             * accumulated day.
-             *
-             * Si este día ya está registrado y también existen seis días
-             * únicos anteriores, este Shift continúa perteneciendo al
-             * séptimo día acumulado.
-             */
-            return accumulatedDays
-                .toList()
-                .indexOf(
-                    day
-                ) == 6
+            val dayIndex =
+                accumulatedDayStartsUtc
+                    .indexOf(
+                        dayStartUtc
+                    )
+
+            return dayIndex >=
+                    SIX_PREVIOUS_DAYS
         }
 
-        return accumulatedDays.size == 6
+        /*
+         * A new day is Seventh Day when six distinct calculation days have
+         * already been accumulated before it.
+         *
+         * Un día nuevo es Seventh Day cuando ya se acumularon seis días de
+         * cálculo distintos antes de él.
+         */
+        return accumulatedDayCount >=
+                SIX_PREVIOUS_DAYS
     }
 
     /**
-     * Validates a calculation-day half-open range [start, end).
+     * Registers one calculation day.
      *
-     * Valida un rango de día de cálculo semiabierto [start, end).
+     * Registra un día de cálculo.
+     *
+     * Registering the same day multiple times is idempotent.
+     *
+     * Registrar el mismo día varias veces es idempotente.
      */
-    private fun validateDayRange(
+    fun add(
         dayStartUtc: Instant,
-        dayEndUtc: Instant,
     ) {
-        require(
-            dayEndUtc >
-                    dayStartUtc
-        ) {
-            "Calculation day end must be after start."
-        }
+
+        accumulatedDayStartsUtc +=
+            dayStartUtc
     }
 
     /**
-     * Identifies one calculation day using PostgreSQL-resolved UTC
-     * boundaries.
+     * Returns whether a calculation day has already been registered.
      *
-     * Identifica un día de cálculo utilizando las fronteras UTC resueltas
-     * por PostgreSQL.
+     * Devuelve si un día de cálculo ya fue registrado.
      */
-    private data class CalculationDayKey(
-        val startUtc: Instant,
-        val endUtc: Instant,
-    )
+    fun contains(
+        dayStartUtc: Instant,
+    ): Boolean =
+        dayStartUtc in
+                accumulatedDayStartsUtc
+
+    companion object {
+
+        /**
+         * Six accumulated days must exist before the next distinct day can
+         * become Seventh Day.
+         *
+         * Deben existir seis días acumulados antes de que el siguiente día
+         * distinto pueda convertirse en Seventh Day.
+         */
+        private const val SIX_PREVIOUS_DAYS =
+            6
+    }
 }

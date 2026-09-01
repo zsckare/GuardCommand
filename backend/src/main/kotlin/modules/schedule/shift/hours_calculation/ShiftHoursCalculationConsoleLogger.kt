@@ -283,11 +283,16 @@ class ShiftHoursCalculationConsoleLogger {
     }
 
     /**
-     * Prints Daily and Weekly accumulation snapshots before and after
-     * the current Shift.
+     * Prints Daily and Weekly accumulation snapshots.
      *
-     * Imprime los snapshots de acumulación Daily y Weekly antes y
-     * después del Shift actual.
+     * Imprime los snapshots de acumulación Daily y Weekly.
+     *
+     * Daily accumulation can contain more than one calculation day when a
+     * Shift crosses one or more PostgreSQL-resolved UTC day boundaries.
+     *
+     * La acumulación Daily puede contener más de un día de cálculo cuando
+     * un Shift cruza una o más fronteras UTC de día resueltas por
+     * PostgreSQL.
      *
      * WORKED and PROJECTED are displayed independently while Total
      * represents their combined accumulated duration.
@@ -307,63 +312,214 @@ class ShiftHoursCalculationConsoleLogger {
             "------------------------------------------------------------"
         )
 
-        println(
-            "Daily Before:"
-        )
+        /*
+         * Prefer the new per-day accumulation model.
+         *
+         * Preferimos el nuevo modelo de acumulación por día.
+         *
+         * This is especially important for cross-midnight Shifts because
+         * the singular legacy snapshots cannot represent multiple Daily
+         * accumulators correctly.
+         *
+         * Esto es especialmente importante para Shifts cross-midnight
+         * porque los snapshots singulares legacy no pueden representar
+         * correctamente múltiples acumuladores Daily.
+         */
+        if (
+            result.dailyAccumulations.isNotEmpty()
+        ) {
 
-        println(
-            "  Worked:      " +
-                    formatHours(
-                        result.dailyAccumulationBefore.workedSeconds
-                    ) +
-                    "h"
-        )
+            println(
+                "Daily:"
+            )
 
-        println(
-            "  Projected:   " +
-                    formatHours(
-                        result.dailyAccumulationBefore.projectedSeconds
-                    ) +
-                    "h"
-        )
+            result.dailyAccumulations
+                .forEachIndexed { index, daily ->
 
-        println(
-            "  Total:       " +
-                    formatHours(
-                        result.dailyAccumulationBefore.accumulatedSeconds
-                    ) +
-                    "h"
-        )
+                    println()
 
-        println()
+                    println(
+                        "  Day #${index + 1}"
+                    )
 
-        println(
-            "Daily After:"
-        )
+                    println(
+                        "  Calculation Day Start: " +
+                                daily.calculationDayStartUtc
+                    )
 
-        println(
-            "  Worked:      " +
-                    formatHours(
-                        result.dailyAccumulationAfter.workedSeconds
-                    ) +
-                    "h"
-        )
+                    println()
 
-        println(
-            "  Projected:   " +
-                    formatHours(
-                        result.dailyAccumulationAfter.projectedSeconds
-                    ) +
-                    "h"
-        )
+                    println(
+                        "  Before:"
+                    )
 
-        println(
-            "  Total:       " +
-                    formatHours(
-                        result.dailyAccumulationAfter.accumulatedSeconds
-                    ) +
-                    "h"
-        )
+                    println(
+                        "    Worked:      " +
+                                formatHours(
+                                    daily.before.workedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println(
+                        "    Projected:   " +
+                                formatHours(
+                                    daily.before.projectedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println(
+                        "    Total:       " +
+                                formatHours(
+                                    daily.before.accumulatedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println()
+
+                    println(
+                        "  After:"
+                    )
+
+                    println(
+                        "    Worked:      " +
+                                formatHours(
+                                    daily.after.workedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println(
+                        "    Projected:   " +
+                                formatHours(
+                                    daily.after.projectedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println(
+                        "    Total:       " +
+                                formatHours(
+                                    daily.after.accumulatedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println()
+
+                    println(
+                        "  Contributed:"
+                    )
+
+                    println(
+                        "    Worked:      " +
+                                formatHours(
+                                    daily.contributedWorkedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println(
+                        "    Projected:   " +
+                                formatHours(
+                                    daily.contributedProjectedSeconds
+                                ) +
+                                "h"
+                    )
+
+                    println(
+                        "    Total:       " +
+                                formatHours(
+                                    daily.contributedSeconds
+                                ) +
+                                "h"
+                    )
+                }
+        } else {
+
+            /*
+             * Defensive compatibility fallback.
+             *
+             * Fallback defensivo de compatibilidad.
+             *
+             * Some isolated or legacy results may still expose only the
+             * singular Daily snapshots.
+             *
+             * Algunos resultados aislados o legacy todavía pueden exponer
+             * solamente los snapshots Daily singulares.
+             */
+            println(
+                "Daily Before:"
+            )
+
+            println(
+                "  Worked:      " +
+                        formatHours(
+                            result
+                                .dailyAccumulationBefore
+                                .workedSeconds
+                        ) +
+                        "h"
+            )
+
+            println(
+                "  Projected:   " +
+                        formatHours(
+                            result
+                                .dailyAccumulationBefore
+                                .projectedSeconds
+                        ) +
+                        "h"
+            )
+
+            println(
+                "  Total:       " +
+                        formatHours(
+                            result
+                                .dailyAccumulationBefore
+                                .accumulatedSeconds
+                        ) +
+                        "h"
+            )
+
+            println()
+
+            println(
+                "Daily After:"
+            )
+
+            println(
+                "  Worked:      " +
+                        formatHours(
+                            result
+                                .dailyAccumulationAfter
+                                .workedSeconds
+                        ) +
+                        "h"
+            )
+
+            println(
+                "  Projected:   " +
+                        formatHours(
+                            result
+                                .dailyAccumulationAfter
+                                .projectedSeconds
+                        ) +
+                        "h"
+            )
+
+            println(
+                "  Total:       " +
+                        formatHours(
+                            result
+                                .dailyAccumulationAfter
+                                .accumulatedSeconds
+                        ) +
+                        "h"
+            )
+        }
 
         println()
 
@@ -374,7 +530,9 @@ class ShiftHoursCalculationConsoleLogger {
         println(
             "  Worked:      " +
                     formatHours(
-                        result.weeklyAccumulationBefore.workedSeconds
+                        result
+                            .weeklyAccumulationBefore
+                            .workedSeconds
                     ) +
                     "h"
         )
@@ -382,7 +540,9 @@ class ShiftHoursCalculationConsoleLogger {
         println(
             "  Projected:   " +
                     formatHours(
-                        result.weeklyAccumulationBefore.projectedSeconds
+                        result
+                            .weeklyAccumulationBefore
+                            .projectedSeconds
                     ) +
                     "h"
         )
@@ -390,7 +550,9 @@ class ShiftHoursCalculationConsoleLogger {
         println(
             "  Total:       " +
                     formatHours(
-                        result.weeklyAccumulationBefore.accumulatedSeconds
+                        result
+                            .weeklyAccumulationBefore
+                            .accumulatedSeconds
                     ) +
                     "h"
         )
@@ -404,7 +566,9 @@ class ShiftHoursCalculationConsoleLogger {
         println(
             "  Worked:      " +
                     formatHours(
-                        result.weeklyAccumulationAfter.workedSeconds
+                        result
+                            .weeklyAccumulationAfter
+                            .workedSeconds
                     ) +
                     "h"
         )
@@ -412,7 +576,9 @@ class ShiftHoursCalculationConsoleLogger {
         println(
             "  Projected:   " +
                     formatHours(
-                        result.weeklyAccumulationAfter.projectedSeconds
+                        result
+                            .weeklyAccumulationAfter
+                            .projectedSeconds
                     ) +
                     "h"
         )
@@ -420,7 +586,9 @@ class ShiftHoursCalculationConsoleLogger {
         println(
             "  Total:       " +
                     formatHours(
-                        result.weeklyAccumulationAfter.accumulatedSeconds
+                        result
+                            .weeklyAccumulationAfter
+                            .accumulatedSeconds
                     ) +
                     "h"
         )
