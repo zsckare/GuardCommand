@@ -220,6 +220,18 @@ class ShiftPatrolRepository {
                         ] = checkpoint.required
                         it[
                             ShiftPatrolCheckpointsTable
+                                .requireNote
+                        ] = checkpoint.requireNote
+                        it[
+                            ShiftPatrolCheckpointsTable
+                                .requirePhoto
+                        ] = checkpoint.requirePhoto
+                        it[
+                            ShiftPatrolCheckpointsTable
+                                .requireGps
+                        ] = checkpoint.requireGps
+                        it[
+                            ShiftPatrolCheckpointsTable
                                 .status
                         ] =
                             ShiftPatrolCheckpointStatus
@@ -232,6 +244,18 @@ class ShiftPatrolRepository {
                         it[
                             ShiftPatrolCheckpointsTable
                                 .completedByEmployeeId
+                        ] = null
+                        it[
+                            ShiftPatrolCheckpointsTable
+                                .completionNote
+                        ] = null
+                        it[
+                            ShiftPatrolCheckpointsTable
+                                .completionLatitude
+                        ] = null
+                        it[
+                            ShiftPatrolCheckpointsTable
+                                .completionLongitude
                         ] = null
                         it[
                             ShiftPatrolCheckpointsTable
@@ -310,6 +334,9 @@ class ShiftPatrolRepository {
         shiftPatrolId: UUID,
         checkpointId: UUID,
         employeeId: UUID,
+        completionNote: String?,
+        completionLatitude: Double?,
+        completionLongitude: Double?,
     ): ShiftPatrolCheckpoint? =
         dbQuery {
             val now =
@@ -337,6 +364,12 @@ class ShiftPatrolRepository {
                     ShiftPatrolCheckpointsTable
                         .completedByEmployeeId
                 ] = employeeId
+                it[ShiftPatrolCheckpointsTable.completionNote] =
+                    completionNote
+                it[ShiftPatrolCheckpointsTable.completionLatitude] =
+                    completionLatitude
+                it[ShiftPatrolCheckpointsTable.completionLongitude] =
+                    completionLongitude
                 it[ShiftPatrolCheckpointsTable.updatedAt] =
                     now
             }
@@ -353,6 +386,55 @@ class ShiftPatrolRepository {
                                     ShiftPatrolCheckpointsTable.id eq
                                             checkpointId
                                     )
+                }
+                .singleOrNull()
+                ?.toShiftPatrolCheckpoint()
+        }
+
+    /**
+     * Resolves one checkpoint as SKIPPED. Validation of whether a skip is
+     * allowed belongs to MobileShiftPatrolService.
+     *
+     * Resuelve un checkpoint como SKIPPED. Las reglas de negocio del skip se
+     * validan en MobileShiftPatrolService.
+     */
+    suspend fun skipCheckpoint(
+        companyId: UUID,
+        shiftPatrolId: UUID,
+        checkpointId: UUID,
+        employeeId: UUID,
+        completionNote: String?,
+        completionLatitude: Double?,
+        completionLongitude: Double?,
+    ): ShiftPatrolCheckpoint? =
+        dbQuery {
+            val now =
+                OffsetDateTime.now(
+                    ZoneOffset.UTC,
+                )
+
+            ShiftPatrolCheckpointsTable.update({
+                (ShiftPatrolCheckpointsTable.companyId eq companyId) and
+                        (ShiftPatrolCheckpointsTable.shiftPatrolId eq shiftPatrolId) and
+                        (ShiftPatrolCheckpointsTable.id eq checkpointId) and
+                        (ShiftPatrolCheckpointsTable.status eq ShiftPatrolCheckpointStatus.PENDING.name)
+            }) {
+                it[ShiftPatrolCheckpointsTable.status] =
+                    ShiftPatrolCheckpointStatus.SKIPPED.name
+                it[ShiftPatrolCheckpointsTable.completedAt] = now
+                it[ShiftPatrolCheckpointsTable.completedByEmployeeId] = employeeId
+                it[ShiftPatrolCheckpointsTable.completionNote] = completionNote
+                it[ShiftPatrolCheckpointsTable.completionLatitude] = completionLatitude
+                it[ShiftPatrolCheckpointsTable.completionLongitude] = completionLongitude
+                it[ShiftPatrolCheckpointsTable.updatedAt] = now
+            }
+
+            ShiftPatrolCheckpointsTable
+                .selectAll()
+                .where {
+                    (ShiftPatrolCheckpointsTable.companyId eq companyId) and
+                            (ShiftPatrolCheckpointsTable.shiftPatrolId eq shiftPatrolId) and
+                            (ShiftPatrolCheckpointsTable.id eq checkpointId)
                 }
                 .singleOrNull()
                 ?.toShiftPatrolCheckpoint()
@@ -542,6 +624,21 @@ class ShiftPatrolRepository {
                     ShiftPatrolCheckpointsTable
                         .required
                 ],
+            requireNote =
+                this[
+                    ShiftPatrolCheckpointsTable
+                        .requireNote
+                ],
+            requirePhoto =
+                this[
+                    ShiftPatrolCheckpointsTable
+                        .requirePhoto
+                ],
+            requireGps =
+                this[
+                    ShiftPatrolCheckpointsTable
+                        .requireGps
+                ],
             status =
                 ShiftPatrolCheckpointStatus
                     .valueOf(
@@ -559,6 +656,21 @@ class ShiftPatrolRepository {
                 this[
                     ShiftPatrolCheckpointsTable
                         .completedByEmployeeId
+                ],
+            completionNote =
+                this[
+                    ShiftPatrolCheckpointsTable
+                        .completionNote
+                ],
+            completionLatitude =
+                this[
+                    ShiftPatrolCheckpointsTable
+                        .completionLatitude
+                ],
+            completionLongitude =
+                this[
+                    ShiftPatrolCheckpointsTable
+                        .completionLongitude
                 ],
             createdAt =
                 this[

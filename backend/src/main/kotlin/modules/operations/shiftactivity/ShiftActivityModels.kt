@@ -181,6 +181,17 @@ data class ShiftActivityIncident(
     val attachments: List<ShiftActivityIncidentAttachment>,
 )
 
+/** Read-only execution photo shown inside Shift Activity. */
+@Serializable
+data class ShiftActivityExecutionAttachment(
+    val id: String,
+    val originalFileName: String,
+    val mimeType: String,
+    val fileSizeBytes: Long,
+    val createdByEmployeeId: String,
+    val createdAtUtc: String,
+)
+
 /** Read-only Patrol snapshot shown inside Shift Activity. */
 @Serializable
 data class ShiftActivityPatrolCheckpoint(
@@ -189,8 +200,15 @@ data class ShiftActivityPatrolCheckpoint(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+    val requireNote: Boolean,
+    val requirePhoto: Boolean,
+    val requireGps: Boolean,
     val status: String,
     val completedAtUtc: String?,
+    val completionNote: String?,
+    val completionLatitude: Double?,
+    val completionLongitude: Double?,
+    val attachments: List<ShiftActivityExecutionAttachment>,
 )
 
 @Serializable
@@ -215,8 +233,16 @@ data class ShiftActivityTask(
     val sortOrder: Int,
     val dueAtUtc: String?,
     val required: Boolean,
+    val requireNote: Boolean,
+    val requirePhoto: Boolean,
+    val requireGps: Boolean,
     val status: String,
     val completedAtUtc: String?,
+    val completedByEmployeeId: String?,
+    val completionNote: String?,
+    val completionLatitude: Double?,
+    val completionLongitude: Double?,
+    val attachments: List<ShiftActivityExecutionAttachment>,
 )
 
 

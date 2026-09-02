@@ -24,7 +24,11 @@ data class ClientPatrolTemplate(
     val updatedAt: Instant,
 )
 
-/** One ordered checkpoint inside a Patrol Template. */
+/**
+ * One ordered checkpoint inside a Patrol Template.
+ *
+ * Un checkpoint ordenado dentro de un Patrol Template.
+ */
 data class ClientPatrolCheckpoint(
     val id: UUID,
     val companyId: UUID,
@@ -33,6 +37,16 @@ data class ClientPatrolCheckpoint(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+
+    /*
+     * Execution requirements copied into the Shift Patrol snapshot.
+     *
+     * Requisitos de ejecución que se copiarán al snapshot del Shift Patrol.
+     */
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
+
     val createdAt: Instant,
 )
 
@@ -53,6 +67,9 @@ data class ClientPatrolCheckpointRequest(
     val instructions: String? = null,
     val sortOrder: Int = 0,
     val required: Boolean = true,
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
 )
 
 @Serializable
@@ -85,6 +102,9 @@ data class ClientPatrolCheckpointResponse(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
 )
 
 @Serializable

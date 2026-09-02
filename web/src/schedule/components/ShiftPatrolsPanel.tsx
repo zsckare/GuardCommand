@@ -558,6 +558,17 @@ function AssignedPatrolCard({
                 'COMPLETED',
         ).length
 
+    const skipped =
+        patrol.checkpoints.filter(
+            (checkpoint) =>
+                checkpoint.status ===
+                'SKIPPED',
+        ).length
+
+    const resolved =
+        completed +
+        skipped
+
     return (
         <div className="rounded-lg border border-gray-200 p-3">
             <div className="flex items-start justify-between gap-3">
@@ -582,12 +593,19 @@ function AssignedPatrolCard({
 
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
                         <span>
-                            {completed}/
+                            {resolved}/
                             {patrol
                                 .checkpoints
                                 .length}{' '}
-                            checkpoints
+                            resolved
                         </span>
+
+                        {skipped > 0 && (
+                            <span className="text-amber-700">
+                                {skipped}{' '}
+                                skipped
+                            </span>
+                        )}
 
                         <span>
                             {patrol.scheduledAt
@@ -646,15 +664,67 @@ function AssignedPatrolCard({
                                 </span>
 
                                 <div className="min-w-0">
-                                    <p className="font-medium text-gray-700">
-                                        {checkpoint.name}
-                                        {!checkpoint.required &&
-                                            ' · Optional'}
-                                    </p>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <p className="font-medium text-gray-700">
+                                            {checkpoint.name}
+                                        </p>
+
+                                        {!checkpoint.required && (
+                                            <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">
+                                                Optional
+                                            </span>
+                                        )}
+
+                                        {checkpoint.requireNote && (
+                                            <CheckpointRequirementBadge label="Note" />
+                                        )}
+
+                                        {checkpoint.requirePhoto && (
+                                            <CheckpointRequirementBadge label="Photo" />
+                                        )}
+
+                                        {checkpoint.requireGps && (
+                                            <CheckpointRequirementBadge label="GPS" />
+                                        )}
+
+                                        {checkpoint.status === 'SKIPPED' && (
+                                            <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                                                Skipped
+                                            </span>
+                                        )}
+
+                                        {checkpoint.status === 'COMPLETED' && (
+                                            <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                                Completed
+                                            </span>
+                                        )}
+                                    </div>
 
                                     {checkpoint.instructions && (
                                         <p className="mt-0.5 text-gray-500">
                                             {checkpoint.instructions}
+                                        </p>
+                                    )}
+
+                                    {checkpoint.completionNote && (
+                                        <p className="mt-1 whitespace-pre-wrap rounded-md bg-gray-50 px-2 py-1.5 text-gray-600">
+                                            {checkpoint.completionNote}
+                                        </p>
+                                    )}
+
+                                    {checkpoint.completionLatitude != null &&
+                                        checkpoint.completionLongitude != null && (
+                                        <p className="mt-1 text-[11px] text-gray-500">
+                                            GPS {formatCoordinates(
+                                                checkpoint.completionLatitude,
+                                                checkpoint.completionLongitude,
+                                            )}
+                                        </p>
+                                    )}
+
+                                    {checkpoint.completedAt && (
+                                        <p className="mt-1 text-[11px] text-gray-400">
+                                            Resolved {formatTime(checkpoint.completedAt)}
                                         </p>
                                     )}
                                 </div>
@@ -664,6 +734,25 @@ function AssignedPatrolCard({
             </div>
         </div>
     )
+}
+
+function CheckpointRequirementBadge({
+    label,
+}: {
+    label: string
+}) {
+    return (
+        <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+            {label}
+        </span>
+    )
+}
+
+function formatCoordinates(
+    latitude: number,
+    longitude: number,
+) {
+    return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
 }
 
 function StatusBadge({

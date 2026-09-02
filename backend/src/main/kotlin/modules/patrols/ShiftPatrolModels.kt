@@ -4,11 +4,6 @@ import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.util.UUID
 
-/**
- * Operational lifecycle of one Patrol assigned to one Shift.
- *
- * Execution will be driven by GuardCommand Mobile in the next layer.
- */
 enum class ShiftPatrolStatus {
     PENDING,
     IN_PROGRESS,
@@ -18,11 +13,9 @@ enum class ShiftPatrolStatus {
 enum class ShiftPatrolCheckpointStatus {
     PENDING,
     COMPLETED,
+    SKIPPED,
 }
 
-/**
- * Stable operational snapshot of a Client Patrol Template.
- */
 data class ShiftPatrol(
     val id: UUID,
     val companyId: UUID,
@@ -41,8 +34,10 @@ data class ShiftPatrol(
 )
 
 /**
- * Stable checkpoint snapshot. The source ID is retained only as provenance;
- * the copied fields are what the guard actually executes.
+ * Stable operational checkpoint snapshot.
+ *
+ * Snapshot operacional estable de un checkpoint. Requirement fields are copied
+ * from the reusable Template when the Patrol is assigned.
  */
 data class ShiftPatrolCheckpoint(
     val id: UUID,
@@ -53,9 +48,15 @@ data class ShiftPatrolCheckpoint(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
     val status: ShiftPatrolCheckpointStatus,
     val completedAt: Instant?,
     val completedByEmployeeId: UUID?,
+    val completionNote: String? = null,
+    val completionLatitude: Double? = null,
+    val completionLongitude: Double? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -66,15 +67,27 @@ data class ShiftPatrolCheckpointSnapshotInput(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
 )
 
 @Serializable
 data class AssignShiftPatrolRequest(
-    /**
-     * ISO-8601 UTC/offset timestamp, e.g. 2026-08-30T04:00:00Z.
-     * Null means the Patrol has no specific due time inside the Shift.
-     */
     val scheduledAt: String? = null,
+)
+
+/**
+ * Completion payload shared by complete and skip checkpoint operations.
+ *
+ * Payload compartido por complete y skip. When status becomes SKIPPED,
+ * `note` acts as the skip reason.
+ */
+@Serializable
+data class ShiftPatrolCheckpointResolutionRequest(
+    val note: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Serializable
@@ -84,8 +97,14 @@ data class ShiftPatrolCheckpointResponse(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
     val status: String,
     val completedAt: String?,
+    val completionNote: String? = null,
+    val completionLatitude: Double? = null,
+    val completionLongitude: Double? = null,
 )
 
 @Serializable
@@ -103,13 +122,6 @@ data class ShiftPatrolResponse(
     val assignedAt: String,
 )
 
-/**
- * Admin option returned for Shift assignment UI.
- *
- * `recommended` is derived from the Template's Location/Site scope.
- * `assignedPatrol` is populated when this Template has already been
- * materialized on the Shift.
- */
 @Serializable
 data class ShiftPatrolOptionResponse(
     val templateId: String,

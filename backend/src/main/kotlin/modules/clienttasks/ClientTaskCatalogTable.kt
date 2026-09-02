@@ -26,6 +26,20 @@ object ClientTaskCatalogTable :
         text("instructions")
             .nullable()
 
+    /*
+     * Execution requirements copied into operational Shift Task snapshots.
+     *
+     * Requisitos de ejecución copiados a snapshots operacionales.
+     */
+    val requireNote =
+        bool("require_note")
+
+    val requirePhoto =
+        bool("require_photo")
+
+    val requireGps =
+        bool("require_gps")
+
     val status =
         varchar(
             "status",

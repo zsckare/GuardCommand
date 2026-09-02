@@ -57,6 +57,9 @@ class ClientTaskCatalogRepository {
         employeeId: UUID,
         name: String,
         instructions: String?,
+        requireNote: Boolean,
+        requirePhoto: Boolean,
+        requireGps: Boolean,
     ): ClientTaskCatalogItem =
         dbQuery {
             val id =
@@ -64,7 +67,7 @@ class ClientTaskCatalogRepository {
 
             val now =
                 OffsetDateTime.now(
-                    ZoneOffset.UTC
+                    ZoneOffset.UTC,
                 )
 
             ClientTaskCatalogTable.insert {
@@ -82,6 +85,15 @@ class ClientTaskCatalogRepository {
 
                 it[ClientTaskCatalogTable.instructions] =
                     instructions
+
+                it[ClientTaskCatalogTable.requireNote] =
+                    requireNote
+
+                it[ClientTaskCatalogTable.requirePhoto] =
+                    requirePhoto
+
+                it[ClientTaskCatalogTable.requireGps] =
+                    requireGps
 
                 it[ClientTaskCatalogTable.status] =
                     ClientTaskCatalogStatus.ACTIVE.name
@@ -113,12 +125,15 @@ class ClientTaskCatalogRepository {
         employeeId: UUID,
         name: String,
         instructions: String?,
+        requireNote: Boolean,
+        requirePhoto: Boolean,
+        requireGps: Boolean,
         status: ClientTaskCatalogStatus,
     ): ClientTaskCatalogItem? =
         dbQuery {
             val now =
                 OffsetDateTime.now(
-                    ZoneOffset.UTC
+                    ZoneOffset.UTC,
                 )
 
             val updated =
@@ -134,6 +149,15 @@ class ClientTaskCatalogRepository {
 
                     it[ClientTaskCatalogTable.instructions] =
                         instructions
+
+                    it[ClientTaskCatalogTable.requireNote] =
+                        requireNote
+
+                    it[ClientTaskCatalogTable.requirePhoto] =
+                        requirePhoto
+
+                    it[ClientTaskCatalogTable.requireGps] =
+                        requireGps
 
                     it[ClientTaskCatalogTable.status] =
                         status.name
@@ -188,9 +212,18 @@ class ClientTaskCatalogRepository {
             instructions =
                 this[ClientTaskCatalogTable.instructions],
 
+            requireNote =
+                this[ClientTaskCatalogTable.requireNote],
+
+            requirePhoto =
+                this[ClientTaskCatalogTable.requirePhoto],
+
+            requireGps =
+                this[ClientTaskCatalogTable.requireGps],
+
             status =
                 ClientTaskCatalogStatus.valueOf(
-                    this[ClientTaskCatalogTable.status]
+                    this[ClientTaskCatalogTable.status],
                 ),
 
             createdByEmployeeId =
@@ -204,11 +237,13 @@ class ClientTaskCatalogRepository {
                 ],
 
             createdAt =
-                this[ClientTaskCatalogTable.createdAt]
-                    .toInstant(),
+                this[
+                    ClientTaskCatalogTable.createdAt
+                ].toInstant(),
 
             updatedAt =
-                this[ClientTaskCatalogTable.updatedAt]
-                    .toInstant(),
+                this[
+                    ClientTaskCatalogTable.updatedAt
+                ].toInstant(),
         )
 }

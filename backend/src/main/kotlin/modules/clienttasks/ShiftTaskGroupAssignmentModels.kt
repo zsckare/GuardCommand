@@ -13,6 +13,11 @@ data class ShiftTaskGroupAssignment(
     val assignedAt: Instant,
 )
 
+/**
+ * Stable Task snapshot materialized when a Task Group is assigned to a Shift.
+ *
+ * Snapshot estable materializado al asignar un Task Group a un Shift.
+ */
 data class ShiftTaskSnapshotInput(
     val sourceTaskCatalogId: UUID,
     val sourceTaskGroupId: UUID,
@@ -21,6 +26,9 @@ data class ShiftTaskSnapshotInput(
     val sortOrder: Int,
     val dueAt: Instant?,
     val required: Boolean,
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
 )
 
 @Serializable

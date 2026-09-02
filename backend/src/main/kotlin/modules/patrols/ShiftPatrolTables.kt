@@ -76,7 +76,6 @@ object ShiftPatrolsTable :
         PrimaryKey(id)
 }
 
-
 object ShiftPatrolCheckpointsTable :
     Table("shift_patrol_checkpoints") {
 
@@ -112,6 +111,20 @@ object ShiftPatrolCheckpointsTable :
     val required =
         bool("required")
 
+    /*
+     * Execution requirements.
+     *
+     * Requisitos de ejecución.
+     */
+    val requireNote =
+        bool("require_note")
+
+    val requirePhoto =
+        bool("require_photo")
+
+    val requireGps =
+        bool("require_gps")
+
     val status =
         varchar(
             "status",
@@ -127,6 +140,23 @@ object ShiftPatrolCheckpointsTable :
         javaUUID(
             "completed_by_employee_id"
         ).nullable()
+
+    /*
+     * Completion evidence metadata.
+     *
+     * Metadatos de evidencia de finalización.
+     */
+    val completionNote =
+        text("completion_note")
+            .nullable()
+
+    val completionLatitude =
+        double("completion_latitude")
+            .nullable()
+
+    val completionLongitude =
+        double("completion_longitude")
+            .nullable()
 
     val createdAt =
         timestampWithTimeZone(

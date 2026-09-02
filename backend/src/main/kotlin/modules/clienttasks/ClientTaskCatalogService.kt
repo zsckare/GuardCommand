@@ -45,8 +45,7 @@ class ClientTaskCatalogService(
 
         val validated =
             validate(
-                name =
-                    request.name,
+                name = request.name,
                 instructions =
                     request.instructions,
             )
@@ -59,6 +58,12 @@ class ClientTaskCatalogService(
                 name = validated.name,
                 instructions =
                     validated.instructions,
+                requireNote =
+                    request.requireNote,
+                requirePhoto =
+                    request.requirePhoto,
+                requireGps =
+                    request.requireGps,
             )
             .toResponse()
     }
@@ -76,17 +81,17 @@ class ClientTaskCatalogService(
             clientId = clientId,
         )
 
-        repository.findById(
-            companyId = companyId,
-            clientId = clientId,
-            taskId = taskId,
-        )
+        repository
+            .findById(
+                companyId = companyId,
+                clientId = clientId,
+                taskId = taskId,
+            )
             ?: throw taskNotFound()
 
         val validated =
             validate(
-                name =
-                    request.name,
+                name = request.name,
                 instructions =
                     request.instructions,
             )
@@ -121,6 +126,12 @@ class ClientTaskCatalogService(
                 name = validated.name,
                 instructions =
                     validated.instructions,
+                requireNote =
+                    request.requireNote,
+                requirePhoto =
+                    request.requirePhoto,
+                requireGps =
+                    request.requireGps,
                 status = status,
             )
             ?.toResponse()

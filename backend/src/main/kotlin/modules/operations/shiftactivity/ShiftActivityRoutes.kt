@@ -210,6 +210,64 @@ fun Route.shiftActivityRoutes(
                 call.respond(HttpStatusCode.OK, service.findTasks(user.companyId, user.employeeId, shiftId))
             }
 
+            /** Streams one Task execution photo inline for Operations users. */
+            get("/{shiftId}/tasks/{taskId}/attachments/{attachmentId}") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val taskId = call.parameters["taskId"]?.toUUID("taskId") ?: required("taskId")
+                val attachmentId = call.parameters["attachmentId"]?.toUUID("attachmentId") ?: required("attachmentId")
+
+                val attachment = service.readTaskAttachment(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                    taskId = taskId,
+                    attachmentId = attachmentId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "inline; filename=\"${attachment.originalFileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = attachment.bytes,
+                    contentType = ContentType.parse(attachment.mimeType),
+                    status = HttpStatusCode.OK,
+                )
+            }
+
+            /** Streams one Patrol checkpoint execution photo inline. */
+            get("/{shiftId}/patrols/{patrolId}/checkpoints/{checkpointId}/attachments/{attachmentId}") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val patrolId = call.parameters["patrolId"]?.toUUID("patrolId") ?: required("patrolId")
+                val checkpointId = call.parameters["checkpointId"]?.toUUID("checkpointId") ?: required("checkpointId")
+                val attachmentId = call.parameters["attachmentId"]?.toUUID("attachmentId") ?: required("attachmentId")
+
+                val attachment = service.readPatrolCheckpointAttachment(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                    patrolId = patrolId,
+                    checkpointId = checkpointId,
+                    attachmentId = attachmentId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "inline; filename=\"${attachment.originalFileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = attachment.bytes,
+                    contentType = ContentType.parse(attachment.mimeType),
+                    status = HttpStatusCode.OK,
+                )
+            }
+
             /** Read-only administrative detail for one operational Shift. */
             get("/{shiftId}") {
                 val user = call.authenticatedUser()

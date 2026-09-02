@@ -32,7 +32,6 @@ export async function getShiftActivity(
     )
 }
 
-
 /** Loads the administrative detail projection for one Shift. */
 export async function getShiftActivityDetail(
     shiftId: string,
@@ -42,7 +41,6 @@ export async function getShiftActivityDetail(
     )
 }
 
-
 /** Loads DAR entries for one Shift Activity record. */
 export async function getShiftActivityDar(
     shiftId: string,
@@ -51,7 +49,6 @@ export async function getShiftActivityDar(
         `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/dar`,
     )
 }
-
 
 export async function getShiftActivityIncidents(shiftId: string): Promise<ShiftActivityIncident[]> {
     return apiClient.get<ShiftActivityIncident[]>(
@@ -71,10 +68,9 @@ export async function getShiftActivityTasks(shiftId: string): Promise<ShiftActiv
     )
 }
 
-
 export type ShiftActivityAttachmentSource = 'dar' | 'incidents'
 
-/** Loads protected Shift Activity evidence as a browser Blob. */
+/** Loads protected DAR / Incident evidence as a browser Blob. */
 export async function getShiftActivityAttachmentBlob(
     shiftId: string,
     source: ShiftActivityAttachmentSource,
@@ -82,6 +78,29 @@ export async function getShiftActivityAttachmentBlob(
 ): Promise<Blob> {
     return apiClient.getBlob(
         `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/${source}/attachments/${encodeURIComponent(attachmentId)}`,
+    )
+}
+
+/** Loads protected Task execution photo evidence. */
+export async function getShiftActivityTaskAttachmentBlob(
+    shiftId: string,
+    taskId: string,
+    attachmentId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/tasks/${encodeURIComponent(taskId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    )
+}
+
+/** Loads protected Patrol checkpoint execution photo evidence. */
+export async function getShiftActivityPatrolCheckpointAttachmentBlob(
+    shiftId: string,
+    patrolId: string,
+    checkpointId: string,
+    attachmentId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/patrols/${encodeURIComponent(patrolId)}/checkpoints/${encodeURIComponent(checkpointId)}/attachments/${encodeURIComponent(attachmentId)}`,
     )
 }
 

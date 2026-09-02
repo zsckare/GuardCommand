@@ -288,6 +288,15 @@ class ShiftTaskGroupAssignmentService(
                             },
                     required =
                         item.required,
+
+                    requireNote =
+                        catalogTask.requireNote,
+
+                    requirePhoto =
+                        catalogTask.requirePhoto,
+
+                    requireGps =
+                        catalogTask.requireGps,
                 )
             }
 

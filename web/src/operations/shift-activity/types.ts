@@ -172,14 +172,30 @@ export type ShiftActivityIncident = {
     attachments: ShiftActivityIncidentAttachment[]
 }
 
+export type ShiftActivityExecutionAttachment = {
+    id: string
+    originalFileName: string
+    mimeType: string
+    fileSizeBytes: number
+    createdByEmployeeId: string
+    createdAtUtc: string
+}
+
 export type ShiftActivityPatrolCheckpoint = {
     id: string
     name: string
     instructions: string | null
     sortOrder: number
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
     status: string
     completedAtUtc: string | null
+    completionNote: string | null
+    completionLatitude: number | null
+    completionLongitude: number | null
+    attachments: ShiftActivityExecutionAttachment[]
 }
 
 export type ShiftActivityPatrol = {
@@ -201,6 +217,14 @@ export type ShiftActivityTask = {
     sortOrder: number
     dueAtUtc: string | null
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
     status: string
     completedAtUtc: string | null
+    completedByEmployeeId: string | null
+    completionNote: string | null
+    completionLatitude: number | null
+    completionLongitude: number | null
+    attachments: ShiftActivityExecutionAttachment[]
 }

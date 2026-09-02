@@ -266,6 +266,12 @@ class ShiftPatrolService(
                                 checkpoint.sortOrder,
                             required =
                                 checkpoint.required,
+                            requireNote =
+                                checkpoint.requireNote,
+                            requirePhoto =
+                                checkpoint.requirePhoto,
+                            requireGps =
+                                checkpoint.requireGps,
                         )
                     },
             )
@@ -344,11 +350,23 @@ class ShiftPatrolService(
                             checkpoint.sortOrder,
                         required =
                             checkpoint.required,
+                        requireNote =
+                            checkpoint.requireNote,
+                        requirePhoto =
+                            checkpoint.requirePhoto,
+                        requireGps =
+                            checkpoint.requireGps,
                         status =
                             checkpoint.status.name,
                         completedAt =
                             checkpoint.completedAt
                                 ?.toString(),
+                        completionNote =
+                            checkpoint.completionNote,
+                        completionLatitude =
+                            checkpoint.completionLatitude,
+                        completionLongitude =
+                            checkpoint.completionLongitude,
                     )
                 }
 

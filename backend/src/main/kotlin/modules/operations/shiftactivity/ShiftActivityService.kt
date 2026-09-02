@@ -5,6 +5,8 @@ import com.common.ValidationException
 import com.modules.branch.BranchScopeService
 import com.modules.client.ClientRepository
 import com.modules.employee.EmployeeRepository
+import com.modules.executionevidence.ExecutionEvidenceFileStorage
+import com.modules.executionevidence.ExecutionEvidenceRepository
 import com.modules.dar.DarFileStorage
 import com.modules.incidents.IncidentReportFileStorage
 import com.modules.incidents.IncidentSeverity
@@ -26,6 +28,8 @@ class ShiftActivityService(
     private val siteRepository: SiteRepository,
     private val darFileStorage: DarFileStorage,
     private val incidentReportFileStorage: IncidentReportFileStorage,
+    private val executionEvidenceRepository: ExecutionEvidenceRepository,
+    private val executionEvidenceFileStorage: ExecutionEvidenceFileStorage,
 ) {
 
     private val jasperReportService = ShiftActivityJasperReportService()
@@ -511,6 +515,62 @@ class ShiftActivityService(
     ): List<ShiftActivityTask> {
         requireShiftInScope(companyId, requestingEmployeeId, shiftId)
         return repository.findTasks(companyId, shiftId)
+    }
+
+    /** Reads one Task execution photo after applying administrative Branch Scope. */
+    suspend fun readTaskAttachment(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+        taskId: UUID,
+        attachmentId: UUID,
+    ): ShiftActivityAttachmentContent {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+
+        val attachment = executionEvidenceRepository.findTaskAttachment(
+            companyId = companyId,
+            shiftId = shiftId,
+            taskId = taskId,
+            attachmentId = attachmentId,
+        ) ?: throw NotFoundException(
+            code = "SHIFT_TASK_ATTACHMENT_NOT_FOUND",
+            message = "The Task photo does not exist.",
+        )
+
+        return ShiftActivityAttachmentContent(
+            originalFileName = attachment.originalFileName,
+            mimeType = attachment.mimeType,
+            bytes = executionEvidenceFileStorage.read(attachment.storageKey),
+        )
+    }
+
+    /** Reads one Patrol checkpoint photo after applying administrative Branch Scope. */
+    suspend fun readPatrolCheckpointAttachment(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+        patrolId: UUID,
+        checkpointId: UUID,
+        attachmentId: UUID,
+    ): ShiftActivityAttachmentContent {
+        requireShiftInScope(companyId, requestingEmployeeId, shiftId)
+
+        val attachment = executionEvidenceRepository.findPatrolCheckpointAttachment(
+            companyId = companyId,
+            shiftId = shiftId,
+            patrolId = patrolId,
+            checkpointId = checkpointId,
+            attachmentId = attachmentId,
+        ) ?: throw NotFoundException(
+            code = "SHIFT_PATROL_ATTACHMENT_NOT_FOUND",
+            message = "The Patrol checkpoint photo does not exist.",
+        )
+
+        return ShiftActivityAttachmentContent(
+            originalFileName = attachment.originalFileName,
+            mimeType = attachment.mimeType,
+            bytes = executionEvidenceFileStorage.read(attachment.storageKey),
+        )
     }
 
     /** Centralizes company + branch-scope checks for lazy-loaded tabs. */

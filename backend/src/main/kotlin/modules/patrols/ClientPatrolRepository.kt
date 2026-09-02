@@ -19,6 +19,9 @@ data class ValidatedClientPatrolCheckpoint(
     val instructions: String?,
     val sortOrder: Int,
     val required: Boolean,
+    val requireNote: Boolean,
+    val requirePhoto: Boolean,
+    val requireGps: Boolean,
 )
 
 /** Validated Location/Site scope ready to be persisted. */
@@ -231,6 +234,17 @@ class ClientPatrolRepository {
                 it[ClientPatrolTemplateCheckpointsTable.instructions] = checkpoint.instructions
                 it[ClientPatrolTemplateCheckpointsTable.sortOrder] = checkpoint.sortOrder
                 it[ClientPatrolTemplateCheckpointsTable.required] = checkpoint.required
+                it[
+                    ClientPatrolTemplateCheckpointsTable.requireNote
+                ] = checkpoint.requireNote
+
+                it[
+                    ClientPatrolTemplateCheckpointsTable.requirePhoto
+                ] = checkpoint.requirePhoto
+
+                it[
+                    ClientPatrolTemplateCheckpointsTable.requireGps
+                ] = checkpoint.requireGps
                 it[ClientPatrolTemplateCheckpointsTable.createdAt] = now
             }
         }
@@ -296,6 +310,20 @@ class ClientPatrolRepository {
             instructions = this[ClientPatrolTemplateCheckpointsTable.instructions],
             sortOrder = this[ClientPatrolTemplateCheckpointsTable.sortOrder],
             required = this[ClientPatrolTemplateCheckpointsTable.required],
+            requireNote =
+                this[
+                    ClientPatrolTemplateCheckpointsTable.requireNote
+                ],
+
+            requirePhoto =
+                this[
+                    ClientPatrolTemplateCheckpointsTable.requirePhoto
+                ],
+
+            requireGps =
+                this[
+                    ClientPatrolTemplateCheckpointsTable.requireGps
+                ],
             createdAt = this[ClientPatrolTemplateCheckpointsTable.createdAt].toInstant(),
         )
 

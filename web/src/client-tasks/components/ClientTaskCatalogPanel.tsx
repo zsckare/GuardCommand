@@ -43,12 +43,18 @@ type CatalogFilter =
 type TaskFormState = {
     name: string
     instructions: string
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 }
 
 const EMPTY_FORM:
     TaskFormState = {
         name: '',
         instructions: '',
+        requireNote: false,
+        requirePhoto: false,
+        requireGps: false,
     }
 
 export function ClientTaskCatalogPanel({
@@ -227,6 +233,12 @@ export function ClientTaskCatalogPanel({
             instructions:
                 task.instructions ??
                 '',
+            requireNote:
+                task.requireNote,
+            requirePhoto:
+                task.requirePhoto,
+            requireGps:
+                task.requireGps,
         })
 
         setFormError(
@@ -297,6 +309,12 @@ export function ClientTaskCatalogPanel({
                                 form.instructions
                                     .trim() ||
                                 null,
+                            requireNote:
+                                form.requireNote,
+                            requirePhoto:
+                                form.requirePhoto,
+                            requireGps:
+                                form.requireGps,
                             status:
                                 editingTask.status,
                         },
@@ -318,6 +336,12 @@ export function ClientTaskCatalogPanel({
                             form.instructions
                                 .trim() ||
                             null,
+                        requireNote:
+                            form.requireNote,
+                        requirePhoto:
+                            form.requirePhoto,
+                        requireGps:
+                            form.requireGps,
                     })
 
                 notify({
@@ -382,6 +406,12 @@ export function ClientTaskCatalogPanel({
                             task.name,
                         instructions:
                             task.instructions,
+                        requireNote:
+                            task.requireNote,
+                        requirePhoto:
+                            task.requirePhoto,
+                        requireGps:
+                            task.requireGps,
                         status,
                     },
                 })
@@ -705,6 +735,14 @@ function CatalogTaskRow({
                     {task.instructions ??
                         'No instructions.'}
                 </p>
+
+                {(task.requireNote || task.requirePhoto || task.requireGps) && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        {task.requireNote && <RequirementBadge label="Note required" />}
+                        {task.requirePhoto && <RequirementBadge label="Photo required" />}
+                        {task.requireGps && <RequirementBadge label="GPS required" />}
+                    </div>
+                )}
             </div>
 
             {canManage && (
@@ -918,6 +956,16 @@ function TaskEditorModal({
                         />
                     </label>
 
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                        <p className="text-sm font-semibold text-gray-900">Execution requirements</p>
+                        <p className="mt-1 text-xs text-gray-500">Choose what the guard must provide before this Task can be completed.</p>
+                        <div className="mt-3 space-y-3">
+                            <RequirementToggle label="Require note" description="The guard must enter a completion note." checked={form.requireNote} disabled={isSaving} onChange={(checked) => setForm((current) => ({ ...current, requireNote: checked }))} />
+                            <RequirementToggle label="Require photo" description="At least one photo must be uploaded before completion." checked={form.requirePhoto} disabled={isSaving} onChange={(checked) => setForm((current) => ({ ...current, requirePhoto: checked }))} />
+                            <RequirementToggle label="Require GPS" description="The guard must provide their location when completing the Task." checked={form.requireGps} disabled={isSaving} onChange={(checked) => setForm((current) => ({ ...current, requireGps: checked }))} />
+                        </div>
+                    </div>
+
                     {error && (
                         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                             {
@@ -957,5 +1005,21 @@ function TaskEditorModal({
                 </div>
             </form>
         </div>
+    )
+}
+
+function RequirementBadge({ label }: { label: string }) {
+    return <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700">{label}</span>
+}
+
+function RequirementToggle({ label, description, checked, disabled, onChange }: { label: string; description: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <label className="flex items-start gap-3">
+            <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="mt-0.5" />
+            <span>
+                <span className="block text-sm font-medium text-gray-700">{label}</span>
+                <span className="mt-0.5 block text-xs text-gray-500">{description}</span>
+            </span>
+        </label>
     )
 }

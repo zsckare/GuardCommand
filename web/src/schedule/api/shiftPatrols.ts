@@ -10,6 +10,7 @@ export type ShiftPatrolStatus =
 export type ShiftPatrolCheckpointStatus =
     | 'PENDING'
     | 'COMPLETED'
+    | 'SKIPPED'
 
 export type ShiftPatrolCheckpoint = {
     id: string
@@ -18,10 +19,19 @@ export type ShiftPatrolCheckpoint = {
         string | null
     sortOrder: number
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
     status:
         ShiftPatrolCheckpointStatus
     completedAt:
         string | null
+    completionNote:
+        string | null
+    completionLatitude:
+        number | null
+    completionLongitude:
+        number | null
 }
 
 export type ShiftPatrol = {

@@ -9,6 +9,8 @@ import {
     getShiftActivityAttachmentBlob,
     getShiftActivityDarReportBlob,
     getShiftActivityIncidentsReportBlob,
+    getShiftActivityPatrolCheckpointAttachmentBlob,
+    getShiftActivityTaskAttachmentBlob,
     type ShiftActivityAttachmentSource,
 } from '../api/shiftActivityApi'
 import {
@@ -21,6 +23,7 @@ import {
 import type {
     ShiftActivityDarEntry,
     ShiftActivityIncident,
+    ShiftActivityExecutionAttachment,
     ShiftActivityIncidentSeverity,
     ShiftActivityPatrol,
     ShiftActivityTask,
@@ -191,6 +194,7 @@ export function ShiftActivityDetailPage() {
                 />
             ) : activeTab === 'patrols' ? (
                 <PatrolsTab
+                    shiftId={shiftId}
                     patrols={patrolsQuery.data ?? []}
                     isLoading={patrolsQuery.isLoading}
                     isError={patrolsQuery.isError}
@@ -199,6 +203,7 @@ export function ShiftActivityDetailPage() {
                 />
             ) : activeTab === 'tasks' ? (
                 <TasksTab
+                    shiftId={shiftId}
                     tasks={tasksQuery.data ?? []}
                     isLoading={tasksQuery.isLoading}
                     isError={tasksQuery.isError}
@@ -498,12 +503,14 @@ function IncidentsTab({
 }
 
 function PatrolsTab({
+    shiftId,
     patrols,
     isLoading,
     isError,
     locationTimezone,
     useMilitaryTime,
 }: {
+    shiftId: string
     patrols: ShiftActivityPatrol[]
     isLoading: boolean
     isError: boolean
@@ -515,11 +522,14 @@ function PatrolsTab({
 
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
-            <TabHeader title="Patrols" description="Patrol execution and checkpoint completion recorded for this shift." count={patrols.length} singular="patrol" plural="patrols" />
+            <TabHeader title="Patrols" description="Patrol execution, checkpoint requirements, skip reasons, GPS, and photo evidence recorded for this shift." count={patrols.length} singular="patrol" plural="patrols" />
             {patrols.length === 0 ? <TabEmpty message="No patrols were assigned to this shift." /> : (
                 <div className="mt-6 space-y-4">
                     {patrols.map((patrol) => {
                         const completed = patrol.checkpoints.filter((checkpoint) => checkpoint.status === 'COMPLETED').length
+                        const skipped = patrol.checkpoints.filter((checkpoint) => checkpoint.status === 'SKIPPED').length
+                        const resolved = completed + skipped
+
                         return (
                             <article key={patrol.id} className="rounded-lg border border-gray-200 p-5">
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -527,6 +537,11 @@ function PatrolsTab({
                                         <div className="flex flex-wrap items-center gap-2">
                                             <h3 className="font-semibold text-gray-900">{patrol.name}</h3>
                                             <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700">{humanizeEnum(patrol.status)}</span>
+                                            {skipped > 0 && (
+                                                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                                                    {skipped} skipped
+                                                </span>
+                                            )}
                                         </div>
                                         {patrol.description && <p className="mt-2 text-sm text-gray-600">{patrol.description}</p>}
                                     </div>
@@ -536,26 +551,65 @@ function PatrolsTab({
                                         {patrol.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(patrol.completedAtUtc, locationTimezone, useMilitaryTime)}</p>}
                                     </div>
                                 </div>
+
                                 <div className="mt-5 border-t border-gray-100 pt-4">
                                     <div className="flex items-center justify-between text-sm">
                                         <span className="font-medium text-gray-700">Checkpoints</span>
-                                        <span className="font-semibold text-gray-900">{completed} / {patrol.checkpoints.length}</span>
+                                        <span className="font-semibold text-gray-900">{resolved} / {patrol.checkpoints.length} resolved</span>
                                     </div>
+
                                     {patrol.checkpoints.length === 0 ? <p className="mt-3 text-sm text-gray-500">No checkpoints.</p> : (
                                         <div className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">
                                             {patrol.checkpoints.map((checkpoint) => (
-                                                <div key={checkpoint.id} className="flex items-start justify-between gap-4 p-4">
-                                                    <div>
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <p className="text-sm font-medium text-gray-900">{checkpoint.name}</p>
-                                                            {checkpoint.required && <span className="text-xs font-medium text-gray-500">Required</span>}
+                                                <div key={checkpoint.id} className="p-4">
+                                                    <div className="flex items-start justify-between gap-4">
+                                                        <div className="min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <p className="text-sm font-medium text-gray-900">{checkpoint.name}</p>
+                                                                {checkpoint.required ? (
+                                                                    <ExecutionBadge label="Required" />
+                                                                ) : (
+                                                                    <ExecutionBadge label="Optional" neutral />
+                                                                )}
+                                                                {checkpoint.requireNote && <ExecutionBadge label="Note" />}
+                                                                {checkpoint.requirePhoto && <ExecutionBadge label="Photo" />}
+                                                                {checkpoint.requireGps && <ExecutionBadge label="GPS" />}
+                                                                <ResolutionStatusBadge status={checkpoint.status} />
+                                                            </div>
+                                                            {checkpoint.instructions && <p className="mt-1 text-xs text-gray-500">{checkpoint.instructions}</p>}
                                                         </div>
-                                                        {checkpoint.instructions && <p className="mt-1 text-xs text-gray-500">{checkpoint.instructions}</p>}
+
+                                                        {checkpoint.completedAtUtc && (
+                                                            <p className="shrink-0 text-right text-xs text-gray-500">
+                                                                {formatUtcDateTime(checkpoint.completedAtUtc, locationTimezone, useMilitaryTime)}
+                                                            </p>
+                                                        )}
                                                     </div>
-                                                    <div className="text-right">
-                                                        <span className="text-xs font-semibold text-gray-700">{humanizeEnum(checkpoint.status)}</span>
-                                                        {checkpoint.completedAtUtc && <p className="mt-1 text-xs text-gray-500">{formatUtcDateTime(checkpoint.completedAtUtc, locationTimezone, useMilitaryTime)}</p>}
-                                                    </div>
+
+                                                    {checkpoint.completionNote && (
+                                                        <div className="mt-3 rounded-lg bg-gray-50 p-3">
+                                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                                                                {checkpoint.status === 'SKIPPED' ? 'Skip reason' : 'Completion note'}
+                                                            </p>
+                                                            <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{checkpoint.completionNote}</p>
+                                                        </div>
+                                                    )}
+
+                                                    {checkpoint.completionLatitude != null && checkpoint.completionLongitude != null && (
+                                                        <GpsEvidence latitude={checkpoint.completionLatitude} longitude={checkpoint.completionLongitude} />
+                                                    )}
+
+                                                    <ExecutionAttachments
+                                                        attachments={checkpoint.attachments}
+                                                        loadAttachment={(attachmentId) =>
+                                                            getShiftActivityPatrolCheckpointAttachmentBlob(
+                                                                shiftId,
+                                                                patrol.id,
+                                                                checkpoint.id,
+                                                                attachmentId,
+                                                            )
+                                                        }
+                                                    />
                                                 </div>
                                             ))}
                                         </div>
@@ -571,12 +625,14 @@ function PatrolsTab({
 }
 
 function TasksTab({
+    shiftId,
     tasks,
     isLoading,
     isError,
     locationTimezone,
     useMilitaryTime,
 }: {
+    shiftId: string
     tasks: ShiftActivityTask[]
     isLoading: boolean
     isError: boolean
@@ -588,30 +644,228 @@ function TasksTab({
 
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
-            <TabHeader title="Tasks" description="Tasks assigned to the shift and their recorded completion state." count={tasks.length} singular="task" plural="tasks" />
+            <TabHeader title="Tasks" description="Task requirements and recorded execution evidence for this shift." count={tasks.length} singular="task" plural="tasks" />
             {tasks.length === 0 ? <TabEmpty message="No tasks were assigned to this shift." /> : (
                 <div className="mt-6 divide-y divide-gray-100 rounded-lg border border-gray-200">
                     {tasks.map((task) => (
                         <article key={task.id} className="p-5">
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div>
+                                <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h3 className="font-semibold text-gray-900">{task.title}</h3>
-                                        {task.required && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Required</span>}
-                                        <span className="rounded-full border border-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-700">{humanizeEnum(task.status)}</span>
+                                        {task.required ? <ExecutionBadge label="Required" /> : <ExecutionBadge label="Optional" neutral />}
+                                        {task.requireNote && <ExecutionBadge label="Note" />}
+                                        {task.requirePhoto && <ExecutionBadge label="Photo" />}
+                                        {task.requireGps && <ExecutionBadge label="GPS" />}
+                                        <ResolutionStatusBadge status={task.status} />
                                     </div>
                                     {task.instructions && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-600">{task.instructions}</p>}
                                 </div>
-                                <div className="text-xs text-gray-500 sm:text-right">
+                                <div className="shrink-0 text-xs text-gray-500 sm:text-right">
                                     {task.dueAtUtc && <p>Due {formatUtcDateTime(task.dueAtUtc, locationTimezone, useMilitaryTime)}</p>}
                                     {task.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(task.completedAtUtc, locationTimezone, useMilitaryTime)}</p>}
                                 </div>
                             </div>
+
+                            {task.completionNote && (
+                                <div className="mt-4 rounded-lg bg-gray-50 p-3">
+                                    <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Completion note</p>
+                                    <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{task.completionNote}</p>
+                                </div>
+                            )}
+
+                            {task.completionLatitude != null && task.completionLongitude != null && (
+                                <GpsEvidence latitude={task.completionLatitude} longitude={task.completionLongitude} />
+                            )}
+
+                            <ExecutionAttachments
+                                attachments={task.attachments}
+                                loadAttachment={(attachmentId) =>
+                                    getShiftActivityTaskAttachmentBlob(
+                                        shiftId,
+                                        task.id,
+                                        attachmentId,
+                                    )
+                                }
+                            />
                         </article>
                     ))}
                 </div>
             )}
         </div>
+    )
+}
+
+function ExecutionBadge({
+    label,
+    neutral = false,
+}: {
+    label: string
+    neutral?: boolean
+}) {
+    return (
+        <span className={[
+            'rounded-full px-2 py-0.5 text-xs font-medium',
+            neutral
+                ? 'bg-gray-100 text-gray-600'
+                : 'bg-blue-50 text-blue-700',
+        ].join(' ')}>
+            {label}
+        </span>
+    )
+}
+
+function ResolutionStatusBadge({
+    status,
+}: {
+    status: string
+}) {
+    const classes =
+        status === 'COMPLETED'
+            ? 'bg-emerald-50 text-emerald-700'
+            : status === 'SKIPPED'
+                ? 'bg-amber-50 text-amber-700'
+                : 'bg-gray-100 text-gray-600'
+
+    return (
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${classes}`}>
+            {humanizeEnum(status)}
+        </span>
+    )
+}
+
+function GpsEvidence({
+    latitude,
+    longitude,
+}: {
+    latitude: number
+    longitude: number
+}) {
+    return (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+            <span className="font-semibold text-gray-700">GPS</span>
+            <span>{latitude.toFixed(6)}, {longitude.toFixed(6)}</span>
+            <a
+                href={`https://www.google.com/maps?q=${latitude},${longitude}`}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-gray-900 underline underline-offset-2"
+            >
+                Open map
+            </a>
+        </div>
+    )
+}
+
+function ExecutionAttachments({
+    attachments,
+    loadAttachment,
+}: {
+    attachments: ShiftActivityExecutionAttachment[]
+    loadAttachment: (attachmentId: string) => Promise<Blob>
+}) {
+    const [preview, setPreview] = useState<{ url: string; name: string } | null>(null)
+
+    if (attachments.length === 0) {
+        return null
+    }
+
+    return (
+        <>
+            <div className="mt-4 border-t border-gray-100 pt-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                    Photo evidence
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-3">
+                    {attachments.map((attachment) => (
+                        <ExecutionAttachmentThumbnail
+                            key={attachment.id}
+                            attachment={attachment}
+                            loadAttachment={loadAttachment}
+                            onOpen={(url) => setPreview({
+                                url,
+                                name: attachment.originalFileName,
+                            })}
+                        />
+                    ))}
+                </div>
+            </div>
+
+            {preview && (
+                <ImagePreviewModal
+                    url={preview.url}
+                    name={preview.name}
+                    onClose={() => setPreview(null)}
+                />
+            )}
+        </>
+    )
+}
+
+function ExecutionAttachmentThumbnail({
+    attachment,
+    loadAttachment,
+    onOpen,
+}: {
+    attachment: ShiftActivityExecutionAttachment
+    loadAttachment: (attachmentId: string) => Promise<Blob>
+    onOpen: (url: string) => void
+}) {
+    const [imageUrl, setImageUrl] = useState<string | null>(null)
+    const [failed, setFailed] = useState(false)
+
+    useEffect(() => {
+        let active = true
+        let objectUrl: string | null = null
+
+        setImageUrl(null)
+        setFailed(false)
+
+        loadAttachment(attachment.id)
+            .then((blob) => {
+                if (!active) return
+                objectUrl = URL.createObjectURL(blob)
+                setImageUrl(objectUrl)
+            })
+            .catch(() => {
+                if (active) setFailed(true)
+            })
+
+        return () => {
+            active = false
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [attachment.id])
+
+    if (failed) {
+        return (
+            <div className="flex h-28 w-36 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-3 text-center text-xs text-gray-500">
+                Unable to load image
+            </div>
+        )
+    }
+
+    if (!imageUrl) {
+        return <div className="h-28 w-36 animate-pulse rounded-lg border border-gray-200 bg-gray-100" />
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={() => onOpen(imageUrl)}
+            className="group overflow-hidden rounded-lg border border-gray-200 bg-white text-left hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2"
+            title={`${attachment.originalFileName} · ${formatFileSize(attachment.fileSizeBytes)}`}
+        >
+            <img
+                src={imageUrl}
+                alt={attachment.originalFileName}
+                className="h-28 w-36 object-cover transition-transform duration-150 group-hover:scale-[1.02]"
+            />
+            <div className="w-36 border-t border-gray-100 px-2.5 py-2">
+                <p className="truncate text-xs font-medium text-gray-700">{attachment.originalFileName}</p>
+            </div>
+        </button>
     )
 }
 

@@ -166,6 +166,14 @@ class ClientPatrolService(
                 // array order so duplicate/gapped values never affect execution.
                 sortOrder = index,
                 required = checkpoint.required,
+                requireNote =
+                    checkpoint.requireNote,
+
+                requirePhoto =
+                    checkpoint.requirePhoto,
+
+                requireGps =
+                    checkpoint.requireGps,
             )
         }
 
@@ -259,6 +267,14 @@ class ClientPatrolService(
                     instructions = checkpoint.instructions,
                     sortOrder = checkpoint.sortOrder,
                     required = checkpoint.required,
+                    requireNote =
+                        checkpoint.requireNote,
+
+                    requirePhoto =
+                        checkpoint.requirePhoto,
+
+                    requireGps =
+                        checkpoint.requireGps,
                 )
             }
 

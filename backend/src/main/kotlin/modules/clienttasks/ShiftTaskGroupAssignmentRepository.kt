@@ -128,9 +128,25 @@ class ShiftTaskGroupAssignmentRepository {
                         snapshot.required
                     it[ShiftTasksTable.status] =
                         ShiftTaskStatus.PENDING.name
+                    it[ShiftTasksTable.requireNote] =
+                        snapshot.requireNote
+
+                    it[ShiftTasksTable.requirePhoto] =
+                        snapshot.requirePhoto
+
+                    it[ShiftTasksTable.requireGps] =
+                        snapshot.requireGps
                     it[ShiftTasksTable.completedAt] =
                         null
                     it[ShiftTasksTable.completedByEmployeeId] =
+                        null
+                    it[ShiftTasksTable.completionNote] =
+                        null
+
+                    it[ShiftTasksTable.completionLatitude] =
+                        null
+
+                    it[ShiftTasksTable.completionLongitude] =
                         null
                     it[ShiftTasksTable.createdByEmployeeId] =
                         employeeId

@@ -78,6 +78,8 @@ import com.modules.dev.developmentClientSeederRoutes
 import com.modules.dev.developmentEmployeeSeederRoutes
 import com.modules.incidents.IncidentReportRepository
 import com.modules.incidents.LocalIncidentReportFileStorage
+import com.modules.executionevidence.ExecutionEvidenceRepository
+import com.modules.executionevidence.LocalExecutionEvidenceFileStorage
 import com.modules.operations.coverage.CoverageRepository
 import com.modules.operations.coverage.CoverageService
 import com.modules.operations.coverage.coverageRoutes
@@ -783,7 +785,7 @@ fun Application.configureRouting() {
             shiftHoursCalculationService =
                 shiftHoursCalculationService,
 
-        )
+            )
 
     /*
      * One realtime hub is shared by admin scheduling routes and mobile
@@ -892,6 +894,23 @@ fun Application.configureRouting() {
         )
 
     /*
+     * Task / Patrol execution evidence.
+     *
+     * Evidencia de ejecución compartida por Tasks y Patrol checkpoints.
+     */
+    val executionEvidenceRepository =
+        ExecutionEvidenceRepository()
+
+    val executionEvidenceFileStorage =
+        LocalExecutionEvidenceFileStorage(
+            environment.config
+                .property(
+                    "executionEvidence.storage.localDirectory"
+                )
+                .getString()
+        )
+
+    /*
      * Operations -> Shift Activity can read DAR/Incident evidence using the
      * same storage adapters, but applies administrative Branch Scope instead
      * of the mobile guard-ownership boundary.
@@ -906,6 +925,8 @@ fun Application.configureRouting() {
             siteRepository = siteRepository,
             darFileStorage = darFileStorage,
             incidentReportFileStorage = incidentReportFileStorage,
+            executionEvidenceRepository = executionEvidenceRepository,
+            executionEvidenceFileStorage = executionEvidenceFileStorage,
         )
 
     /*
@@ -924,6 +945,10 @@ fun Application.configureRouting() {
                 shiftRepository,
             repository =
                 shiftTaskRepository,
+            evidenceRepository =
+                executionEvidenceRepository,
+            evidenceFileStorage =
+                executionEvidenceFileStorage,
         )
 
     // Employee self-service schedule API used by GuardCommand Mobile.
@@ -1117,6 +1142,10 @@ fun Application.configureRouting() {
                 shiftRepository,
             repository =
                 shiftPatrolRepository,
+            evidenceRepository =
+                executionEvidenceRepository,
+            evidenceFileStorage =
+                executionEvidenceFileStorage,
         )
 
     /*

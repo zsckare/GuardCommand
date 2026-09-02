@@ -22,7 +22,11 @@ object ClientPatrolTemplatesTable :
     override val primaryKey = PrimaryKey(id)
 }
 
-/** Exposed mapping for ordered Patrol Template checkpoints. */
+/**
+ * Exposed mapping for ordered Patrol Template checkpoints.
+ *
+ * Mapeo Exposed para checkpoints ordenados de Patrol Templates.
+ */
 object ClientPatrolTemplateCheckpointsTable :
     Table("client_patrol_template_checkpoints") {
 
@@ -33,6 +37,11 @@ object ClientPatrolTemplateCheckpointsTable :
     val instructions = text("instructions").nullable()
     val sortOrder = integer("sort_order")
     val required = bool("required")
+
+    val requireNote = bool("require_note")
+    val requirePhoto = bool("require_photo")
+    val requireGps = bool("require_gps")
+
     val createdAt = timestampWithTimeZone("created_at")
 
     override val primaryKey = PrimaryKey(id)

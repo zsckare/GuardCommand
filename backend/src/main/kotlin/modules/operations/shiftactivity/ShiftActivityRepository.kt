@@ -6,6 +6,8 @@ import com.modules.dar.DarEntryAttachmentsTable
 import com.modules.incidents.IncidentReportAttachmentsTable
 import com.modules.incidents.IncidentReportsTable
 import com.modules.incidents.IncidentSeverity
+import com.modules.executionevidence.ShiftPatrolCheckpointAttachmentsTable
+import com.modules.executionevidence.ShiftTaskAttachmentsTable
 import com.modules.patrols.ShiftPatrolCheckpointsTable
 import com.modules.patrols.ShiftPatrolStatus
 import com.modules.patrols.ShiftPatrolsTable
@@ -645,30 +647,69 @@ class ShiftActivityRepository {
         if (patrolRows.isEmpty()) return@dbQuery emptyList()
 
         val patrolIds = patrolRows.map { it[ShiftPatrolsTable.id] }
-        val checkpointsByPatrol = ShiftPatrolCheckpointsTable
+
+        val checkpointRows = ShiftPatrolCheckpointsTable
             .selectAll()
             .where {
                 (ShiftPatrolCheckpointsTable.companyId eq companyId) and
                         (ShiftPatrolCheckpointsTable.shiftPatrolId inList patrolIds)
             }
+            .toList()
+
+        val checkpointIds = checkpointRows.map { it[ShiftPatrolCheckpointsTable.id] }
+
+        val attachmentsByCheckpoint =
+            if (checkpointIds.isEmpty()) {
+                emptyMap()
+            } else {
+                ShiftPatrolCheckpointAttachmentsTable
+                    .selectAll()
+                    .where {
+                        (ShiftPatrolCheckpointAttachmentsTable.companyId eq companyId) and
+                                (ShiftPatrolCheckpointAttachmentsTable.shiftId eq shiftId) and
+                                (ShiftPatrolCheckpointAttachmentsTable.checkpointId inList checkpointIds)
+                    }
+                    .map { row ->
+                        row[ShiftPatrolCheckpointAttachmentsTable.checkpointId] to
+                                ShiftActivityExecutionAttachment(
+                                    id = row[ShiftPatrolCheckpointAttachmentsTable.id].toString(),
+                                    originalFileName = row[ShiftPatrolCheckpointAttachmentsTable.originalFileName],
+                                    mimeType = row[ShiftPatrolCheckpointAttachmentsTable.mimeType],
+                                    fileSizeBytes = row[ShiftPatrolCheckpointAttachmentsTable.fileSizeBytes],
+                                    createdByEmployeeId = row[ShiftPatrolCheckpointAttachmentsTable.createdByEmployeeId].toString(),
+                                    createdAtUtc = row[ShiftPatrolCheckpointAttachmentsTable.createdAt].toInstant().toString(),
+                                )
+                    }
+                    .groupBy({ it.first }, { it.second })
+            }
+
+        val checkpointsByPatrol = checkpointRows
             .map { row ->
-                row[ShiftPatrolCheckpointsTable.shiftPatrolId].toString() to
+                val checkpointId = row[ShiftPatrolCheckpointsTable.id]
+                row[ShiftPatrolCheckpointsTable.shiftPatrolId] to
                         ShiftActivityPatrolCheckpoint(
-                            id = row[ShiftPatrolCheckpointsTable.id].toString(),
+                            id = checkpointId.toString(),
                             name = row[ShiftPatrolCheckpointsTable.name],
                             instructions = row[ShiftPatrolCheckpointsTable.instructions],
                             sortOrder = row[ShiftPatrolCheckpointsTable.sortOrder],
                             required = row[ShiftPatrolCheckpointsTable.required],
+                            requireNote = row[ShiftPatrolCheckpointsTable.requireNote],
+                            requirePhoto = row[ShiftPatrolCheckpointsTable.requirePhoto],
+                            requireGps = row[ShiftPatrolCheckpointsTable.requireGps],
                             status = row[ShiftPatrolCheckpointsTable.status],
                             completedAtUtc = row[ShiftPatrolCheckpointsTable.completedAt]?.toInstant()?.toString(),
+                            completionNote = row[ShiftPatrolCheckpointsTable.completionNote],
+                            completionLatitude = row[ShiftPatrolCheckpointsTable.completionLatitude],
+                            completionLongitude = row[ShiftPatrolCheckpointsTable.completionLongitude],
+                            attachments = attachmentsByCheckpoint[checkpointId].orEmpty(),
                         )
             }
             .groupBy({ it.first }, { it.second })
 
         patrolRows.map { row ->
-            val id = row[ShiftPatrolsTable.id].toString()
+            val id = row[ShiftPatrolsTable.id]
             ShiftActivityPatrol(
-                id = id,
+                id = id.toString(),
                 name = row[ShiftPatrolsTable.name],
                 description = row[ShiftPatrolsTable.description],
                 scheduledAtUtc = row[ShiftPatrolsTable.scheduledAt]?.toInstant()?.toString(),
@@ -678,33 +719,69 @@ class ShiftActivityRepository {
                 assignedAtUtc = row[ShiftPatrolsTable.assignedAt].toInstant().toString(),
                 checkpoints = checkpointsByPatrol[id].orEmpty().sortedBy { it.sortOrder },
             )
-        }.sortedWith(compareBy<ShiftActivityPatrol> { it.scheduledAtUtc ?: it.assignedAtUtc }.thenBy { it.name })
+        }.sortedWith(
+            compareBy<ShiftActivityPatrol> { it.scheduledAtUtc ?: it.assignedAtUtc }
+                .thenBy { it.name }
+        )
     }
 
-    /** Returns Tasks assigned to one Shift. */
+    /** Returns Tasks assigned to one Shift, including execution evidence. */
     suspend fun findTasks(
         companyId: UUID,
         shiftId: UUID,
     ): List<ShiftActivityTask> = dbQuery {
-        ShiftTasksTable
+        val taskRows = ShiftTasksTable
             .selectAll()
             .where {
                 (ShiftTasksTable.companyId eq companyId) and
                         (ShiftTasksTable.shiftId eq shiftId)
             }
-            .map { row ->
-                ShiftActivityTask(
-                    id = row[ShiftTasksTable.id].toString(),
-                    title = row[ShiftTasksTable.title],
-                    instructions = row[ShiftTasksTable.instructions],
-                    sortOrder = row[ShiftTasksTable.sortOrder],
-                    dueAtUtc = row[ShiftTasksTable.dueAt]?.toInstant()?.toString(),
-                    required = row[ShiftTasksTable.required],
-                    status = row[ShiftTasksTable.status],
-                    completedAtUtc = row[ShiftTasksTable.completedAt]?.toInstant()?.toString(),
-                )
+            .toList()
+
+        if (taskRows.isEmpty()) return@dbQuery emptyList()
+
+        val taskIds = taskRows.map { it[ShiftTasksTable.id] }
+        val attachmentsByTask = ShiftTaskAttachmentsTable
+            .selectAll()
+            .where {
+                (ShiftTaskAttachmentsTable.companyId eq companyId) and
+                        (ShiftTaskAttachmentsTable.shiftId eq shiftId) and
+                        (ShiftTaskAttachmentsTable.shiftTaskId inList taskIds)
             }
-            .sortedWith(compareBy<ShiftActivityTask> { it.sortOrder }.thenBy { it.title })
+            .map { row ->
+                row[ShiftTaskAttachmentsTable.shiftTaskId] to
+                        ShiftActivityExecutionAttachment(
+                            id = row[ShiftTaskAttachmentsTable.id].toString(),
+                            originalFileName = row[ShiftTaskAttachmentsTable.originalFileName],
+                            mimeType = row[ShiftTaskAttachmentsTable.mimeType],
+                            fileSizeBytes = row[ShiftTaskAttachmentsTable.fileSizeBytes],
+                            createdByEmployeeId = row[ShiftTaskAttachmentsTable.createdByEmployeeId].toString(),
+                            createdAtUtc = row[ShiftTaskAttachmentsTable.createdAt].toInstant().toString(),
+                        )
+            }
+            .groupBy({ it.first }, { it.second })
+
+        taskRows.map { row ->
+            val taskId = row[ShiftTasksTable.id]
+            ShiftActivityTask(
+                id = taskId.toString(),
+                title = row[ShiftTasksTable.title],
+                instructions = row[ShiftTasksTable.instructions],
+                sortOrder = row[ShiftTasksTable.sortOrder],
+                dueAtUtc = row[ShiftTasksTable.dueAt]?.toInstant()?.toString(),
+                required = row[ShiftTasksTable.required],
+                requireNote = row[ShiftTasksTable.requireNote],
+                requirePhoto = row[ShiftTasksTable.requirePhoto],
+                requireGps = row[ShiftTasksTable.requireGps],
+                status = row[ShiftTasksTable.status],
+                completedAtUtc = row[ShiftTasksTable.completedAt]?.toInstant()?.toString(),
+                completedByEmployeeId = row[ShiftTasksTable.completedByEmployeeId]?.toString(),
+                completionNote = row[ShiftTasksTable.completionNote],
+                completionLatitude = row[ShiftTasksTable.completionLatitude],
+                completionLongitude = row[ShiftTasksTable.completionLongitude],
+                attachments = attachmentsByTask[taskId].orEmpty(),
+            )
+        }.sortedWith(compareBy<ShiftActivityTask> { it.sortOrder }.thenBy { it.title })
     }
 
     private fun ResultRow.toActivityShift(): Shift =

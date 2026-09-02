@@ -24,6 +24,9 @@ export type ShiftTask = {
         string | null
 
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 
     status:
         ShiftTaskStatus
@@ -33,6 +36,15 @@ export type ShiftTask = {
 
     completedByEmployeeId:
         string | null
+
+    completionNote:
+        string | null
+
+    completionLatitude:
+        number | null
+
+    completionLongitude:
+        number | null
 
     createdAt: string
     updatedAt: string
@@ -50,6 +62,9 @@ export type ShiftTaskInput = {
         string | null
 
     required?: boolean
+    requireNote?: boolean
+    requirePhoto?: boolean
+    requireGps?: boolean
 }
 
 /**

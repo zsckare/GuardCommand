@@ -31,7 +31,9 @@ class ShiftTaskRepository {
                     ShiftTasksTable.sortOrder to SortOrder.ASC,
                     ShiftTasksTable.createdAt to SortOrder.ASC,
                 )
-                .map { it.toShiftTask() }
+                .map {
+                    it.toShiftTask()
+                }
         }
 
     suspend fun findById(
@@ -59,51 +61,91 @@ class ShiftTaskRepository {
         sortOrder: Int,
         dueAt: Instant?,
         required: Boolean = true,
+        requireNote: Boolean = false,
+        requirePhoto: Boolean = false,
+        requireGps: Boolean = false,
         sourceTaskCatalogId: UUID? = null,
         sourceTaskGroupId: UUID? = null,
         actorEmployeeId: UUID,
     ): ShiftTask =
         dbQuery {
-            val id = UUID.randomUUID()
+            val id =
+                UUID.randomUUID()
+
             val now =
                 OffsetDateTime.now(
                     ZoneOffset.UTC,
                 )
 
             ShiftTasksTable.insert {
-                it[ShiftTasksTable.id] = id
+                it[ShiftTasksTable.id] =
+                    id
+
                 it[ShiftTasksTable.companyId] =
                     companyId
+
                 it[ShiftTasksTable.shiftId] =
                     shiftId
+
                 it[ShiftTasksTable.sourceTaskCatalogId] =
                     sourceTaskCatalogId
+
                 it[ShiftTasksTable.sourceTaskGroupId] =
                     sourceTaskGroupId
+
                 it[ShiftTasksTable.title] =
                     title
+
                 it[ShiftTasksTable.instructions] =
                     instructions
+
                 it[ShiftTasksTable.sortOrder] =
                     sortOrder
+
                 it[ShiftTasksTable.dueAt] =
                     dueAt?.atOffset(
                         ZoneOffset.UTC,
                     )
+
                 it[ShiftTasksTable.required] =
                     required
+
+                it[ShiftTasksTable.requireNote] =
+                    requireNote
+
+                it[ShiftTasksTable.requirePhoto] =
+                    requirePhoto
+
+                it[ShiftTasksTable.requireGps] =
+                    requireGps
+
                 it[ShiftTasksTable.status] =
                     ShiftTaskStatus.PENDING.name
+
                 it[ShiftTasksTable.completedAt] =
                     null
+
                 it[ShiftTasksTable.completedByEmployeeId] =
                     null
+
+                it[ShiftTasksTable.completionNote] =
+                    null
+
+                it[ShiftTasksTable.completionLatitude] =
+                    null
+
+                it[ShiftTasksTable.completionLongitude] =
+                    null
+
                 it[ShiftTasksTable.createdByEmployeeId] =
                     actorEmployeeId
+
                 it[ShiftTasksTable.updatedByEmployeeId] =
                     actorEmployeeId
+
                 it[ShiftTasksTable.createdAt] =
                     now
+
                 it[ShiftTasksTable.updatedAt] =
                     now
             }
@@ -124,6 +166,9 @@ class ShiftTaskRepository {
         sortOrder: Int,
         dueAt: Instant?,
         required: Boolean = true,
+        requireNote: Boolean = false,
+        requirePhoto: Boolean = false,
+        requireGps: Boolean = false,
         actorEmployeeId: UUID,
     ): ShiftTask? =
         dbQuery {
@@ -142,18 +187,33 @@ class ShiftTaskRepository {
                 ) {
                     it[ShiftTasksTable.title] =
                         title
+
                     it[ShiftTasksTable.instructions] =
                         instructions
+
                     it[ShiftTasksTable.sortOrder] =
                         sortOrder
+
                     it[ShiftTasksTable.dueAt] =
                         dueAt?.atOffset(
                             ZoneOffset.UTC,
                         )
+
                     it[ShiftTasksTable.required] =
                         required
+
+                    it[ShiftTasksTable.requireNote] =
+                        requireNote
+
+                    it[ShiftTasksTable.requirePhoto] =
+                        requirePhoto
+
+                    it[ShiftTasksTable.requireGps] =
+                        requireGps
+
                     it[ShiftTasksTable.updatedByEmployeeId] =
                         actorEmployeeId
+
                     it[ShiftTasksTable.updatedAt] =
                         now
                 }
@@ -179,17 +239,27 @@ class ShiftTaskRepository {
                 (ShiftTasksTable.companyId eq companyId) and
                         (ShiftTasksTable.shiftId eq shiftId) and
                         (ShiftTasksTable.id eq taskId) and
-                        (ShiftTasksTable.status eq
-                                ShiftTaskStatus.PENDING.name)
+                        (
+                                ShiftTasksTable.status eq
+                                        ShiftTaskStatus.PENDING.name
+                                )
             } > 0
         }
 
+    /**
+     * Persists status and execution metadata together.
+     *
+     * Persiste status y metadata de ejecución en una sola operación.
+     */
     suspend fun setCompletion(
         companyId: UUID,
         shiftId: UUID,
         taskId: UUID,
         completed: Boolean,
         employeeId: UUID,
+        completionNote: String? = null,
+        completionLatitude: Double? = null,
+        completionLongitude: Double? = null,
     ): ShiftTask? =
         dbQuery {
             val now =
@@ -213,13 +283,43 @@ class ShiftTaskRepository {
                         }
 
                     it[ShiftTasksTable.completedAt] =
-                        if (completed) now else null
+                        if (completed) {
+                            now
+                        } else {
+                            null
+                        }
 
                     it[ShiftTasksTable.completedByEmployeeId] =
-                        if (completed) employeeId else null
+                        if (completed) {
+                            employeeId
+                        } else {
+                            null
+                        }
+
+                    it[ShiftTasksTable.completionNote] =
+                        if (completed) {
+                            completionNote
+                        } else {
+                            null
+                        }
+
+                    it[ShiftTasksTable.completionLatitude] =
+                        if (completed) {
+                            completionLatitude
+                        } else {
+                            null
+                        }
+
+                    it[ShiftTasksTable.completionLongitude] =
+                        if (completed) {
+                            completionLongitude
+                        } else {
+                            null
+                        }
 
                     it[ShiftTasksTable.updatedByEmployeeId] =
                         employeeId
+
                     it[ShiftTasksTable.updatedAt] =
                         now
                 }
@@ -252,50 +352,103 @@ class ShiftTaskRepository {
 
     private fun ResultRow.toShiftTask() =
         ShiftTask(
-            id = this[ShiftTasksTable.id],
+            id =
+                this[ShiftTasksTable.id],
+
             companyId =
                 this[ShiftTasksTable.companyId],
+
             shiftId =
                 this[ShiftTasksTable.shiftId],
+
             sourceTaskCatalogId =
-                this[ShiftTasksTable.sourceTaskCatalogId],
+                this[
+                    ShiftTasksTable.sourceTaskCatalogId
+                ],
+
             sourceTaskGroupId =
-                this[ShiftTasksTable.sourceTaskGroupId],
+                this[
+                    ShiftTasksTable.sourceTaskGroupId
+                ],
+
             title =
                 this[ShiftTasksTable.title],
+
             instructions =
-                this[ShiftTasksTable.instructions],
+                this[
+                    ShiftTasksTable.instructions
+                ],
+
             sortOrder =
                 this[ShiftTasksTable.sortOrder],
+
             dueAt =
-                this[ShiftTasksTable.dueAt]
-                    ?.toInstant(),
+                this[
+                    ShiftTasksTable.dueAt
+                ]?.toInstant(),
+
             required =
                 this[ShiftTasksTable.required],
+
+            requireNote =
+                this[ShiftTasksTable.requireNote],
+
+            requirePhoto =
+                this[ShiftTasksTable.requirePhoto],
+
+            requireGps =
+                this[ShiftTasksTable.requireGps],
+
             status =
                 ShiftTaskStatus.valueOf(
-                    this[ShiftTasksTable.status],
+                    this[
+                        ShiftTasksTable.status
+                    ],
                 ),
+
             completedAt =
-                this[ShiftTasksTable.completedAt]
-                    ?.toInstant(),
+                this[
+                    ShiftTasksTable.completedAt
+                ]?.toInstant(),
+
             completedByEmployeeId =
                 this[
                     ShiftTasksTable.completedByEmployeeId
                 ],
+
+            completionNote =
+                this[
+                    ShiftTasksTable.completionNote
+                ],
+
+            completionLatitude =
+                this[
+                    ShiftTasksTable.completionLatitude
+                ],
+
+            completionLongitude =
+                this[
+                    ShiftTasksTable.completionLongitude
+                ],
+
             createdByEmployeeId =
                 this[
                     ShiftTasksTable.createdByEmployeeId
                 ],
+
             updatedByEmployeeId =
                 this[
                     ShiftTasksTable.updatedByEmployeeId
                 ],
+
             createdAt =
-                this[ShiftTasksTable.createdAt]
-                    .toInstant(),
+                this[
+                    ShiftTasksTable.createdAt
+                ].toInstant(),
+
             updatedAt =
-                this[ShiftTasksTable.updatedAt]
-                    .toInstant(),
+                this[
+                    ShiftTasksTable.updatedAt
+                ].toInstant(),
         )
 }

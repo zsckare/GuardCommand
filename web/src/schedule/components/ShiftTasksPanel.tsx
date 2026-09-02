@@ -41,6 +41,9 @@ type TaskFormState = {
     instructions: string
     dueAt: string
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 }
 
 const EMPTY_FORM:
@@ -49,6 +52,9 @@ const EMPTY_FORM:
         instructions: '',
         dueAt: '',
         required: true,
+        requireNote: false,
+        requirePhoto: false,
+        requireGps: false,
     }
 
 /**
@@ -298,6 +304,15 @@ export function ShiftTasksPanel({
                     required:
                         task.required ??
                         true,
+                    requireNote:
+                        task.requireNote ??
+                        false,
+                    requirePhoto:
+                        task.requirePhoto ??
+                        false,
+                    requireGps:
+                        task.requireGps ??
+                        false,
                 }
                 : EMPTY_FORM,
         )
@@ -363,6 +378,12 @@ export function ShiftTasksPanel({
                         : null,
                 required:
                     form.required,
+                requireNote:
+                    form.requireNote,
+                requirePhoto:
+                    form.requirePhoto,
+                requireGps:
+                    form.requireGps,
             }
 
         try {
@@ -824,6 +845,18 @@ function ShiftTaskRow({
                             Optional
                         </span>
                     )}
+
+                    {task.requireNote && (
+                        <RequirementBadge label="Note" />
+                    )}
+
+                    {task.requirePhoto && (
+                        <RequirementBadge label="Photo" />
+                    )}
+
+                    {task.requireGps && (
+                        <RequirementBadge label="GPS" />
+                    )}
                 </div>
 
                 {task.instructions && (
@@ -839,6 +872,32 @@ function ShiftTaskRow({
                         Due{' '}
                         {formatDateTime(
                             task.dueAt,
+                        )}
+                    </p>
+                )}
+
+                {task.completedAt && (
+                    <p className="mt-1 text-[11px] text-emerald-700">
+                        Completed{' '}
+                        {formatDateTime(
+                            task.completedAt,
+                        )}
+                    </p>
+                )}
+
+                {task.completionNote && (
+                    <p className="mt-2 whitespace-pre-wrap rounded-md bg-gray-50 px-2.5 py-2 text-xs text-gray-600">
+                        {task.completionNote}
+                    </p>
+                )}
+
+                {task.completionLatitude != null &&
+                    task.completionLongitude != null && (
+                    <p className="mt-1 text-[11px] text-gray-500">
+                        GPS{' '}
+                        {formatCoordinates(
+                            task.completionLatitude,
+                            task.completionLongitude,
                         )}
                     </p>
                 )}
@@ -1008,6 +1067,47 @@ function IndividualTaskForm({
                     />
                     Required
                 </label>
+
+                <div className="sm:col-span-2 rounded-lg border border-gray-200 bg-white p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Execution requirements
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-3">
+                        <RequirementCheckbox
+                            label="Require note"
+                            checked={form.requireNote}
+                            onChange={(checked) =>
+                                setForm((current) => ({
+                                    ...current,
+                                    requireNote: checked,
+                                }))
+                            }
+                        />
+
+                        <RequirementCheckbox
+                            label="Require photo"
+                            checked={form.requirePhoto}
+                            onChange={(checked) =>
+                                setForm((current) => ({
+                                    ...current,
+                                    requirePhoto: checked,
+                                }))
+                            }
+                        />
+
+                        <RequirementCheckbox
+                            label="Require GPS"
+                            checked={form.requireGps}
+                            onChange={(checked) =>
+                                setForm((current) => ({
+                                    ...current,
+                                    requireGps: checked,
+                                }))
+                            }
+                        />
+                    </div>
+                </div>
             </div>
 
             {error && (
@@ -1044,6 +1144,48 @@ function IndividualTaskForm({
             </div>
         </form>
     )
+}
+
+function RequirementBadge({
+    label,
+}: {
+    label: string
+}) {
+    return (
+        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+            {label}
+        </span>
+    )
+}
+
+function RequirementCheckbox({
+    label,
+    checked,
+    onChange,
+}: {
+    label: string
+    checked: boolean
+    onChange: (checked: boolean) => void
+}) {
+    return (
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) =>
+                    onChange(event.target.checked)
+                }
+            />
+            {label}
+        </label>
+    )
+}
+
+function formatCoordinates(
+    latitude: number,
+    longitude: number,
+) {
+    return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
 }
 
 function nextSortOrder(

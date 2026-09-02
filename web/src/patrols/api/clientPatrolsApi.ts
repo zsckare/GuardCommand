@@ -8,6 +8,9 @@ export type ClientPatrolCheckpoint = {
     instructions: string | null
     sortOrder: number
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 }
 
 export type ClientPatrolAssignment = {
@@ -34,6 +37,9 @@ export type ClientPatrolCheckpointInput = {
     instructions?: string | null
     sortOrder: number
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 }
 
 export type ClientPatrolAssignmentInput = {

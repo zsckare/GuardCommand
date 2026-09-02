@@ -48,3 +48,8 @@ dar:
 incidentReports:
   storage:
     localDirectory: "./data/incident-reports"
+executionEvidence:
+  storage:
+    # Development default. Production can replace the local adapter with S3/R2.
+    # Valor por defecto para desarrollo. Producción puede usar S3/R2.
+    localDirectory: "./data/execution-evidence"

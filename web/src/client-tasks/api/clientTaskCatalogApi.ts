@@ -12,6 +12,9 @@ export type ClientTaskCatalogItem = {
     name: string
     instructions:
         string | null
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
     status:
         ClientTaskCatalogStatus
     createdAt: string
@@ -22,12 +25,18 @@ export type CreateClientTaskCatalogInput = {
     name: string
     instructions?:
         string | null
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 }
 
 export type UpdateClientTaskCatalogInput = {
     name: string
     instructions?:
         string | null
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
     status:
         ClientTaskCatalogStatus
 }

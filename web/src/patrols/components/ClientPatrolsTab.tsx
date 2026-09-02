@@ -25,6 +25,9 @@ type CheckpointDraft = {
     name: string
     instructions: string
     required: boolean
+    requireNote: boolean
+    requirePhoto: boolean
+    requireGps: boolean
 }
 
 type AssignmentDraft = {
@@ -138,7 +141,15 @@ function PatrolEditor({ clientId, template, locations, onClose }: {
     const [checkpoints, setCheckpoints] = useState<CheckpointDraft[]>(() =>
         [...(template?.checkpoints ?? [])]
             .sort((a, b) => a.sortOrder - b.sortOrder)
-            .map((item) => ({ key: item.id, name: item.name, instructions: item.instructions ?? '', required: item.required })),
+            .map((item) => ({
+                key: item.id,
+                name: item.name,
+                instructions: item.instructions ?? '',
+                required: item.required,
+                requireNote: item.requireNote,
+                requirePhoto: item.requirePhoto,
+                requireGps: item.requireGps,
+            })),
     )
     const [assignments, setAssignments] = useState<AssignmentDraft[]>(() =>
         (template?.assignments ?? []).map((item) => ({ ...item })),
@@ -150,7 +161,7 @@ function PatrolEditor({ clientId, template, locations, onClose }: {
     const isSaving = createPatrol.isPending || updatePatrol.isPending
 
     function addCheckpoint() {
-        setCheckpoints((current) => [...current, { key: crypto.randomUUID(), name: '', instructions: '', required: true }])
+        setCheckpoints((current) => [...current, { key: crypto.randomUUID(), name: '', instructions: '', required: true, requireNote: false, requirePhoto: false, requireGps: false }])
     }
 
     function moveCheckpoint(index: number, direction: -1 | 1) {
@@ -195,6 +206,9 @@ function PatrolEditor({ clientId, template, locations, onClose }: {
                 instructions: item.instructions.trim() || null,
                 sortOrder: index,
                 required: item.required,
+                requireNote: item.requireNote,
+                requirePhoto: item.requirePhoto,
+                requireGps: item.requireGps,
             })),
             assignments: assignments.map((item) => ({ locationId: item.locationId, siteId: item.siteId })),
         }
@@ -233,7 +247,18 @@ function PatrolEditor({ clientId, template, locations, onClose }: {
                                         <div className="flex-1 space-y-2"><input value={checkpoint.name} onChange={(e) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, name: e.target.value } : item))} className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm" placeholder="Main Entrance" /><textarea value={checkpoint.instructions} onChange={(e) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, instructions: e.target.value } : item))} rows={2} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Instructions (optional)" /></div>
                                         <button type="button" onClick={() => setCheckpoints((current) => current.filter((item) => item.key !== checkpoint.key))} className="self-start rounded-lg p-2 text-gray-500 hover:bg-gray-100"><Trash01 className="size-4" /></button>
                                     </div>
-                                    <div className="mt-3 flex items-center justify-between"><label className="flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" checked={checkpoint.required} onChange={(e) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, required: e.target.checked } : item))} /> Required</label><div className="flex gap-2"><button type="button" disabled={index === 0} onClick={() => moveCheckpoint(index, -1)} className="text-xs font-semibold text-gray-600 disabled:opacity-30">Up</button><button type="button" disabled={index === checkpoints.length - 1} onClick={() => moveCheckpoint(index, 1)} className="text-xs font-semibold text-gray-600 disabled:opacity-30">Down</button></div></div>
+                                    <div className="mt-3 flex flex-col gap-3 border-t border-gray-100 pt-3 sm:flex-row sm:items-start sm:justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold text-gray-700">Execution requirements</p>
+                                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                                                <RequirementCheckbox label="Required" checked={checkpoint.required} onChange={(checked) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, required: checked } : item))} />
+                                                <RequirementCheckbox label="Require note" checked={checkpoint.requireNote} onChange={(checked) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, requireNote: checked } : item))} />
+                                                <RequirementCheckbox label="Require photo" checked={checkpoint.requirePhoto} onChange={(checked) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, requirePhoto: checked } : item))} />
+                                                <RequirementCheckbox label="Require GPS" checked={checkpoint.requireGps} onChange={(checked) => setCheckpoints((current) => current.map((item) => item.key === checkpoint.key ? { ...item, requireGps: checked } : item))} />
+                                            </div>
+                                        </div>
+                                        <div className="flex shrink-0 gap-2"><button type="button" disabled={index === 0} onClick={() => moveCheckpoint(index, -1)} className="text-xs font-semibold text-gray-600 disabled:opacity-30">Up</button><button type="button" disabled={index === checkpoints.length - 1} onClick={() => moveCheckpoint(index, 1)} className="text-xs font-semibold text-gray-600 disabled:opacity-30">Down</button></div>
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -264,4 +289,13 @@ function Message({ children }: { children: ReactNode }) {
 
 function StatusBadge({ status }: { status: ClientPatrolTemplateStatus }) {
     return <span className={['rounded-full px-2 py-0.5 text-[11px] font-semibold', status === 'ACTIVE' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'].join(' ')}>{status === 'ACTIVE' ? 'Active' : 'Archived'}</span>
+}
+
+function RequirementCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <label className="flex items-center gap-2 text-xs text-gray-600">
+            <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+            {label}
+        </label>
+    )
 }

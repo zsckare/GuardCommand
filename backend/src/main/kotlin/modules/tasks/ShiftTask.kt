@@ -26,9 +26,27 @@ data class ShiftTask(
     val dueAt: Instant?,
     val required: Boolean,
 
+    /*
+     * Execution requirements.
+     *
+     * Requisitos que deberá cumplir el guardia para completar la Task.
+     */
+    val requireNote: Boolean = false,
+    val requirePhoto: Boolean = false,
+    val requireGps: Boolean = false,
+
     val status: ShiftTaskStatus,
     val completedAt: Instant?,
     val completedByEmployeeId: UUID?,
+
+    /*
+     * Completion metadata.
+     *
+     * Metadatos capturados al completar la Task.
+     */
+    val completionNote: String? = null,
+    val completionLatitude: Double? = null,
+    val completionLongitude: Double? = null,
 
     val createdByEmployeeId: UUID,
     val updatedByEmployeeId: UUID,
