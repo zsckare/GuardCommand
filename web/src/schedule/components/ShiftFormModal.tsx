@@ -221,6 +221,8 @@ type ShiftFormModalProps = {
         ShiftBreak[]
 
     allowRepeat?: boolean
+
+    useMilitaryTime?: boolean
 }
 
 export function ShiftFormModal({
@@ -245,6 +247,7 @@ export function ShiftFormModal({
     overview,
     operationalBreaks = [],
     allowRepeat = false,
+    useMilitaryTime = false,
 }: ShiftFormModalProps) {
 
     /*
@@ -1366,8 +1369,10 @@ export function ShiftFormModal({
                                             date,
                                         )} · ${formatOverviewTime(
                                             startTime,
+                                            useMilitaryTime,
                                         )}–${formatOverviewTime(
                                             endTime,
+                                            useMilitaryTime,
                                         )}`
                                         : 'Incomplete'
                                 }
@@ -1672,6 +1677,9 @@ export function ShiftFormModal({
                                     value={
                                         startTime
                                     }
+                                    useMilitaryTime={
+                                        useMilitaryTime
+                                    }
                                     onChange={
                                         setStartTime
                                     }
@@ -1690,6 +1698,9 @@ export function ShiftFormModal({
                                 <TimePicker
                                     value={
                                         endTime
+                                    }
+                                    useMilitaryTime={
+                                        useMilitaryTime
                                     }
                                     onChange={
                                         setEndTime
@@ -2275,6 +2286,9 @@ export function ShiftFormModal({
                                                     >
 
                                                         <TimePicker
+                                                            useMilitaryTime={
+                                                                useMilitaryTime
+                                                            }
                                                             value={
                                                                 breakItem.startTime
                                                             }
@@ -2872,6 +2886,7 @@ function formatOverviewDate(
 
 function formatOverviewTime(
     value: string,
+    useMilitaryTime: boolean,
 ) {
     const [
         hourValue,
@@ -2886,12 +2901,20 @@ function formatOverviewTime(
             hourValue,
         )
 
+    const minute =
+        minuteValue ??
+        '00'
+
     if (
         !Number.isFinite(
             hour,
         )
     ) {
         return value
+    }
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
     }
 
     const period =
@@ -2903,7 +2926,7 @@ function formatOverviewTime(
         hour % 12 ||
         12
 
-    return `${displayHour}:${minuteValue ?? '00'} ${period}`
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }
 
 function Field({

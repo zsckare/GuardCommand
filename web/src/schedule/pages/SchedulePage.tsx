@@ -2509,6 +2509,11 @@ export function SchedulePage() {
                                     shifts
                                 }
 
+                                useMilitaryTime={
+                                    settings?.useMilitaryTime ??
+                                    false
+                                }
+
                                 coverageShiftIds={
                                     coverageShiftIds
                                 }
@@ -2642,6 +2647,11 @@ export function SchedulePage() {
                             employees
                         }
 
+                        useMilitaryTime={
+                            settings?.useMilitaryTime ??
+                            false
+                        }
+
                         onClose={() => {
 
                             createShift.reset()
@@ -2769,6 +2779,11 @@ export function SchedulePage() {
 
                     employees={
                         employees
+                    }
+
+                    useMilitaryTime={
+                        settings?.useMilitaryTime ??
+                        false
                     }
 
                     series={

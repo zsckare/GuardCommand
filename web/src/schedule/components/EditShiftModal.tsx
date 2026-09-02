@@ -70,6 +70,8 @@ type EditShiftModalProps = {
 
     onReloadLatest?:
         () => void
+
+    useMilitaryTime?: boolean
 }
 
 export function EditShiftModal({
@@ -83,6 +85,7 @@ export function EditShiftModal({
     errorMessage = null,
     concurrentChangeType = null,
     onReloadLatest,
+    useMilitaryTime = false,
 }: EditShiftModalProps) {
 
     const [
@@ -241,6 +244,10 @@ export function EditShiftModal({
 
             initialValues={
                 initialValues
+            }
+
+            useMilitaryTime={
+                useMilitaryTime
             }
 
             overview={{

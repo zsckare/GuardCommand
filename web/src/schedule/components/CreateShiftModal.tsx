@@ -18,11 +18,9 @@ import {
     type ShiftFormContextValue,
     type ShiftFormValue,
 } from './ShiftFormModal'
+import { CreateShiftTasksPanel, type CreateShiftIndividualTaskDraft } from './CreateShiftTasksPanel'
 
-import {
-    CreateShiftTasksPanel,
-    type CreateShiftIndividualTaskDraft,
-} from './CreateShiftTasksPanel'
+ 
 
 export type CreateShiftBreakFormValue =
     ShiftBreakFormValue
@@ -55,6 +53,8 @@ type CreateShiftModalProps = {
 
     errorMessage?:
         string | null
+
+    useMilitaryTime?: boolean
 }
 
 export function CreateShiftModal({
@@ -65,6 +65,7 @@ export function CreateShiftModal({
     onSubmit,
     isSubmitting = false,
     errorMessage = null,
+    useMilitaryTime = false,
 }: CreateShiftModalProps) {
 
     const [
@@ -203,6 +204,10 @@ export function CreateShiftModal({
 
             initialValues={
                 initialValues
+            }
+
+            useMilitaryTime={
+                useMilitaryTime
             }
 
             onClose={

@@ -119,6 +119,8 @@ type ScheduleGridProps = {
 
     viewMode:
         ScheduleViewMode
+
+    useMilitaryTime?: boolean
 }
 
 type ScheduleGroup = {
@@ -177,6 +179,7 @@ export function ScheduleGrid({
     onCancelShift,
     onMoveShift,
     viewMode,
+    useMilitaryTime = false,
 }: ScheduleGridProps) {
 
     const [
@@ -270,6 +273,10 @@ export function ScheduleGrid({
 
                             viewMode={
                                 viewMode
+                            }
+
+                            useMilitaryTime={
+                                useMilitaryTime
                             }
 
                             gridColumnsClass={
@@ -497,6 +504,7 @@ function ScheduleGroupSection({
     group,
     days,
     viewMode,
+    useMilitaryTime,
     gridColumnsClass,
     showGroupHeader,
     showAssignmentContext,
@@ -528,6 +536,9 @@ function ScheduleGroupSection({
 
     viewMode:
         ScheduleViewMode
+
+    useMilitaryTime:
+        boolean
 
     gridColumnsClass:
         string
@@ -643,6 +654,10 @@ function ScheduleGroupSection({
                             viewMode
                         }
 
+                        useMilitaryTime={
+                            useMilitaryTime
+                        }
+
                         gridColumnsClass={
                             gridColumnsClass
                         }
@@ -755,6 +770,7 @@ function ScheduleEmployeeRowView({
     row,
     days,
     viewMode,
+    useMilitaryTime,
     gridColumnsClass,
     showAssignmentContext,
     clients,
@@ -785,6 +801,9 @@ function ScheduleEmployeeRowView({
 
     viewMode:
         ScheduleViewMode
+
+    useMilitaryTime:
+        boolean
 
     gridColumnsClass:
         string
@@ -1039,6 +1058,10 @@ function ScheduleEmployeeRowView({
                                                 shift
                                             }
 
+                                            useMilitaryTime={
+                                                useMilitaryTime
+                                            }
+
                                             viewMode={
                                                 viewMode
                                             }
@@ -1148,6 +1171,7 @@ function ScheduleEmployeeRowView({
 
 function ShiftCard({
     shift,
+    useMilitaryTime,
     viewMode,
     showAssignmentContext,
     clients,
@@ -1184,6 +1208,7 @@ function ShiftCard({
     onDragStart: (shift: Shift) => void
     onDragEnd: () => void
     isDragging: boolean
+    useMilitaryTime: boolean
 }) {
     const [
         menuPosition,
@@ -1230,6 +1255,8 @@ function ShiftCard({
                     shift={shift}
                     clientName={client?.name ?? null}
                     locationName={location?.name ?? null}
+                    locationTimezone={location?.timezone ?? null}
+                    useMilitaryTime={useMilitaryTime}
                     siteName={site?.name ?? null}
                     coverageNeeded={coverageNeeded}
                     onEditShift={onEditShift}
@@ -1245,6 +1272,8 @@ function ShiftCard({
                     showAssignmentContext={showAssignmentContext}
                     clientName={client?.name ?? null}
                     locationName={location?.name ?? null}
+                    locationTimezone={location?.timezone ?? null}
+                    useMilitaryTime={useMilitaryTime}
                     siteName={site?.name ?? null}
                     coverageNeeded={coverageNeeded}
                     onEditShift={onEditShift}
@@ -1327,6 +1356,8 @@ function WeekShiftCard({
     showAssignmentContext,
     clientName,
     locationName,
+    locationTimezone,
+    useMilitaryTime,
     siteName,
     coverageNeeded,
     onEditShift,
@@ -1346,6 +1377,12 @@ function WeekShiftCard({
 
     locationName:
         string | null
+
+    locationTimezone:
+        string | null
+
+    useMilitaryTime:
+        boolean
 
     siteName:
         string | null
@@ -1455,15 +1492,11 @@ function WeekShiftCard({
 
             <div className="text-xs font-semibold text-gray-900">
 
-                {formatTime(
-                    shift.startLocalDateTime,
-                )}
+                {formatTime(shift.startLocalDateTime, useMilitaryTime)}
 
                 {' – '}
 
-                {formatTime(
-                    shift.endLocalDateTime,
-                )}
+                {formatTime(shift.endLocalDateTime, useMilitaryTime)}
 
                 {shift.lifecycleStatus ===
                     'COMPLETED' &&
@@ -1473,10 +1506,14 @@ function WeekShiftCard({
                             Payroll{' '}
                             {formatUtcTime(
                                 shift.payrollClockInUtc,
+                                locationTimezone,
+                                useMilitaryTime,
                             )}
                             {' – '}
                             {formatUtcTime(
                                 shift.payrollClockOutUtc,
+                                locationTimezone,
+                                useMilitaryTime,
                             )}
                         </span>
                     )}
@@ -1630,6 +1667,8 @@ function DayShiftCard({
     shift,
     clientName,
     locationName,
+    locationTimezone,
+    useMilitaryTime,
     siteName,
     coverageNeeded,
     onEditShift,
@@ -1646,6 +1685,12 @@ function DayShiftCard({
 
     locationName:
         string | null
+
+    locationTimezone:
+        string | null
+
+    useMilitaryTime:
+        boolean
 
     siteName:
         string | null
@@ -1765,15 +1810,11 @@ function DayShiftCard({
                         <div>
                             <span className="text-sm font-semibold text-gray-900">
 
-                                {formatTime(
-                                    shift.startLocalDateTime,
-                                )}
+                                {formatTime(shift.startLocalDateTime, useMilitaryTime)}
 
                                 {' – '}
 
-                                {formatTime(
-                                    shift.endLocalDateTime,
-                                )}
+                                {formatTime(shift.endLocalDateTime, useMilitaryTime)}
 
                             </span>
 
@@ -1785,10 +1826,14 @@ function DayShiftCard({
                                         Payroll{' '}
                                         {formatUtcTime(
                                             shift.payrollClockInUtc,
+                                            locationTimezone,
+                                            useMilitaryTime,
                                         )}
                                         {' – '}
                                         {formatUtcTime(
                                             shift.payrollClockOutUtc,
+                                            locationTimezone,
+                                            useMilitaryTime,
                                         )}
                                     </div>
                                 )}
@@ -2891,8 +2936,25 @@ function shiftDateKey(
  * ------------------------------------------------
  */
 
+/**
+ * Formats an absolute UTC clock in the Shift Location timezone.
+ *
+ * Formatea un clock UTC absoluto usando el timezone de la Location del Shift.
+ *
+ * Scheduled Shift values are already Location-local wall-clock values, while
+ * Payroll/Attendance/Billing clocks are absolute UTC instants. Using the
+ * browser timezone here would make the same Shift appear one or more hours
+ * earlier/later for administrators located in another timezone.
+ *
+ * Los valores Scheduled ya son horas locales de la Location, mientras que los
+ * clocks de Payroll/Attendance/Billing son instantes UTC absolutos. Usar aquí
+ * el timezone del navegador haría que el mismo Shift aparezca una o más horas
+ * antes/después para administradores ubicados en otro timezone.
+ */
 function formatUtcTime(
     value: string,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
 ): string {
 
     const date =
@@ -2908,36 +2970,100 @@ function formatUtcTime(
         return value
     }
 
-    return date.toLocaleTimeString(
-        [],
-        {
-            hour: 'numeric',
-            minute: '2-digit',
-        },
-    )
+    const formatter =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12:
+                    !useMilitaryTime,
+                ...(timeZone
+                    ? {
+                        timeZone,
+                    }
+                    : {}),
+            },
+        )
+
+    const parts =
+        formatter.formatToParts(
+            date,
+        )
+
+    const hour =
+        parts.find(
+            (part) =>
+                part.type === 'hour',
+        )?.value
+
+    const minute =
+        parts.find(
+            (part) =>
+                part.type === 'minute',
+        )?.value
+
+    if (
+        !hour ||
+        !minute
+    ) {
+        return formatter.format(
+            date,
+        )
+    }
+
+    if (useMilitaryTime) {
+        return `${hour}${minute}`
+    }
+
+    const dayPeriod =
+        parts.find(
+            (part) =>
+                part.type === 'dayPeriod',
+        )?.value ??
+        ''
+
+    return `${hour}:${minute} ${dayPeriod}`
+        .trim()
 }
 
-/*
- * Scheduled shift times are already local date/time values,
- * so they intentionally use a different formatter.
- */
 function formatTime(
     value: string,
+    useMilitaryTime: boolean,
 ): string {
 
     const time =
-        value.split(
-            'T',
-        )[1]
+        value.includes('T')
+            ? value.split('T')[1]
+            : value
 
-    if (!time) {
+    const match =
+        /^(\d{2}):(\d{2})/
+            .exec(time)
+
+    if (!match) {
         return value
     }
 
-    return time.substring(
-        0,
-        5,
-    )
+    const hour =
+        Number(match[1])
+
+    const minute =
+        match[2]
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
+    const period =
+        hour >= 12
+            ? 'PM'
+            : 'AM'
+
+    const displayHour =
+        hour % 12 || 12
+
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }
 
 /*

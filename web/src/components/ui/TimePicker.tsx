@@ -9,12 +9,13 @@ import {
     Clock,
 } from '@untitledui/icons'
 
-type TimePickerProps = {
+export type TimePickerProps = {
     value: string
     onChange: (value: string) => void
     disabled?: boolean
     intervalMinutes?: number
     placeholder?: string
+    useMilitaryTime?: boolean
 }
 
 export function TimePicker({
@@ -23,13 +24,12 @@ export function TimePicker({
     disabled = false,
     intervalMinutes = 15,
     placeholder = 'Select time',
+    useMilitaryTime = false,
 }: TimePickerProps) {
     const [open, setOpen] = useState(false)
     const [inputValue, setInputValue] =
         useState(
-            formatTimeForDisplay(
-                value,
-            ),
+            formatTimeForDisplay(value, useMilitaryTime),
         )
 
     const rootRef =
@@ -38,12 +38,10 @@ export function TimePicker({
     useEffect(
         () => {
             setInputValue(
-                formatTimeForDisplay(
-                    value,
-                ),
+                formatTimeForDisplay(value, useMilitaryTime),
             )
         },
-        [value],
+        [value, useMilitaryTime],
     )
 
     useEffect(
@@ -80,8 +78,9 @@ export function TimePicker({
             () =>
                 buildTimeOptions(
                     intervalMinutes,
+                    useMilitaryTime,
                 ),
-            [intervalMinutes],
+            [intervalMinutes, useMilitaryTime],
         )
 
     function commitInput() {
@@ -93,17 +92,13 @@ export function TimePicker({
         if (parsed) {
             onChange(parsed)
             setInputValue(
-                formatTimeForDisplay(
-                    parsed,
-                ),
+                formatTimeForDisplay(parsed, useMilitaryTime),
             )
             return
         }
 
         setInputValue(
-            formatTimeForDisplay(
-                value,
-            ),
+            formatTimeForDisplay(value, useMilitaryTime),
         )
     }
 
@@ -156,9 +151,7 @@ export function TimePicker({
                             'Escape'
                         ) {
                             setInputValue(
-                                formatTimeForDisplay(
-                                    value,
-                                ),
+                                formatTimeForDisplay(value, useMilitaryTime),
                             )
                             setOpen(false)
                         }
@@ -225,6 +218,7 @@ export function TimePicker({
 
 function buildTimeOptions(
     intervalMinutes: number,
+    useMilitaryTime: boolean,
 ) {
     const safeInterval =
         intervalMinutes > 0
@@ -255,17 +249,27 @@ function buildTimeOptions(
         result.push({
             value,
             label:
-                formatTimeForDisplay(
-                    value,
-                ),
+                formatTimeForDisplay(value, useMilitaryTime),
         })
     }
 
     return result
 }
 
+/**
+ * Formats a canonical HH:mm value for the current Schedule preference.
+ *
+ * Formatea un valor canónico HH:mm según la preferencia actual de Schedule.
+ *
+ * Internal form/API values always remain HH:mm. Military time only changes
+ * presentation, never persistence or validation.
+ *
+ * Los valores internos del formulario/API siempre permanecen HH:mm. El modo
+ * militar solo cambia la presentación, nunca persistencia ni validación.
+ */
 function formatTimeForDisplay(
     value: string,
+    useMilitaryTime: boolean,
 ) {
     const match =
         /^(\d{2}):(\d{2})$/
@@ -281,6 +285,10 @@ function formatTimeForDisplay(
     const minute =
         match[2]
 
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
     const period =
         hour >= 12
             ? 'PM'
@@ -289,7 +297,7 @@ function formatTimeForDisplay(
     const displayHour =
         hour % 12 || 12
 
-    return `${displayHour}:${minute} ${period}`
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }
 
 function parseDisplayTime(
@@ -304,6 +312,14 @@ function parseDisplayTime(
 
     if (twentyFourHour) {
         return `${String(Number(twentyFourHour[1])).padStart(2, '0')}:${twentyFourHour[2]}`
+    }
+
+    const military =
+        /^([01]\d|2[0-3])([0-5]\d)$/
+            .exec(trimmed)
+
+    if (military) {
+        return `${military[1]}:${military[2]}`
     }
 
     const twelveHour =
