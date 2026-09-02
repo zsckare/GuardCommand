@@ -1144,7 +1144,10 @@ fun Application.configureRouting() {
 
             branchScopeService =
                 branchScopeService,
-        )
+            shiftHoursCalculationService =
+                shiftHoursCalculationService,
+
+            )
 
     val developmentEmployeeSeederService =
         DevelopmentEmployeeSeederService(

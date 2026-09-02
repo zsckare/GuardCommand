@@ -1,3 +1,4 @@
+
 package com.modules.operations.coverage
 
 import com.common.ValidationException
@@ -8,6 +9,7 @@ import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftPublicationStatus
 import com.modules.schedule.shift.ShiftRepository
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import java.util.UUID
 
 /**
@@ -26,6 +28,8 @@ class CoverageService(
     private val employeeBranchAccessRepository:
     EmployeeBranchAccessRepository,
     private val branchScopeService: BranchScopeService,
+    private val shiftHoursCalculationService:
+    ShiftHoursCalculationService,
 ) {
 
     /**
@@ -550,208 +554,257 @@ class CoverageService(
             )
         }
 
-        return dbQuery {
+        /*
+         * Capture the current Employee/week scope before Coverage changes the
+         * Shift assignment.
+         *
+         * Captura el scope Employee/semana actual antes de que Coverage cambie
+         * la asignación del Shift.
+         */
+        val shiftBeforeAssignment =
+            shiftRepository
+                .findById(
+                    companyId = companyId,
+                    id = coverageCaseForAccess.shiftId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Shift not found.",
+                    details =
+                        mapOf(
+                            "shiftId" to
+                                    "not_found",
+                        ),
+                )
 
-            val coverageCase =
-                coverageRepository
-                    .findByIdInTransaction(
-                        companyId = companyId,
-                        id = coverageCaseId,
-                    )
-                    ?: throw ValidationException(
+        val previousCalculationScope =
+            shiftHoursCalculationService
+                .capturePreviousScope(
+                    companyId = companyId,
+                    shiftId =
+                        shiftBeforeAssignment.id,
+                    employeeId =
+                        shiftBeforeAssignment.employeeId,
+                )
+
+        val result =
+            dbQuery {
+
+                val coverageCase =
+                    coverageRepository
+                        .findByIdInTransaction(
+                            companyId = companyId,
+                            id = coverageCaseId,
+                        )
+                        ?: throw ValidationException(
+                            message =
+                                "Coverage Case not found.",
+                            details =
+                                mapOf(
+                                    "coverageCaseId" to
+                                            "not_found",
+                                ),
+                        )
+
+                if (
+                    coverageCase.status !=
+                    CoverageStatus.OPEN
+                ) {
+                    throw ValidationException(
                         message =
-                            "Coverage Case not found.",
+                            "Coverage Case is not open.",
                         details =
                             mapOf(
                                 "coverageCaseId" to
-                                        "not_found",
+                                        "not_open",
                             ),
                     )
+                }
 
-            if (
-                coverageCase.status !=
-                CoverageStatus.OPEN
-            ) {
-                throw ValidationException(
-                    message =
-                        "Coverage Case is not open.",
-                    details =
-                        mapOf(
-                            "coverageCaseId" to
-                                    "not_open",
-                        ),
-                )
-            }
+                val shift =
+                    shiftRepository
+                        .findByIdInTransaction(
+                            companyId = companyId,
+                            id = coverageCase.shiftId,
+                        )
+                        ?: throw ValidationException(
+                            message =
+                                "Shift not found.",
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "not_found",
+                                ),
+                        )
 
-            val shift =
-                shiftRepository
-                    .findByIdInTransaction(
-                        companyId = companyId,
-                        id = coverageCase.shiftId,
-                    )
-                    ?: throw ValidationException(
+                /**
+                 * Coverage assignment must never modify a Shift that has already
+                 * left the ACTIVE lifecycle.
+                 */
+                if (
+                    shift.lifecycleStatus !=
+                    ShiftLifecycleStatus.ACTIVE
+                ) {
+                    throw ValidationException(
                         message =
-                            "Shift not found.",
+                            "Replacement cannot be assigned because the Shift is no longer active.",
                         details =
                             mapOf(
                                 "shiftId" to
-                                        "not_found",
+                                        "shift_not_active",
+                            ),
+                    )
+                }
+
+                /**
+                 * Re-check Branch eligibility inside the assignment transaction.
+                 *
+                 * Employee Branch Access may have changed after the initial validation.
+                 */
+                if (
+                    !employeeBranchAccessRepository
+                        .hasBranchAccessInTransaction(
+                            companyId = companyId,
+                            employeeId = replacementEmployeeId,
+                            branchId = shift.branchId,
+                        )
+                ) {
+                    throw ValidationException(
+                        message =
+                            "Replacement Employee is not assigned to the Shift Branch.",
+                        details =
+                            mapOf(
+                                "replacementEmployeeId" to
+                                        "branch_not_allowed",
+                            ),
+                    )
+                }
+
+                /**
+                 * Assigning the original Employee again would not actually resolve
+                 * a Call Out or Replacement Required workflow.
+                 */
+                if (
+                    coverageCase.originalEmployeeId != null &&
+                    coverageCase.originalEmployeeId ==
+                    replacementEmployeeId
+                ) {
+                    throw ValidationException(
+                        message =
+                            "Replacement Employee must be different from the original Employee.",
+                        details =
+                            mapOf(
+                                "replacementEmployeeId" to
+                                        "same_as_original_employee",
+                            ),
+                    )
+                }
+
+                /**
+                 * Reuse the Schedule overlap rule.
+                 *
+                 * This prevents Dispatch from assigning an Employee who already
+                 * has another ACTIVE Shift during the same period.
+                 */
+                val conflictingShift =
+                    shiftRepository
+                        .findEmployeeOverlapInTransaction(
+                            companyId = companyId,
+                            employeeId =
+                                replacementEmployeeId,
+                            startLocalDateTime =
+                                shift.startLocalDateTime,
+                            endLocalDateTime =
+                                shift.endLocalDateTime,
+                            excludeShiftId =
+                                shift.id,
+                        )
+
+                if (conflictingShift != null) {
+                    throw ValidationException(
+                        message =
+                            "Employee already has an overlapping Shift.",
+                        details =
+                            mapOf(
+                                "replacementEmployeeId" to
+                                        "schedule_conflict",
+
+                                "conflictingShiftId" to
+                                        conflictingShift.id
+                                            .toString(),
+                            ),
+                    )
+                }
+
+                /**
+                 * Dedicated assignment method intentionally modifies only:
+                 *
+                 * - Employee assignment
+                 * - Employee confirmation metadata
+                 * - Shift version
+                 * - updatedBy / updatedAt
+                 *
+                 * It does not replace breaks or modify schedule hierarchy/times.
+                 */
+                shiftRepository
+                    .assignEmployeeInTransaction(
+                        companyId = companyId,
+                        shiftId = shift.id,
+                        expectedVersion = shift.version,
+                        employeeId =
+                            replacementEmployeeId,
+                        updatedByEmployeeId =
+                            assignedByEmployeeId,
+                    )
+                    ?: throw ValidationException(
+                        message =
+                            "The Shift changed while the replacement was being assigned.",
+                        details =
+                            mapOf(
+                                "shiftId" to
+                                        "version_conflict",
                             ),
                     )
 
-            /**
-             * Coverage assignment must never modify a Shift that has already
-             * left the ACTIVE lifecycle.
-             */
-            if (
-                shift.lifecycleStatus !=
-                ShiftLifecycleStatus.ACTIVE
-            ) {
-                throw ValidationException(
-                    message =
-                        "Replacement cannot be assigned because the Shift is no longer active.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "shift_not_active",
-                        ),
-                )
-            }
-
-            /**
-             * Re-check Branch eligibility inside the assignment transaction.
-             *
-             * Employee Branch Access may have changed after the initial validation.
-             */
-            if (
-                !employeeBranchAccessRepository
-                    .hasBranchAccessInTransaction(
+                /**
+                 * This happens in the same transaction as Shift assignment.
+                 *
+                 * If this update fails, the Shift assignment is rolled back.
+                 */
+                coverageRepository
+                    .markCoveredInTransaction(
                         companyId = companyId,
-                        employeeId = replacementEmployeeId,
-                        branchId = shift.branchId,
-                    )
-            ) {
-                throw ValidationException(
-                    message =
-                        "Replacement Employee is not assigned to the Shift Branch.",
-                    details =
-                        mapOf(
-                            "replacementEmployeeId" to
-                                    "branch_not_allowed",
-                        ),
-                )
-            }
-
-            /**
-             * Assigning the original Employee again would not actually resolve
-             * a Call Out or Replacement Required workflow.
-             */
-            if (
-                coverageCase.originalEmployeeId != null &&
-                coverageCase.originalEmployeeId ==
-                replacementEmployeeId
-            ) {
-                throw ValidationException(
-                    message =
-                        "Replacement Employee must be different from the original Employee.",
-                    details =
-                        mapOf(
-                            "replacementEmployeeId" to
-                                    "same_as_original_employee",
-                        ),
-                )
-            }
-
-            /**
-             * Reuse the Schedule overlap rule.
-             *
-             * This prevents Dispatch from assigning an Employee who already
-             * has another ACTIVE Shift during the same period.
-             */
-            val conflictingShift =
-                shiftRepository
-                    .findEmployeeOverlapInTransaction(
-                        companyId = companyId,
-                        employeeId =
+                        id = coverageCase.id,
+                        replacementEmployeeId =
                             replacementEmployeeId,
-                        startLocalDateTime =
-                            shift.startLocalDateTime,
-                        endLocalDateTime =
-                            shift.endLocalDateTime,
-                        excludeShiftId =
-                            shift.id,
+                        coveredByEmployeeId =
+                            assignedByEmployeeId,
                     )
-
-            if (conflictingShift != null) {
-                throw ValidationException(
-                    message =
-                        "Employee already has an overlapping Shift.",
-                    details =
-                        mapOf(
-                            "replacementEmployeeId" to
-                                    "schedule_conflict",
-
-                            "conflictingShiftId" to
-                                    conflictingShift.id
-                                        .toString(),
-                        ),
-                )
+                    ?: throw ValidationException(
+                        message =
+                            "Coverage Case could not be marked as covered.",
+                        details =
+                            mapOf(
+                                "coverageCaseId" to
+                                        "coverage_state_changed",
+                            ),
+                    )
             }
 
-            /**
-             * Dedicated assignment method intentionally modifies only:
-             *
-             * - Employee assignment
-             * - Employee confirmation metadata
-             * - Shift version
-             * - updatedBy / updatedAt
-             *
-             * It does not replace breaks or modify schedule hierarchy/times.
-             */
-            shiftRepository
-                .assignEmployeeInTransaction(
-                    companyId = companyId,
-                    shiftId = shift.id,
-                    expectedVersion = shift.version,
-                    employeeId =
-                        replacementEmployeeId,
-                    updatedByEmployeeId =
-                        assignedByEmployeeId,
-                )
-                ?: throw ValidationException(
-                    message =
-                        "The Shift changed while the replacement was being assigned.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "version_conflict",
-                        ),
-                )
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId =
+                    shiftBeforeAssignment.id,
+                previousEmployeeId =
+                    shiftBeforeAssignment.employeeId,
+                currentEmployeeId =
+                    replacementEmployeeId,
+                previousScope =
+                    previousCalculationScope,
+            )
 
-            /**
-             * This happens in the same transaction as Shift assignment.
-             *
-             * If this update fails, the Shift assignment is rolled back.
-             */
-            coverageRepository
-                .markCoveredInTransaction(
-                    companyId = companyId,
-                    id = coverageCase.id,
-                    replacementEmployeeId =
-                        replacementEmployeeId,
-                    coveredByEmployeeId =
-                        assignedByEmployeeId,
-                )
-                ?: throw ValidationException(
-                    message =
-                        "Coverage Case could not be marked as covered.",
-                    details =
-                        mapOf(
-                            "coverageCaseId" to
-                                    "coverage_state_changed",
-                        ),
-                )
-        }
+        return result
     }
 
     /**
@@ -831,206 +884,218 @@ class CoverageService(
                     ),
             )
 
-        return dbQuery {
+        val result =
+            dbQuery {
 
-            /**
-             * Re-load the Shift inside the transaction so its assignment,
-             * lifecycle, publication state, and version are authoritative.
-             */
-            val shift =
-                shiftRepository
-                    .findByIdInTransaction(
-                        companyId = companyId,
-                        id = shiftId,
-                    )
-                    ?: throw ValidationException(
+                /**
+                 * Re-load the Shift inside the transaction so its assignment,
+                 * lifecycle, publication state, and version are authoritative.
+                 */
+                val shift =
+                    shiftRepository
+                        .findByIdInTransaction(
+                            companyId = companyId,
+                            id = shiftId,
+                        )
+                        ?: throw ValidationException(
+                            message =
+                                "Shift not found.",
+                            details =
+                                mapOf(
+                                    "shiftId" to
+                                            "not_found",
+                                ),
+                        )
+
+                if (
+                    shift.lifecycleStatus !=
+                    ShiftLifecycleStatus.ACTIVE
+                ) {
+                    throw ValidationException(
                         message =
-                            "Shift not found.",
+                            "Coverage can only be assigned for an active Shift.",
                         details =
                             mapOf(
                                 "shiftId" to
-                                        "not_found",
+                                        "shift_not_active",
+                            ),
+                    )
+                }
+
+                /**
+                 * Only published Open Shifts belong to the operational Coverage
+                 * workflow. Draft Shifts remain Schedule planning data.
+                 */
+                if (
+                    shift.publicationStatus !=
+                    ShiftPublicationStatus.PUBLISHED
+                ) {
+                    throw ValidationException(
+                        message =
+                            "Coverage can only be assigned for a published Shift.",
+                        details =
+                            mapOf(
+                                "shiftId" to
+                                        "shift_not_published",
+                            ),
+                    )
+                }
+
+                /**
+                 * This endpoint is exclusively for implicit UNASSIGNED Shifts.
+                 *
+                 * Re-checking employeeId here prevents two Dispatch users from
+                 * intentionally assigning the same Open Shift concurrently.
+                 */
+                if (shift.employeeId != null) {
+                    throw ValidationException(
+                        message =
+                            "The Shift is already assigned to an Employee.",
+                        details =
+                            mapOf(
+                                "shiftId" to
+                                        "shift_already_assigned",
+                            ),
+                    )
+                }
+
+                /**
+                 * An explicit OPEN Coverage Case takes precedence over the
+                 * implicit UNASSIGNED workflow.
+                 */
+                val existingCoverageCase =
+                    coverageRepository
+                        .findOpenByShiftInTransaction(
+                            companyId = companyId,
+                            shiftId = shift.id,
+                        )
+
+                if (existingCoverageCase != null) {
+                    throw ValidationException(
+                        message =
+                            "The Shift already has an open Coverage Case.",
+                        details =
+                            mapOf(
+                                "shiftId" to
+                                        "coverage_already_open",
+                            ),
+                    )
+                }
+
+                /**
+                 * Reuse the Schedule overlap rule before assigning the Employee.
+                 */
+                val conflictingShift =
+                    shiftRepository
+                        .findEmployeeOverlapInTransaction(
+                            companyId = companyId,
+                            employeeId =
+                                replacementEmployeeId,
+                            startLocalDateTime =
+                                shift.startLocalDateTime,
+                            endLocalDateTime =
+                                shift.endLocalDateTime,
+                            excludeShiftId =
+                                shift.id,
+                        )
+
+                if (conflictingShift != null) {
+                    throw ValidationException(
+                        message =
+                            "Employee already has an overlapping Shift.",
+                        details =
+                            mapOf(
+                                "replacementEmployeeId" to
+                                        "schedule_conflict",
+
+                                "conflictingShiftId" to
+                                        conflictingShift.id
+                                            .toString(),
+                            ),
+                    )
+                }
+
+                /**
+                 * Persist the implicit UNASSIGNED workflow only when Dispatch
+                 * actually assigns an Employee.
+                 *
+                 * The Coverage Case starts OPEN and will be marked COVERED before
+                 * this transaction commits.
+                 */
+                val coverageCase =
+                    coverageRepository
+                        .createInTransaction(
+                            companyId = companyId,
+                            branchId = shift.branchId,
+                            shiftId = shift.id,
+                            reason =
+                                CoverageReason.UNASSIGNED,
+                            originalEmployeeId = null,
+                            openedByEmployeeId =
+                                assignedByEmployeeId,
+                            notes = null,
+                        )
+
+                /**
+                 * Optimistic locking on Shift.version protects against concurrent
+                 * Schedule or Dispatch changes.
+                 */
+                shiftRepository
+                    .assignEmployeeInTransaction(
+                        companyId = companyId,
+                        shiftId = shift.id,
+                        expectedVersion = shift.version,
+                        employeeId =
+                            replacementEmployeeId,
+                        updatedByEmployeeId =
+                            assignedByEmployeeId,
+                    )
+                    ?: throw ValidationException(
+                        message =
+                            "The Shift changed while the Employee was being assigned.",
+                        details =
+                            mapOf(
+                                "shiftId" to
+                                        "version_conflict",
                             ),
                     )
 
-            if (
-                shift.lifecycleStatus !=
-                ShiftLifecycleStatus.ACTIVE
-            ) {
-                throw ValidationException(
-                    message =
-                        "Coverage can only be assigned for an active Shift.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "shift_not_active",
-                        ),
-                )
-            }
-
-            /**
-             * Only published Open Shifts belong to the operational Coverage
-             * workflow. Draft Shifts remain Schedule planning data.
-             */
-            if (
-                shift.publicationStatus !=
-                ShiftPublicationStatus.PUBLISHED
-            ) {
-                throw ValidationException(
-                    message =
-                        "Coverage can only be assigned for a published Shift.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "shift_not_published",
-                        ),
-                )
-            }
-
-            /**
-             * This endpoint is exclusively for implicit UNASSIGNED Shifts.
-             *
-             * Re-checking employeeId here prevents two Dispatch users from
-             * intentionally assigning the same Open Shift concurrently.
-             */
-            if (shift.employeeId != null) {
-                throw ValidationException(
-                    message =
-                        "The Shift is already assigned to an Employee.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "shift_already_assigned",
-                        ),
-                )
-            }
-
-            /**
-             * An explicit OPEN Coverage Case takes precedence over the
-             * implicit UNASSIGNED workflow.
-             */
-            val existingCoverageCase =
+                /**
+                 * Complete the Coverage workflow in the same transaction.
+                 *
+                 * If this transition fails, both the Shift assignment and the
+                 * Coverage Case creation are rolled back.
+                 */
                 coverageRepository
-                    .findOpenByShiftInTransaction(
+                    .markCoveredInTransaction(
                         companyId = companyId,
-                        shiftId = shift.id,
-                    )
-
-            if (existingCoverageCase != null) {
-                throw ValidationException(
-                    message =
-                        "The Shift already has an open Coverage Case.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "coverage_already_open",
-                        ),
-                )
-            }
-
-            /**
-             * Reuse the Schedule overlap rule before assigning the Employee.
-             */
-            val conflictingShift =
-                shiftRepository
-                    .findEmployeeOverlapInTransaction(
-                        companyId = companyId,
-                        employeeId =
+                        id = coverageCase.id,
+                        replacementEmployeeId =
                             replacementEmployeeId,
-                        startLocalDateTime =
-                            shift.startLocalDateTime,
-                        endLocalDateTime =
-                            shift.endLocalDateTime,
-                        excludeShiftId =
-                            shift.id,
+                        coveredByEmployeeId =
+                            assignedByEmployeeId,
                     )
-
-            if (conflictingShift != null) {
-                throw ValidationException(
-                    message =
-                        "Employee already has an overlapping Shift.",
-                    details =
-                        mapOf(
-                            "replacementEmployeeId" to
-                                    "schedule_conflict",
-
-                            "conflictingShiftId" to
-                                    conflictingShift.id
-                                        .toString(),
-                        ),
-                )
+                    ?: throw ValidationException(
+                        message =
+                            "Coverage Case could not be marked as covered.",
+                        details =
+                            mapOf(
+                                "coverageCaseId" to
+                                        "coverage_state_changed",
+                            ),
+                    )
             }
 
-            /**
-             * Persist the implicit UNASSIGNED workflow only when Dispatch
-             * actually assigns an Employee.
-             *
-             * The Coverage Case starts OPEN and will be marked COVERED before
-             * this transaction commits.
-             */
-            val coverageCase =
-                coverageRepository
-                    .createInTransaction(
-                        companyId = companyId,
-                        branchId = shift.branchId,
-                        shiftId = shift.id,
-                        reason =
-                            CoverageReason.UNASSIGNED,
-                        originalEmployeeId = null,
-                        openedByEmployeeId =
-                            assignedByEmployeeId,
-                        notes = null,
-                    )
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = shiftId,
+                previousEmployeeId = null,
+                currentEmployeeId =
+                    replacementEmployeeId,
+            )
 
-            /**
-             * Optimistic locking on Shift.version protects against concurrent
-             * Schedule or Dispatch changes.
-             */
-            shiftRepository
-                .assignEmployeeInTransaction(
-                    companyId = companyId,
-                    shiftId = shift.id,
-                    expectedVersion = shift.version,
-                    employeeId =
-                        replacementEmployeeId,
-                    updatedByEmployeeId =
-                        assignedByEmployeeId,
-                )
-                ?: throw ValidationException(
-                    message =
-                        "The Shift changed while the Employee was being assigned.",
-                    details =
-                        mapOf(
-                            "shiftId" to
-                                    "version_conflict",
-                        ),
-                )
-
-            /**
-             * Complete the Coverage workflow in the same transaction.
-             *
-             * If this transition fails, both the Shift assignment and the
-             * Coverage Case creation are rolled back.
-             */
-            coverageRepository
-                .markCoveredInTransaction(
-                    companyId = companyId,
-                    id = coverageCase.id,
-                    replacementEmployeeId =
-                        replacementEmployeeId,
-                    coveredByEmployeeId =
-                        assignedByEmployeeId,
-                )
-                ?: throw ValidationException(
-                    message =
-                        "Coverage Case could not be marked as covered.",
-                    details =
-                        mapOf(
-                            "coverageCaseId" to
-                                    "coverage_state_changed",
-                        ),
-                )
-        }
+        return result
     }
 
     /**
