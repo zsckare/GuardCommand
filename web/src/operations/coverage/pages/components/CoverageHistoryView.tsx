@@ -44,7 +44,13 @@ const coverageReasonLabels: Record<
  * and pagination. Search remains local to the currently loaded page so the
  * UI can quickly narrow visible audit records without changing the API.
  */
-export function CoverageHistoryView() {
+type CoverageHistoryViewProps = {
+    useMilitaryTime: boolean
+}
+
+export function CoverageHistoryView({
+    useMilitaryTime,
+}: CoverageHistoryViewProps) {
     const [page, setPage] =
         useState(1)
 
@@ -270,6 +276,7 @@ export function CoverageHistoryView() {
 
                 <CoverageHistoryTable
                     items={visibleItems}
+                    useMilitaryTime={useMilitaryTime}
                     onViewDetails={
                         setSelectedItem
                     }
@@ -300,6 +307,7 @@ export function CoverageHistoryView() {
             {selectedItem && (
                 <CoverageHistoryDetailModal
                     item={selectedItem}
+                    useMilitaryTime={useMilitaryTime}
                     onClose={() =>
                         setSelectedItem(null)
                     }
@@ -600,6 +608,7 @@ function HistorySummary({
 
 type CoverageHistoryTableProps = {
     items: CoverageHistoryItem[]
+    useMilitaryTime: boolean
     onViewDetails: (
         item: CoverageHistoryItem,
     ) => void
@@ -607,6 +616,7 @@ type CoverageHistoryTableProps = {
 
 function CoverageHistoryTable({
     items,
+    useMilitaryTime,
     onViewDetails,
 }: CoverageHistoryTableProps) {
     if (items.length === 0) {
@@ -664,6 +674,7 @@ function CoverageHistoryTable({
                                         {formatShiftTimeRange(
                                             item.shiftStartLocalDateTime,
                                             item.shiftEndLocalDateTime,
+                                            useMilitaryTime,
                                         )}
                                     </p>
                                 </td>
@@ -904,11 +915,13 @@ function HistoryPagination({
 
 type CoverageHistoryDetailModalProps = {
     item: CoverageHistoryItem
+    useMilitaryTime: boolean
     onClose: () => void
 }
 
 function CoverageHistoryDetailModal({
     item,
+    useMilitaryTime,
     onClose,
 }: CoverageHistoryDetailModalProps) {
     return (
@@ -948,6 +961,7 @@ function CoverageHistoryDetailModal({
                             )} · ${formatShiftTimeRange(
                                 item.shiftStartLocalDateTime,
                                 item.shiftEndLocalDateTime,
+                                useMilitaryTime,
                             )}`}
                         />
                         <DetailRow
@@ -1184,6 +1198,7 @@ function formatShiftDate(
 
 function formatShiftTime(
     value: string,
+    useMilitaryTime: boolean,
 ): string {
     const [, timePart] =
         value.split('T')
@@ -1207,6 +1222,14 @@ function formatShiftTime(
         return value
     }
 
+    if (useMilitaryTime) {
+        return `${String(
+            hour,
+        ).padStart(2, '0')}${String(
+            minute,
+        ).padStart(2, '0')}`
+    }
+
     const period =
         hour >= 12
             ? 'PM'
@@ -1215,7 +1238,9 @@ function formatShiftTime(
     const displayHour =
         hour % 12 || 12
 
-    return `${displayHour}:${String(
+    return `${String(
+        displayHour,
+    ).padStart(2, '0')}:${String(
         minute,
     ).padStart(2, '0')} ${period}`
 }
@@ -1223,8 +1248,15 @@ function formatShiftTime(
 function formatShiftTimeRange(
     start: string,
     end: string,
+    useMilitaryTime: boolean,
 ): string {
-    return `${formatShiftTime(start)} – ${formatShiftTime(end)}`
+    return `${formatShiftTime(
+        start,
+        useMilitaryTime,
+    )} – ${formatShiftTime(
+        end,
+        useMilitaryTime,
+    )}`
 }
 
 /**

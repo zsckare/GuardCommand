@@ -46,6 +46,9 @@ import type {
 import {
     CoverageHistoryView,
 } from './components/CoverageHistoryView'
+import {
+    useScheduleGeneralSettings,
+} from '@/schedule/settings/hooks/useScheduleGeneralSettings'
 
 
 /**
@@ -97,6 +100,13 @@ export function CoveragePage() {
     const coverageQuery =
 
         useOpenCoverageCases()
+
+    const settingsQuery =
+        useScheduleGeneralSettings()
+
+    const useMilitaryTime =
+        settingsQuery.data?.useMilitaryTime ??
+        false
 
     const coverageCases =
 
@@ -174,11 +184,11 @@ export function CoveragePage() {
 
                             reasonFilter !==
 
-                                'ALL' &&
+                            'ALL' &&
 
                             coverageCase.reason !==
 
-                                reasonFilter
+                            reasonFilter
 
                         ) {
 
@@ -210,27 +220,27 @@ export function CoveragePage() {
 
                             coverageCase.siteName ??
 
-                                '',
+                            '',
 
                             coverageCase.originalEmployeeNumber ??
 
-                                '',
+                            '',
 
                             coverageCase.originalEmployeeFirstName ??
 
-                                '',
+                            '',
 
                             coverageCase.originalEmployeeLastName ??
 
-                                '',
+                            '',
 
                             coverageCase.notes ??
 
-                                '',
+                            '',
 
                             coverageReasonLabels[
 
-                                coverageCase.reason
+                            coverageCase.reason
 
                             ],
 
@@ -436,6 +446,12 @@ export function CoveragePage() {
 
                                     }
 
+                                    useMilitaryTime={
+
+                                        useMilitaryTime
+
+                                    }
+
                                     onFindReplacement={
 
                                         setSelectedCoverageCase
@@ -458,7 +474,9 @@ export function CoveragePage() {
 
                 ) : (
 
-                    <CoverageHistoryView />
+                    <CoverageHistoryView
+                        useMilitaryTime={useMilitaryTime}
+                    />
 
                 )}
 
@@ -471,6 +489,12 @@ export function CoveragePage() {
                     coverageCase={
 
                         selectedCoverageCase
+
+                    }
+
+                    useMilitaryTime={
+
+                        useMilitaryTime
 
                     }
 
@@ -495,6 +519,12 @@ export function CoveragePage() {
                     coverageCase={
 
                         cancellingCoverageCase
+
+                    }
+
+                    useMilitaryTime={
+
+                        useMilitaryTime
 
                     }
 
@@ -531,7 +561,7 @@ type CoverageTabsProps = {
 
     onChange:
 
-        (tab: CoverageTab) => void
+    (tab: CoverageTab) => void
 
 }
 
@@ -562,15 +592,13 @@ function CoverageTabs({
 
                     }
 
-                    className={`border-b-2 px-1 pb-3 text-sm font-medium ${
-
-                        activeTab === 'OPEN'
+                    className={`border-b-2 px-1 pb-3 text-sm font-medium ${activeTab === 'OPEN'
 
                             ? 'border-gray-900 text-gray-900'
 
                             : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
 
-                    }`}
+                        }`}
 
                 >
 
@@ -588,15 +616,13 @@ function CoverageTabs({
 
                     }
 
-                    className={`border-b-2 px-1 pb-3 text-sm font-medium ${
-
-                        activeTab === 'HISTORY'
+                    className={`border-b-2 px-1 pb-3 text-sm font-medium ${activeTab === 'HISTORY'
 
                             ? 'border-gray-900 text-gray-900'
 
                             : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
 
-                    }`}
+                        }`}
 
                 >
 
@@ -812,23 +838,23 @@ type CoverageFiltersProps = {
 
     onSearchChange:
 
-        (value: string) => void
+    (value: string) => void
 
     reasonFilter:
 
-        CoverageReason | 'ALL'
+    CoverageReason | 'ALL'
 
     onReasonFilterChange:
 
-        (
+    (
 
-            value:
+        value:
 
-                CoverageReason |
+            CoverageReason |
 
-                'ALL',
+            'ALL',
 
-        ) => void
+    ) => void
 
 }
 
@@ -906,9 +932,9 @@ function CoverageFilters({
 
                                 .value as
 
-                                CoverageReason |
+                            CoverageReason |
 
-                                'ALL',
+                            'ALL',
 
                         )
 
@@ -954,27 +980,31 @@ type CoverageTableProps = {
 
     coverageCases:
 
-        CoverageBoardItem[]
+    CoverageBoardItem[]
+
+    useMilitaryTime:
+
+    boolean
 
     onFindReplacement:
 
-        (
+    (
 
-            coverageCase:
+        coverageCase:
 
-                CoverageBoardItem,
+            CoverageBoardItem,
 
-        ) => void
+    ) => void
 
     onCancelCoverage:
 
-        (
+    (
 
-            coverageCase:
+        coverageCase:
 
-                CoverageBoardItem,
+            CoverageBoardItem,
 
-        ) => void
+    ) => void
 
 }
 
@@ -991,6 +1021,8 @@ type CoverageTableProps = {
 function CoverageTable({
 
     coverageCases,
+
+    useMilitaryTime,
 
     onFindReplacement,
 
@@ -1108,6 +1140,12 @@ function CoverageTable({
 
                                     }
 
+                                    useMilitaryTime={
+
+                                        useMilitaryTime
+
+                                    }
+
                                     onFindReplacement={
 
                                         onFindReplacement
@@ -1146,7 +1184,7 @@ function TableHeader({
 
     children:
 
-        React.ReactNode
+    React.ReactNode
 
 }) {
 
@@ -1166,27 +1204,31 @@ type CoverageRowProps = {
 
     coverageCase:
 
-        CoverageBoardItem
+    CoverageBoardItem
+
+    useMilitaryTime:
+
+    boolean
 
     onFindReplacement:
 
-        (
+    (
 
-            coverageCase:
+        coverageCase:
 
-                CoverageBoardItem,
+            CoverageBoardItem,
 
-        ) => void
+    ) => void
 
     onCancelCoverage:
 
-        (
+    (
 
-            coverageCase:
+        coverageCase:
 
-                CoverageBoardItem,
+            CoverageBoardItem,
 
-        ) => void
+    ) => void
 
 }
 
@@ -1199,6 +1241,8 @@ type CoverageRowProps = {
 function CoverageRow({
 
     coverageCase,
+
+    useMilitaryTime,
 
     onFindReplacement,
 
@@ -1257,6 +1301,8 @@ function CoverageRow({
                         coverageCase
 
                             .shiftEndLocalDateTime,
+
+                        useMilitaryTime,
 
                     )}
 
@@ -1426,7 +1472,7 @@ function ReasonBadge({
 
     reason:
 
-        CoverageReason
+    CoverageReason
 
 }) {
 
@@ -1440,9 +1486,9 @@ function ReasonBadge({
 
                 'REPLACEMENT_REQUIRED'
 
-              ? 'bg-amber-50 text-amber-700'
+                ? 'bg-amber-50 text-amber-700'
 
-              : 'bg-blue-50 text-blue-700'
+                : 'bg-blue-50 text-blue-700'
 
     return (
 
@@ -1456,7 +1502,7 @@ function ReasonBadge({
 
                 coverageReasonLabels[
 
-                    reason
+                reason
 
                 ]
 
@@ -1472,11 +1518,15 @@ type ReplacementModalProps = {
 
     coverageCase:
 
-        CoverageBoardItem
+    CoverageBoardItem
+
+    useMilitaryTime:
+
+    boolean
 
     onClose:
 
-        () => void
+    () => void
 
 }
 
@@ -1498,6 +1548,7 @@ type ReplacementModalProps = {
 
 function ReplacementModal({
     coverageCase,
+    useMilitaryTime,
     onClose,
 }: ReplacementModalProps) {
     /**
@@ -1689,6 +1740,7 @@ function ReplacementModal({
                             {formatShiftTimeRange(
                                 coverageCase.shiftStartLocalDateTime,
                                 coverageCase.shiftEndLocalDateTime,
+                                useMilitaryTime,
                             )}
                         </p>
                     </div>
@@ -1755,13 +1807,12 @@ function ReplacementModal({
                                                     candidate.employeeId,
                                                 )
                                             }}
-                                            className={`flex w-full items-center justify-between border-b border-gray-100 px-4 py-3 text-left last:border-b-0 ${
-                                                !available
+                                            className={`flex w-full items-center justify-between border-b border-gray-100 px-4 py-3 text-left last:border-b-0 ${!available
                                                     ? 'cursor-not-allowed bg-gray-50 opacity-70'
                                                     : selected
-                                                      ? 'bg-gray-100'
-                                                      : 'hover:bg-gray-50'
-                                            }`}
+                                                        ? 'bg-gray-100'
+                                                        : 'hover:bg-gray-50'
+                                                }`}
                                         >
                                             <div className="min-w-0">
                                                 <p className="text-sm font-medium text-gray-900">
@@ -1800,6 +1851,7 @@ function ReplacementModal({
                                                                     {formatShiftTimeRange(
                                                                         candidate.conflictingStartLocalDateTime,
                                                                         candidate.conflictingEndLocalDateTime,
+                                                                        useMilitaryTime,
                                                                     )}
                                                                 </p>
                                                             )}
@@ -1863,15 +1915,14 @@ function ReplacementModal({
 }
 
 type CancelCoverageModalProps = {
-
     coverageCase:
+    CoverageBoardItem
 
-        CoverageBoardItem
+    useMilitaryTime:
+    boolean
 
     onClose:
-
-        () => void
-
+    () => void
 }
 
 /**
@@ -1889,8 +1940,9 @@ type CancelCoverageModalProps = {
 function CancelCoverageModal({
 
     coverageCase,
-
+    useMilitaryTime,
     onClose,
+
 
 }: CancelCoverageModalProps) {
 
@@ -2007,6 +2059,8 @@ function CancelCoverageModal({
                                 coverageCase
 
                                     .shiftEndLocalDateTime,
+
+                                useMilitaryTime,
 
                             )}
 
@@ -2250,6 +2304,8 @@ function formatShiftTime(
 
     value: string,
 
+    useMilitaryTime: boolean,
+
 ): string {
 
     const [
@@ -2294,6 +2350,20 @@ function formatShiftTime(
 
     }
 
+    if (useMilitaryTime) {
+
+        return `${String(
+
+            hour,
+
+        ).padStart(2, '0')}${String(
+
+            minute,
+
+        ).padStart(2, '0')}`
+
+    }
+
     const period =
 
         hour >= 12
@@ -2306,7 +2376,11 @@ function formatShiftTime(
 
         hour % 12 || 12
 
-    return `${displayHour}:${String(
+    return `${String(
+
+        displayHour,
+
+    ).padStart(2, '0')}:${String(
 
         minute,
 
@@ -2326,15 +2400,21 @@ function formatShiftTimeRange(
 
     end: string,
 
+    useMilitaryTime: boolean,
+
 ): string {
 
     return `${formatShiftTime(
 
         start,
 
+        useMilitaryTime,
+
     )} – ${formatShiftTime(
 
         end,
+
+        useMilitaryTime,
 
     )}`
 
