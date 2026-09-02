@@ -20,6 +20,7 @@ import type {
 type ScheduleCoverageReplacementModalProps = {
     shift: Shift
     coverageCase: CoverageBoardItem | null
+    useMilitaryTime?: boolean
     onClose: () => void
     onAssigned: () => void | Promise<void>
 }
@@ -34,6 +35,7 @@ type ScheduleCoverageReplacementModalProps = {
 export function ScheduleCoverageReplacementModal({
     shift,
     coverageCase,
+    useMilitaryTime = false,
     onClose,
     onAssigned,
 }: ScheduleCoverageReplacementModalProps) {
@@ -196,10 +198,12 @@ export function ScheduleCoverageReplacementModal({
                         <p className="mt-1 text-sm font-medium text-gray-900">
                             {formatScheduleDateTime(
                                 shift.startLocalDateTime,
+                                useMilitaryTime,
                             )}
                             {' – '}
                             {formatScheduleTime(
                                 shift.endLocalDateTime,
+                                useMilitaryTime,
                             )}
                         </p>
                     </div>
@@ -296,7 +300,7 @@ export function ScheduleCoverageReplacementModal({
                                                     Schedule conflict
                                                     {candidate.conflictingStartLocalDateTime &&
                                                     candidate.conflictingEndLocalDateTime
-                                                        ? ` · ${formatScheduleDateTime(candidate.conflictingStartLocalDateTime)} – ${formatScheduleTime(candidate.conflictingEndLocalDateTime)}`
+                                                        ? ` · ${formatScheduleDateTime(candidate.conflictingStartLocalDateTime, useMilitaryTime)} – ${formatScheduleTime(candidate.conflictingEndLocalDateTime, useMilitaryTime)}`
                                                         : ''}
                                                 </p>
                                             )}
@@ -381,40 +385,62 @@ function formatCoverageReason(
 
 function formatScheduleDateTime(
     value: string,
+    useMilitaryTime: boolean,
 ): string {
+    const dateValue =
+        value.substring(
+            0,
+            10,
+        )
+
     const date =
-        new Date(value)
+        new Date(
+            `${dateValue}T12:00:00`,
+        )
 
-    if (Number.isNaN(date.getTime())) {
-        return value
-    }
+    const dateLabel =
+        Number.isNaN(date.getTime())
+            ? dateValue
+            : new Intl.DateTimeFormat(
+                'en-US',
+                {
+                    month: 'short',
+                    day: 'numeric',
+                },
+            ).format(date)
 
-    return new Intl.DateTimeFormat(
-        'en-US',
-        {
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-        },
-    ).format(date)
+    return `${dateLabel}, ${formatScheduleTime(
+        value,
+        useMilitaryTime,
+    )}`
 }
 
 function formatScheduleTime(
     value: string,
+    useMilitaryTime: boolean,
 ): string {
-    const date =
-        new Date(value)
+    const time =
+        value.includes('T')
+            ? value.split('T')[1]
+            : value
 
-    if (Number.isNaN(date.getTime())) {
+    const match =
+        /^(\d{2}):(\d{2})/
+            .exec(time)
+
+    if (!match) {
         return value
     }
 
-    return new Intl.DateTimeFormat(
-        'en-US',
-        {
-            hour: 'numeric',
-            minute: '2-digit',
-        },
-    ).format(date)
+    const hour = Number(match[1])
+    const minute = match[2]
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
+    const period = hour >= 12 ? 'PM' : 'AM'
+    const displayHour = hour % 12 || 12
+
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }

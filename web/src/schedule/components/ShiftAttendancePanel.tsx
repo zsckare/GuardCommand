@@ -10,6 +10,8 @@ import {
 
 type ShiftAttendancePanelProps = {
     shiftId: string
+    locationTimezone?: string | null
+    useMilitaryTime?: boolean
 }
 
 /**
@@ -20,6 +22,8 @@ type ShiftAttendancePanelProps = {
  */
 export function ShiftAttendancePanel({
     shiftId,
+    locationTimezone = null,
+    useMilitaryTime = false,
 }: ShiftAttendancePanelProps) {
     const attendanceQuery =
         useShiftAttendanceHistory(
@@ -79,6 +83,12 @@ export function ShiftAttendancePanel({
                                 <AttendanceEventRow
                                     key={event.id}
                                     event={event}
+                                    locationTimezone={
+                                        locationTimezone
+                                    }
+                                    useMilitaryTime={
+                                        useMilitaryTime
+                                    }
                                 />
                             ),
                         )}
@@ -90,6 +100,8 @@ export function ShiftAttendancePanel({
 
 type AttendanceEventRowProps = {
     event: ShiftAttendanceEvent
+    locationTimezone: string | null
+    useMilitaryTime: boolean
 }
 
 /**
@@ -99,6 +111,8 @@ type AttendanceEventRowProps = {
  */
 function AttendanceEventRow({
     event,
+    locationTimezone,
+    useMilitaryTime,
 }: AttendanceEventRowProps) {
     const showRecordedAt =
         event.recordedAt !==
@@ -117,6 +131,8 @@ function AttendanceEventRow({
                     <p className="mt-1 text-sm text-gray-700">
                         {formatUtcDateTime(
                             event.effectiveAt,
+                            locationTimezone,
+                            useMilitaryTime,
                         )}
                     </p>
                 </div>
@@ -144,6 +160,8 @@ function AttendanceEventRow({
                         <span className="font-medium text-gray-700">
                             {formatUtcDateTime(
                                 event.recordedAt,
+                                locationTimezone,
+                                useMilitaryTime,
                             )}
                         </span>
                     </p>
@@ -208,12 +226,23 @@ function getPerformedByLabel(
 }
 
 /**
- * Attendance timestamps are returned as UTC ISO-8601 instants. Date converts
- * them to the browser's local timezone, which is appropriate for the current
- * administrative Schedule UI.
+ * Formats an absolute Attendance instant in the Shift Location timezone.
+ *
+ * Formatea un instante absoluto de Attendance usando el timezone de la
+ * Location del Shift.
+ *
+ * Attendance timestamps are UTC ISO-8601 values. They must never be rendered
+ * in the administrator browser timezone because that can make the same Shift
+ * appear at a different local time.
+ *
+ * Los timestamps de Attendance son valores UTC ISO-8601. Nunca deben mostrarse
+ * usando el timezone del navegador del administrador porque eso puede hacer que
+ * el mismo Shift parezca ocurrir a una hora local diferente.
  */
 function formatUtcDateTime(
     value: string,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
 ): string {
     const date =
         new Date(
@@ -228,16 +257,81 @@ function formatUtcDateTime(
         return value
     }
 
-    return new Intl.DateTimeFormat(
-        undefined,
-        {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-        },
-    ).format(
-        date,
-    )
+    const dateLabel =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                ...(timeZone
+                    ? { timeZone }
+                    : {}),
+            },
+        ).format(
+            date,
+        )
+
+    const timeLabel =
+        formatUtcTime(
+            date,
+            timeZone,
+            useMilitaryTime,
+        )
+
+    return `${dateLabel}, ${timeLabel}`
+}
+
+function formatUtcTime(
+    date: Date,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
+): string {
+    const formatter =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12:
+                    !useMilitaryTime,
+                ...(timeZone
+                    ? { timeZone }
+                    : {}),
+            },
+        )
+
+    const parts =
+        formatter.formatToParts(
+            date,
+        )
+
+    const hour =
+        parts.find(
+            (part) =>
+                part.type === 'hour',
+        )?.value
+
+    const minute =
+        parts.find(
+            (part) =>
+                part.type === 'minute',
+        )?.value
+
+    if (!hour || !minute) {
+        return formatter.format(date)
+    }
+
+    if (useMilitaryTime) {
+        return `${hour}${minute}`
+    }
+
+    const dayPeriod =
+        parts.find(
+            (part) =>
+                part.type === 'dayPeriod',
+        )?.value ?? ''
+
+    return `${hour}:${minute} ${dayPeriod}`
+        .trim()
 }

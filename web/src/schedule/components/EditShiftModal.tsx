@@ -72,6 +72,8 @@ type EditShiftModalProps = {
         () => void
 
     useMilitaryTime?: boolean
+
+    locationTimezone?: string | null
 }
 
 export function EditShiftModal({
@@ -86,6 +88,7 @@ export function EditShiftModal({
     concurrentChangeType = null,
     onReloadLatest,
     useMilitaryTime = false,
+    locationTimezone = null,
 }: EditShiftModalProps) {
 
     const [
@@ -265,6 +268,12 @@ export function EditShiftModal({
                 <ShiftAttendancePanel
                     shiftId={
                         shift.id
+                    }
+                    locationTimezone={
+                        locationTimezone
+                    }
+                    useMilitaryTime={
+                        useMilitaryTime
                     }
                 />
             }

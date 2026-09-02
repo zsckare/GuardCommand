@@ -45,6 +45,7 @@ type ReassignShiftModalProps = {
     employees: Employee[]
     isSubmitting: boolean
     errorMessage: string | null
+    useMilitaryTime?: boolean
     onClose: () => void
     onSubmit: (
         employeeId: string,
@@ -63,6 +64,7 @@ export function ReassignShiftModal({
     employees,
     isSubmitting,
     errorMessage,
+    useMilitaryTime = false,
     onClose,
     onSubmit,
 }: ReassignShiftModalProps) {
@@ -296,6 +298,7 @@ export function ReassignShiftModal({
                             <p className="mt-1 font-medium text-gray-900">
                                 {formatShiftRange(
                                     shift,
+                                    useMilitaryTime,
                                 )}
                             </p>
                         </div>
@@ -534,36 +537,77 @@ function ValidationDetails({
 
 function formatShiftRange(
     shift: Shift,
+    useMilitaryTime: boolean,
 ): string {
-    const start =
-        new Date(
-            shift.startLocalDateTime,
-        )
+    const dateValue =
+        shift.startLocalDateTime
+            .substring(
+                0,
+                10,
+            )
 
-    const end =
+    const date =
         new Date(
-            shift.endLocalDateTime,
+            `${dateValue}T12:00:00`,
         )
 
     const dateLabel =
-        new Intl.DateTimeFormat(
-            'en-US',
-            {
-                month: 'short',
-                day: 'numeric',
-            },
-        ).format(
-            start,
-        )
+        Number.isNaN(date.getTime())
+            ? dateValue
+            : new Intl.DateTimeFormat(
+                'en-US',
+                {
+                    month: 'short',
+                    day: 'numeric',
+                },
+            ).format(date)
 
-    const timeFormatter =
-        new Intl.DateTimeFormat(
-            'en-US',
-            {
-                hour: 'numeric',
-                minute: '2-digit',
-            },
-        )
+    return `${dateLabel} · ${formatLocalScheduleTime(
+        shift.startLocalDateTime,
+        useMilitaryTime,
+    )} – ${formatLocalScheduleTime(
+        shift.endLocalDateTime,
+        useMilitaryTime,
+    )}`
+}
 
-    return `${dateLabel} · ${timeFormatter.format(start)} – ${timeFormatter.format(end)}`
+/**
+ * Scheduled Shift timestamps are Location-local wall-clock values.
+ *
+ * Los timestamps Scheduled son valores de reloj local de la Location.
+ *
+ * Do not construct a Date for the time portion because that would make browser
+ * timezone rules part of Schedule presentation.
+ *
+ * No construimos Date para la hora porque eso haría que las reglas de timezone
+ * del navegador formen parte de la presentación de Schedule.
+ */
+function formatLocalScheduleTime(
+    value: string,
+    useMilitaryTime: boolean,
+): string {
+    const time =
+        value.includes('T')
+            ? value.split('T')[1]
+            : value
+
+    const match =
+        /^(\d{2}):(\d{2})/
+            .exec(time)
+
+    if (!match) {
+        return value
+    }
+
+    const hour = Number(match[1])
+    const minute = match[2]
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
+    const period = hour >= 12 ? 'PM' : 'AM'
+    const displayHour = hour % 12 || 12
+
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }

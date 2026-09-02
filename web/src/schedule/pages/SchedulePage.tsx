@@ -2696,6 +2696,11 @@ export function SchedulePage() {
                         coverageShift
                     }
 
+                    useMilitaryTime={
+                        settings?.useMilitaryTime ??
+                        false
+                    }
+
                     coverageCase={
                         findCoverageCaseForShift(
                             openCoverageCases,
@@ -2741,6 +2746,11 @@ export function SchedulePage() {
                         employees
                     }
 
+                    useMilitaryTime={
+                        settings?.useMilitaryTime ??
+                        false
+                    }
+
                     isSubmitting={
                         updateShift.isPending
                     }
@@ -2784,6 +2794,15 @@ export function SchedulePage() {
                     useMilitaryTime={
                         settings?.useMilitaryTime ??
                         false
+                    }
+
+                    locationTimezone={
+                        locations.find(
+                            (location) =>
+                                location.id ===
+                                editShift.locationId,
+                        )?.timezone ??
+                        null
                     }
 
                     series={

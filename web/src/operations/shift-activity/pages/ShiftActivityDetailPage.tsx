@@ -3,6 +3,8 @@ import { ArrowLeft } from '@untitledui/icons'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../../../api/apiError'
+import { useLocations } from '../../../locations/hooks/useLocations'
+import { useScheduleGeneralSettings } from '../../../schedule/settings/hooks/useScheduleGeneralSettings'
 import {
     getShiftActivityAttachmentBlob,
     getShiftActivityDarReportBlob,
@@ -37,6 +39,10 @@ export function ShiftActivityDetailPage() {
     const [searchParams, setSearchParams] = useSearchParams()
     const activeTab = searchParams.get('tab') ?? 'overview'
     const detailQuery = useShiftActivityDetail(shiftId)
+    const settingsQuery = useScheduleGeneralSettings()
+    const locationsQuery = useLocations(
+        detailQuery.data?.clientId ?? '',
+    )
     const darQuery = useShiftActivityDar(shiftId, activeTab === 'dar')
     const incidentsQuery = useShiftActivityIncidents(shiftId, activeTab === 'incidents')
     const patrolsQuery = useShiftActivityPatrols(shiftId, activeTab === 'patrols')
@@ -77,6 +83,18 @@ export function ShiftActivityDetailPage() {
 
     const detail = detailQuery.data
     const attendance = detail.attendance
+
+    const useMilitaryTime =
+        settingsQuery.data?.useMilitaryTime ??
+        false
+
+    const locationTimezone =
+        locationsQuery.data?.find(
+            (location) =>
+                location.id ===
+                detail.locationId,
+        )?.timezone ??
+        null
 
     return (
         <section className="mx-auto max-w-6xl space-y-6">
@@ -131,10 +149,12 @@ export function ShiftActivityDetailPage() {
                         <p className="mt-1 text-sm text-gray-500">
                             {formatLocalTime(
                                 attendance.scheduledStartLocalDateTime,
+                                useMilitaryTime,
                             )}
                             {' – '}
                             {formatLocalTime(
                                 attendance.scheduledEndLocalDateTime,
+                                useMilitaryTime,
                             )}
                         </p>
                     </div>
@@ -157,6 +177,8 @@ export function ShiftActivityDetailPage() {
                     entries={darQuery.data ?? []}
                     isLoading={darQuery.isLoading}
                     isError={darQuery.isError}
+                    locationTimezone={locationTimezone}
+                    useMilitaryTime={useMilitaryTime}
                 />
             ) : activeTab === 'incidents' ? (
                 <IncidentsTab
@@ -164,18 +186,24 @@ export function ShiftActivityDetailPage() {
                     incidents={incidentsQuery.data ?? []}
                     isLoading={incidentsQuery.isLoading}
                     isError={incidentsQuery.isError}
+                    locationTimezone={locationTimezone}
+                    useMilitaryTime={useMilitaryTime}
                 />
             ) : activeTab === 'patrols' ? (
                 <PatrolsTab
                     patrols={patrolsQuery.data ?? []}
                     isLoading={patrolsQuery.isLoading}
                     isError={patrolsQuery.isError}
+                    locationTimezone={locationTimezone}
+                    useMilitaryTime={useMilitaryTime}
                 />
             ) : activeTab === 'tasks' ? (
                 <TasksTab
                     tasks={tasksQuery.data ?? []}
                     isLoading={tasksQuery.isLoading}
                     isError={tasksQuery.isError}
+                    locationTimezone={locationTimezone}
+                    useMilitaryTime={useMilitaryTime}
                 />
             ) : (
                 <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -189,9 +217,15 @@ export function ShiftActivityDetailPage() {
                             onSiteMinutes={attendance.onSiteMinutes}
                             breakMinutes={attendance.breakMinutes}
                             workedMinutes={attendance.workedMinutes}
+                            locationTimezone={locationTimezone}
+                            useMilitaryTime={useMilitaryTime}
                         />
 
-                        <ActivityTimeline timeline={detail.timeline} />
+                        <ActivityTimeline
+                            timeline={detail.timeline}
+                            locationTimezone={locationTimezone}
+                            useMilitaryTime={useMilitaryTime}
+                        />
                     </div>
 
                     <aside className="space-y-6">
@@ -206,7 +240,11 @@ export function ShiftActivityDetailPage() {
                             highestIncidentSeverity={detail.highestIncidentSeverity}
                         />
 
-                        <PostOrdersCard acknowledgements={detail.postOrderAcknowledgements} />
+                        <PostOrdersCard
+                            acknowledgements={detail.postOrderAcknowledgements}
+                            locationTimezone={locationTimezone}
+                            useMilitaryTime={useMilitaryTime}
+                        />
                     </aside>
                 </div>
             )}
@@ -258,11 +296,15 @@ function DarTab({
     entries,
     isLoading,
     isError,
+    locationTimezone,
+    useMilitaryTime,
 }: {
     shiftId: string
     entries: ShiftActivityDarEntry[]
     isLoading: boolean
     isError: boolean
+    locationTimezone: string | null
+    useMilitaryTime: boolean
 }) {
     const [isDownloading, setIsDownloading] = useState(false)
 
@@ -333,7 +375,7 @@ function DarTab({
                                     )}
                                 </div>
                                 <time className="text-xs font-medium text-gray-500">
-                                    {formatUtcDateTime(entry.occurredAtUtc)}
+                                    {formatUtcDateTime(entry.occurredAtUtc, locationTimezone, useMilitaryTime)}
                                 </time>
                             </div>
 
@@ -362,11 +404,15 @@ function IncidentsTab({
     incidents,
     isLoading,
     isError,
+    locationTimezone,
+    useMilitaryTime,
 }: {
     shiftId: string
     incidents: ShiftActivityIncident[]
     isLoading: boolean
     isError: boolean
+    locationTimezone: string | null
+    useMilitaryTime: boolean
 }) {
     const [isDownloading, setIsDownloading] = useState(false)
 
@@ -423,7 +469,7 @@ function IncidentsTab({
                                     </span>
                                 </div>
                                 <time className="text-xs font-medium text-gray-500">
-                                    {formatUtcDateTime(incident.occurredAtUtc)}
+                                    {formatUtcDateTime(incident.occurredAtUtc, locationTimezone, useMilitaryTime)}
                                 </time>
                             </div>
 
@@ -436,7 +482,7 @@ function IncidentsTab({
                                     {incident.locationDetails && <TextFact label="Location details" value={incident.locationDetails} />}
                                     {incident.personsInvolved && <TextFact label="Persons involved" value={incident.personsInvolved} />}
                                     {incident.actionTaken && <TextFact label="Action taken" value={incident.actionTaken} />}
-                                    {incident.submittedAtUtc && <TextFact label="Submitted" value={formatUtcDateTime(incident.submittedAtUtc)} />}
+                                    {incident.submittedAtUtc && <TextFact label="Submitted" value={formatUtcDateTime(incident.submittedAtUtc, locationTimezone, useMilitaryTime)} />}
                                 </dl>
                             )}
 
@@ -451,7 +497,19 @@ function IncidentsTab({
     )
 }
 
-function PatrolsTab({ patrols, isLoading, isError }: { patrols: ShiftActivityPatrol[]; isLoading: boolean; isError: boolean }) {
+function PatrolsTab({
+    patrols,
+    isLoading,
+    isError,
+    locationTimezone,
+    useMilitaryTime,
+}: {
+    patrols: ShiftActivityPatrol[]
+    isLoading: boolean
+    isError: boolean
+    locationTimezone: string | null
+    useMilitaryTime: boolean
+}) {
     if (isLoading) return <TabLoading label="patrols" />
     if (isError) return <TabError label="patrols" />
 
@@ -473,9 +531,9 @@ function PatrolsTab({ patrols, isLoading, isError }: { patrols: ShiftActivityPat
                                         {patrol.description && <p className="mt-2 text-sm text-gray-600">{patrol.description}</p>}
                                     </div>
                                     <div className="text-xs text-gray-500 sm:text-right">
-                                        {patrol.scheduledAtUtc && <p>Scheduled {formatUtcDateTime(patrol.scheduledAtUtc)}</p>}
-                                        {patrol.startedAtUtc && <p className="mt-1">Started {formatUtcDateTime(patrol.startedAtUtc)}</p>}
-                                        {patrol.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(patrol.completedAtUtc)}</p>}
+                                        {patrol.scheduledAtUtc && <p>Scheduled {formatUtcDateTime(patrol.scheduledAtUtc, locationTimezone, useMilitaryTime)}</p>}
+                                        {patrol.startedAtUtc && <p className="mt-1">Started {formatUtcDateTime(patrol.startedAtUtc, locationTimezone, useMilitaryTime)}</p>}
+                                        {patrol.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(patrol.completedAtUtc, locationTimezone, useMilitaryTime)}</p>}
                                     </div>
                                 </div>
                                 <div className="mt-5 border-t border-gray-100 pt-4">
@@ -496,7 +554,7 @@ function PatrolsTab({ patrols, isLoading, isError }: { patrols: ShiftActivityPat
                                                     </div>
                                                     <div className="text-right">
                                                         <span className="text-xs font-semibold text-gray-700">{humanizeEnum(checkpoint.status)}</span>
-                                                        {checkpoint.completedAtUtc && <p className="mt-1 text-xs text-gray-500">{formatUtcDateTime(checkpoint.completedAtUtc)}</p>}
+                                                        {checkpoint.completedAtUtc && <p className="mt-1 text-xs text-gray-500">{formatUtcDateTime(checkpoint.completedAtUtc, locationTimezone, useMilitaryTime)}</p>}
                                                     </div>
                                                 </div>
                                             ))}
@@ -512,7 +570,19 @@ function PatrolsTab({ patrols, isLoading, isError }: { patrols: ShiftActivityPat
     )
 }
 
-function TasksTab({ tasks, isLoading, isError }: { tasks: ShiftActivityTask[]; isLoading: boolean; isError: boolean }) {
+function TasksTab({
+    tasks,
+    isLoading,
+    isError,
+    locationTimezone,
+    useMilitaryTime,
+}: {
+    tasks: ShiftActivityTask[]
+    isLoading: boolean
+    isError: boolean
+    locationTimezone: string | null
+    useMilitaryTime: boolean
+}) {
     if (isLoading) return <TabLoading label="tasks" />
     if (isError) return <TabError label="tasks" />
 
@@ -533,8 +603,8 @@ function TasksTab({ tasks, isLoading, isError }: { tasks: ShiftActivityTask[]; i
                                     {task.instructions && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-600">{task.instructions}</p>}
                                 </div>
                                 <div className="text-xs text-gray-500 sm:text-right">
-                                    {task.dueAtUtc && <p>Due {formatUtcDateTime(task.dueAtUtc)}</p>}
-                                    {task.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(task.completedAtUtc)}</p>}
+                                    {task.dueAtUtc && <p>Due {formatUtcDateTime(task.dueAtUtc, locationTimezone, useMilitaryTime)}</p>}
+                                    {task.completedAtUtc && <p className="mt-1">Completed {formatUtcDateTime(task.completedAtUtc, locationTimezone, useMilitaryTime)}</p>}
                                 </div>
                             </div>
                         </article>
@@ -826,6 +896,8 @@ type AttendanceCardProps = {
     onSiteMinutes: number | null
     breakMinutes: number
     workedMinutes: number | null
+    locationTimezone: string | null
+    useMilitaryTime: boolean
 }
 
 function AttendanceCard({
@@ -837,6 +909,8 @@ function AttendanceCard({
     onSiteMinutes,
     breakMinutes,
     workedMinutes,
+    locationTimezone,
+    useMilitaryTime,
 }: AttendanceCardProps) {
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
@@ -852,11 +926,11 @@ function AttendanceCard({
                     <div className="mt-3 grid grid-cols-2 gap-4">
                         <TimeFact
                             label="Start"
-                            value={formatLocalTime(scheduledStart)}
+                            value={formatLocalTime(scheduledStart, useMilitaryTime)}
                         />
                         <TimeFact
                             label="End"
-                            value={formatLocalTime(scheduledEnd)}
+                            value={formatLocalTime(scheduledEnd, useMilitaryTime)}
                         />
                     </div>
                 </div>
@@ -868,11 +942,11 @@ function AttendanceCard({
                     <div className="mt-3 grid grid-cols-2 gap-4">
                         <TimeFact
                             label="Clock In"
-                            value={formatUtcTime(actualClockIn)}
+                            value={formatUtcTime(actualClockIn, locationTimezone, useMilitaryTime)}
                         />
                         <TimeFact
                             label="Clock Out"
-                            value={formatUtcTime(actualClockOut)}
+                            value={formatUtcTime(actualClockOut, locationTimezone, useMilitaryTime)}
                         />
                     </div>
                 </div>
@@ -1032,9 +1106,15 @@ type PostOrdersCardProps = {
         versionNumber: number
         acknowledgedAtUtc: string
     }>
+    locationTimezone: string | null
+    useMilitaryTime: boolean
 }
 
-function PostOrdersCard({ acknowledgements }: PostOrdersCardProps) {
+function PostOrdersCard({
+    acknowledgements,
+    locationTimezone,
+    useMilitaryTime,
+}: PostOrdersCardProps) {
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
@@ -1059,7 +1139,7 @@ function PostOrdersCard({ acknowledgements }: PostOrdersCardProps) {
                                 Version {acknowledgement.versionNumber}
                             </p>
                             <p className="mt-2 text-xs text-gray-600">
-                                Acknowledged {formatUtcDateTime(acknowledgement.acknowledgedAtUtc)}
+                                Acknowledged {formatUtcDateTime(acknowledgement.acknowledgedAtUtc, locationTimezone, useMilitaryTime)}
                             </p>
                         </div>
                     ))}
@@ -1077,9 +1157,15 @@ type ActivityTimelineProps = {
         description: string | null
         entityId: string | null
     }>
+    locationTimezone: string | null
+    useMilitaryTime: boolean
 }
 
-function ActivityTimeline({ timeline }: ActivityTimelineProps) {
+function ActivityTimeline({
+    timeline,
+    locationTimezone,
+    useMilitaryTime,
+}: ActivityTimelineProps) {
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
@@ -1098,7 +1184,7 @@ function ActivityTimeline({ timeline }: ActivityTimelineProps) {
                             className="relative grid grid-cols-[82px_20px_minmax(0,1fr)] gap-3 pb-6 last:pb-0"
                         >
                             <time className="pt-0.5 text-right text-xs font-medium text-gray-500">
-                                {formatUtcTime(event.occurredAtUtc)}
+                                {formatUtcTime(event.occurredAtUtc, locationTimezone, useMilitaryTime)}
                             </time>
 
                             <div className="relative flex justify-center">
@@ -1182,43 +1268,150 @@ function formatLocalDate(value: string) {
     }).format(date)
 }
 
-function formatLocalTime(value: string) {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return value
+/**
+ * Formats a Location-local scheduled time without converting it through the
+ * browser timezone.
+ *
+ * Formatea una hora Scheduled local de la Location sin convertirla mediante el
+ * timezone del navegador.
+ */
+function formatLocalTime(
+    value: string,
+    useMilitaryTime: boolean,
+): string {
+    const time =
+        value.includes('T')
+            ? value.split('T')[1]
+            : value
 
-    return new Intl.DateTimeFormat('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-    }).format(date)
+    const match =
+        /^(\d{2}):(\d{2})/
+            .exec(time)
+
+    if (!match) {
+        return value
+    }
+
+    const hour = Number(match[1])
+    const minute = match[2]
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
+    const period =
+        hour >= 12
+            ? 'PM'
+            : 'AM'
+
+    const displayHour =
+        hour % 12 || 12
+
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }
 
-function formatUtcTime(value: string | null) {
-    if (!value) return '—'
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return value
+/**
+ * Formats an absolute UTC timestamp using the Shift Location timezone.
+ *
+ * Formatea un timestamp UTC absoluto usando el timezone de la Location del
+ * Shift.
+ */
+function formatUtcTime(
+    value: string | null,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
+): string {
+    if (!value) {
+        return '—'
+    }
 
-    return new Intl.DateTimeFormat('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-    }).format(date)
+    const date =
+        new Date(value)
+
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
+
+    const formatter =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12:
+                    !useMilitaryTime,
+                ...(timeZone
+                    ? { timeZone }
+                    : {}),
+            },
+        )
+
+    const parts =
+        formatter.formatToParts(date)
+
+    const hour =
+        parts.find(
+            (part) =>
+                part.type === 'hour',
+        )?.value
+
+    const minute =
+        parts.find(
+            (part) =>
+                part.type === 'minute',
+        )?.value
+
+    if (!hour || !minute) {
+        return formatter.format(date)
+    }
+
+    if (useMilitaryTime) {
+        return `${hour}${minute}`
+    }
+
+    const dayPeriod =
+        parts.find(
+            (part) =>
+                part.type === 'dayPeriod',
+        )?.value ?? ''
+
+    return `${hour}:${minute} ${dayPeriod}`.trim()
 }
 
-function formatUtcDateTime(value: string) {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return value
+function formatUtcDateTime(
+    value: string | null,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
+): string {
+    if (!value) {
+        return '—'
+    }
 
-    return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-    }).format(date)
-}
+    const date =
+        new Date(value)
 
-function formatNullableMinutes(value: number | null) {
-    return value === null
-        ? '—'
-        : formatMinutes(value)
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
+
+    const dateLabel =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                ...(timeZone
+                    ? { timeZone }
+                    : {}),
+            },
+        ).format(date)
+
+    return `${dateLabel}, ${formatUtcTime(
+        value,
+        timeZone,
+        useMilitaryTime,
+    )}`
 }
 
 function formatMinutes(totalMinutes: number) {
@@ -1229,4 +1422,11 @@ function formatMinutes(totalMinutes: number) {
     if (hours === 0) return `${minutes}m`
     if (minutes === 0) return `${hours}h`
     return `${hours}h ${minutes}m`
+}
+
+
+function formatNullableMinutes(value: number | null) {
+    return value === null
+        ? '—'
+        : formatMinutes(value)
 }

@@ -33,6 +33,14 @@ import {
 } from '../../../locations/hooks/useLocations'
 
 import {
+    useScheduleGeneralSettings,
+} from '../../../schedule/settings/hooks/useScheduleGeneralSettings'
+
+import type {
+    Location,
+} from '../../../locations/types'
+
+import {
     useOpenCoverageCase,
     useOpenCoverageCases,
     useRequireShiftReplacement,
@@ -77,35 +85,57 @@ function dateInputValue(
 }
 
 /**
- * Formats a local scheduled datetime.
+ * Formats Location-local scheduled time without involving the browser timezone.
  *
- * Scheduled shift times intentionally do not contain a timezone because
- * they represent the Location's local operational time.
+ * Formatea la hora Scheduled local de la Location sin involucrar el timezone
+ * del navegador.
  */
 function formatLocalTime(
     value: string,
+    useMilitaryTime: boolean,
 ): string {
-    const date =
-        new Date(value)
+    const time =
+        value.includes('T')
+            ? value.split('T')[1]
+            : value
 
-    if (Number.isNaN(date.getTime())) {
+    const match =
+        /^(\d{2}):(\d{2})/
+            .exec(time)
+
+    if (!match) {
         return value
     }
 
-    return new Intl.DateTimeFormat(
-        'en-US',
-        {
-            hour: 'numeric',
-            minute: '2-digit',
-        },
-    ).format(date)
+    const hour = Number(match[1])
+    const minute = match[2]
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
+    const period =
+        hour >= 12
+            ? 'PM'
+            : 'AM'
+
+    const displayHour =
+        hour % 12 || 12
+
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
 }
 
 /**
- * Formats a UTC operational timestamp such as Clock In or Clock Out.
+ * Formats a UTC operational timestamp such as Clock In or Clock Out using the
+ * Shift Location timezone.
+ *
+ * Formatea un timestamp operacional UTC, como Clock In o Clock Out, usando el
+ * timezone de la Location del Shift.
  */
 function formatUtcTime(
     value: string | null,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
 ): string {
     if (!value) {
         return '—'
@@ -118,13 +148,51 @@ function formatUtcTime(
         return value
     }
 
-    return new Intl.DateTimeFormat(
-        'en-US',
-        {
-            hour: 'numeric',
-            minute: '2-digit',
-        },
-    ).format(date)
+    const formatter =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12:
+                    !useMilitaryTime,
+                ...(timeZone
+                    ? { timeZone }
+                    : {}),
+            },
+        )
+
+    const parts =
+        formatter.formatToParts(date)
+
+    const hour =
+        parts.find(
+            (part) =>
+                part.type === 'hour',
+        )?.value
+
+    const minute =
+        parts.find(
+            (part) =>
+                part.type === 'minute',
+        )?.value
+
+    if (!hour || !minute) {
+        return formatter.format(date)
+    }
+
+    if (useMilitaryTime) {
+        return `${hour}${minute}`
+    }
+
+    const dayPeriod =
+        parts.find(
+            (part) =>
+                part.type === 'dayPeriod',
+        )?.value ?? ''
+
+    return `${hour}:${minute} ${dayPeriod}`
+        .trim()
 }
 
 /**
@@ -211,6 +279,13 @@ export function LiveOperationsPage() {
 
     const locationsQuery =
         useLocations(clientId)
+
+    const settingsQuery =
+        useScheduleGeneralSettings()
+
+    const useMilitaryTime =
+        settingsQuery.data?.useMilitaryTime ??
+        false
 
     /**
      * Clients are already returned with their Branch ID, so the Branch ->
@@ -699,6 +774,13 @@ export function LiveOperationsPage() {
                         shifts={
                             visibleShifts
                         }
+                        locations={
+                            locationsQuery.data ??
+                            []
+                        }
+                        useMilitaryTime={
+                            useMilitaryTime
+                        }
                         coverageByShiftId={
                             coverageByShiftId
                         }
@@ -1142,6 +1224,10 @@ function ExceptionsPanel({
 type LiveOperationsTableProps = {
     shifts: LiveOperationShift[]
 
+    locations: Location[]
+
+    useMilitaryTime: boolean
+
     coverageByShiftId: Map<
         string,
         CoverageBoardItem
@@ -1167,6 +1253,8 @@ type LiveOperationsTableProps = {
 
 function LiveOperationsTable({
     shifts,
+    locations,
+    useMilitaryTime,
     coverageByShiftId,
     onShiftClick,
     onOperationClick,
@@ -1211,6 +1299,14 @@ function LiveOperationsTable({
                                 coverageByShiftId.get(
                                     shift.shiftId,
                                 )
+
+                            const locationTimezone =
+                                locations.find(
+                                    (location) =>
+                                        location.id ===
+                                        shift.locationId,
+                                )?.timezone ??
+                                null
 
                             return (
                                 <tr
@@ -1284,11 +1380,13 @@ function LiveOperationsTable({
                                             {formatLocalTime(
                                                 shift
                                                     .scheduledStartLocalDateTime,
+                                                useMilitaryTime,
                                             )}
                                             {' – '}
                                             {formatLocalTime(
                                                 shift
                                                     .scheduledEndLocalDateTime,
+                                                useMilitaryTime,
                                             )}
                                         </div>
 
@@ -1296,11 +1394,15 @@ function LiveOperationsTable({
                                             In:{' '}
                                             {formatUtcTime(
                                                 shift.actualClockInUtc,
+                                                locationTimezone,
+                                                useMilitaryTime,
                                             )}
                                             {' · '}
                                             Out:{' '}
                                             {formatUtcTime(
                                                 shift.actualClockOutUtc,
+                                                locationTimezone,
+                                                useMilitaryTime,
                                             )}
                                         </div>
                                     </td>

@@ -1473,6 +1473,7 @@ export function ShiftFormModal({
                                                         <p className="mt-1 text-xs text-gray-500">
                                                             {formatScheduledBreak(
                                                                 breakItem,
+                                                                useMilitaryTime,
                                                             )}
                                                             {' · '}
                                                             {breakItem.durationMinutes}
@@ -1484,6 +1485,9 @@ export function ShiftFormModal({
                                                         <p className="text-xs font-medium text-gray-700">
                                                             {formatActualBreakActivity(
                                                                 breakItem,
+                                                                selectedLocation?.timezone ??
+                                                                    null,
+                                                                useMilitaryTime,
                                                             )}
                                                         </p>
 
@@ -2752,43 +2756,26 @@ function getBreakOperationalStatus(
 
 function formatScheduledBreak(
     breakItem: ShiftBreak,
+    useMilitaryTime: boolean,
 ) {
     if (!breakItem.startLocalDateTime) {
         return 'Flexible time'
     }
 
-    const start =
-        new Date(
-            breakItem.startLocalDateTime,
-        )
-
-    const end =
-        breakItem.endLocalDateTime
-            ? new Date(
-                breakItem.endLocalDateTime,
-            )
-            : null
-
     const startLabel =
-        start.toLocaleTimeString(
-            [],
-            {
-                hour: 'numeric',
-                minute: '2-digit',
-            },
+        formatLocalScheduleTime(
+            breakItem.startLocalDateTime,
+            useMilitaryTime,
         )
 
-    if (!end) {
+    if (!breakItem.endLocalDateTime) {
         return startLabel
     }
 
     const endLabel =
-        end.toLocaleTimeString(
-            [],
-            {
-                hour: 'numeric',
-                minute: '2-digit',
-            },
+        formatLocalScheduleTime(
+            breakItem.endLocalDateTime,
+            useMilitaryTime,
         )
 
     return `${startLabel}–${endLabel}`
@@ -2796,40 +2783,105 @@ function formatScheduledBreak(
 
 function formatActualBreakActivity(
     breakItem: ShiftBreak,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
 ) {
     if (!breakItem.employeeClockInUtc) {
         return 'Not started'
     }
 
     const start =
-        new Date(
+        formatUtcScheduleTime(
             breakItem.employeeClockInUtc,
+            timeZone,
+            useMilitaryTime,
         )
-            .toLocaleTimeString(
-                [],
-                {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                },
-            )
 
     if (!breakItem.employeeClockOutUtc) {
         return `Started ${start}`
     }
 
     const end =
-        new Date(
+        formatUtcScheduleTime(
             breakItem.employeeClockOutUtc,
+            timeZone,
+            useMilitaryTime,
         )
-            .toLocaleTimeString(
-                [],
-                {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                },
-            )
 
     return `${start}–${end}`
+}
+
+function formatLocalScheduleTime(
+    value: string,
+    useMilitaryTime: boolean,
+): string {
+    const time =
+        value.includes('T')
+            ? value.split('T')[1]
+            : value
+
+    const match =
+        /^(\d{2}):(\d{2})/
+            .exec(time)
+
+    if (!match) {
+        return value
+    }
+
+    const hour = Number(match[1])
+    const minute = match[2]
+
+    if (useMilitaryTime) {
+        return `${String(hour).padStart(2, '0')}${minute}`
+    }
+
+    const period = hour >= 12 ? 'PM' : 'AM'
+    const displayHour = hour % 12 || 12
+
+    return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`
+}
+
+function formatUtcScheduleTime(
+    value: string,
+    timeZone: string | null,
+    useMilitaryTime: boolean,
+): string {
+    const date = new Date(value)
+
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
+
+    const formatter =
+        new Intl.DateTimeFormat(
+            'en-US',
+            {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12:
+                    !useMilitaryTime,
+                ...(timeZone
+                    ? { timeZone }
+                    : {}),
+            },
+        )
+
+    const parts = formatter.formatToParts(date)
+    const hour = parts.find((part) => part.type === 'hour')?.value
+    const minute = parts.find((part) => part.type === 'minute')?.value
+
+    if (!hour || !minute) {
+        return formatter.format(date)
+    }
+
+    if (useMilitaryTime) {
+        return `${hour}${minute}`
+    }
+
+    const dayPeriod =
+        parts.find((part) => part.type === 'dayPeriod')?.value ?? ''
+
+    return `${hour}:${minute} ${dayPeriod}`.trim()
 }
 
 function StatusBadge({
