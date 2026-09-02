@@ -944,6 +944,9 @@ class ScheduleController extends ChangeNotifier {
     required EmployeeShift shift,
     required ShiftPatrol patrol,
     required ShiftPatrolCheckpoint checkpoint,
+    String? note,
+    double? latitude,
+    double? longitude,
   }) => _runShiftPatrolAction(
     shift: shift,
     patrol: patrol,
@@ -951,8 +954,62 @@ class ScheduleController extends ChangeNotifier {
       shiftId: shift.id,
       patrol: patrol,
       checkpoint: checkpoint,
+      note: note,
+      latitude: latitude,
+      longitude: longitude,
     ),
     fallbackError: 'Unable to complete this checkpoint.',
+  );
+
+  Future<bool> skipShiftPatrolCheckpoint({
+    required EmployeeShift shift,
+    required ShiftPatrol patrol,
+    required ShiftPatrolCheckpoint checkpoint,
+    String? note,
+    double? latitude,
+    double? longitude,
+  }) => _runShiftPatrolAction(
+    shift: shift,
+    patrol: patrol,
+    action: () => _scheduleRepository.skipShiftPatrolCheckpoint(
+      shiftId: shift.id,
+      patrol: patrol,
+      checkpoint: checkpoint,
+      note: note,
+      latitude: latitude,
+      longitude: longitude,
+    ),
+    fallbackError: 'Unable to skip this checkpoint.',
+  );
+
+  Future<ShiftTaskAttachment> uploadShiftTaskPhoto({
+    required EmployeeShift shift,
+    required ShiftTask task,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+  }) => _scheduleRepository.uploadShiftTaskPhoto(
+    shiftId: shift.id,
+    taskId: task.id,
+    filePath: filePath,
+    fileName: fileName,
+    mimeType: mimeType,
+  );
+
+  Future<ShiftPatrolCheckpointAttachment> uploadShiftPatrolCheckpointPhoto({
+    required EmployeeShift shift,
+    required ShiftPatrol patrol,
+    required ShiftPatrolCheckpoint checkpoint,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+  }) => _scheduleRepository.uploadShiftPatrolCheckpointPhoto(
+    shiftId: shift.id,
+    patrolId: patrol.id,
+    checkpointId: checkpoint.id,
+    filePath: filePath,
+    fileName: fileName,
+    mimeType: mimeType,
   );
 
   Future<bool> completeShiftPatrol({
@@ -1076,6 +1133,9 @@ class ScheduleController extends ChangeNotifier {
     required EmployeeShift shift,
     required ShiftTask task,
     required bool completed,
+    String? note,
+    double? latitude,
+    double? longitude,
   }) async {
     if (
       _shiftTaskActionsLoading.contains(
@@ -1100,6 +1160,9 @@ class ScheduleController extends ChangeNotifier {
         shiftId: shift.id,
         task: task,
         completed: completed,
+        note: note,
+        latitude: latitude,
+        longitude: longitude,
       );
 
       final current =

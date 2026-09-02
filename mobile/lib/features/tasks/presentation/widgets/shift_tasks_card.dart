@@ -4,6 +4,7 @@ import '../../../../shared/theme/gc_colors.dart';
 import '../../../../shared/theme/gc_tokens.dart';
 import '../../../../shared/widgets/gc_badge.dart';
 import '../../../../shared/widgets/gc_card.dart';
+import '../../../../shared/widgets/execution_evidence_dialog.dart';
 import '../../../schedule/models/employee_shift.dart';
 import '../../../schedule/state/schedule_controller.dart';
 import '../../models/shift_task.dart';
@@ -192,35 +193,72 @@ class _ShiftTasksCardState
     );
   }
 
-  Future<void> _toggleTask(
-    ShiftTask task,
-  ) async {
-    final success =
-        await widget.controller
-            .setShiftTaskCompleted(
-      shift: widget.shift,
-      task: task,
-      completed: !task.isCompleted,
-    );
-
-    if (
-      !success ||
-      !mounted
-    ) {
+  Future<void> _toggleTask(ShiftTask task) async {
+    if (task.isCompleted) {
+      final success = await widget.controller.setShiftTaskCompleted(
+        shift: widget.shift,
+        task: task,
+        completed: false,
+      );
+      if (success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Task reopened.')),
+        );
+      }
       return;
     }
 
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
-      SnackBar(
-        content: Text(
-          task.isCompleted
-              ? 'Task reopened.'
-              : 'Task completed.',
+    ExecutionEvidenceResult? evidence;
+    if (task.hasExecutionRequirements) {
+      evidence = await showDialog<ExecutionEvidenceResult>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ExecutionEvidenceDialog(
+          title: 'Complete ${task.title}',
+          requireNote: task.requireNote,
+          requirePhoto: task.requirePhoto,
+          requireGps: task.requireGps,
         ),
-      ),
+      );
+      if (evidence == null || !mounted) return;
+
+      // Required photos are uploaded before completion so the backend can
+      // validate requirePhoto during the final transition.
+      if (evidence.photo != null) {
+        try {
+          final photo = evidence.photo!;
+          await widget.controller.uploadShiftTaskPhoto(
+            shift: widget.shift,
+            task: task,
+            filePath: photo.path,
+            fileName: photo.name,
+            mimeType: photo.mimeType ?? _imageMimeType(photo.name),
+          );
+        } catch (error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_friendlyError(error))),
+          );
+          return;
+        }
+      }
+    }
+
+    final success = await widget.controller.setShiftTaskCompleted(
+      shift: widget.shift,
+      task: task,
+      completed: true,
+      note: evidence?.note,
+      latitude: evidence?.latitude,
+      longitude: evidence?.longitude,
+    );
+
+    if (!success || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Task completed.')),
     );
   }
+
 }
 
 class _TaskRow extends StatelessWidget {
@@ -450,4 +488,19 @@ String _formatDue(
   );
 
   return '$date · $time';
+}
+
+
+String _imageMimeType(String fileName) {
+  final lower = fileName.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+String _friendlyError(Object error) {
+  final text = error.toString();
+  return text.startsWith('ApiException: ')
+      ? text.substring('ApiException: '.length)
+      : text;
 }

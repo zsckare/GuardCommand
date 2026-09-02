@@ -227,6 +227,27 @@ class _ShiftTasksHistoryCardState
                                 fontSize: 11,
                               ),
                             ),
+                            if (tasks[index].completionNote?.trim().isNotEmpty ?? false) ...[
+                              const SizedBox(height: GcTokens.spaceXs),
+                              Text(
+                                'Note: ${tasks[index].completionNote}',
+                                style: const TextStyle(
+                                  color: GcColors.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                            if (tasks[index].hasCompletionGps) ...[
+                              const SizedBox(height: GcTokens.spaceXs),
+                              Text(
+                                'GPS: ${tasks[index].completionLatitude!.toStringAsFixed(6)}, '
+                                '${tasks[index].completionLongitude!.toStringAsFixed(6)}',
+                                style: const TextStyle(
+                                  color: GcColors.textTertiary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

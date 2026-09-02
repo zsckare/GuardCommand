@@ -15,6 +15,7 @@ dependencies:
   open_filex: ^4.7.0
   file_picker: ^11.0.3
   image_picker: ^1.2.3
+  geolocator: ^14.0.2
   http_parser: ^4.1.2
   connectivity_plus: ^7.0.0
   drift: ^2.28.2

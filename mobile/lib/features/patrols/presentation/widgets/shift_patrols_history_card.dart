@@ -227,11 +227,15 @@ class _CheckpointHistoryRow extends StatelessWidget {
         Icon(
           checkpoint.isCompleted
               ? Icons.check_circle
-              : Icons.radio_button_unchecked,
+              : checkpoint.isSkipped
+                  ? Icons.skip_next
+                  : Icons.radio_button_unchecked,
           size: 20,
           color: checkpoint.isCompleted
               ? GcColors.successPrimary
-              : GcColors.textPlaceholder,
+              : checkpoint.isSkipped
+                  ? GcColors.warningPrimary
+                  : GcColors.textPlaceholder,
         ),
         const SizedBox(width: GcTokens.spaceSm),
         Expanded(
@@ -271,7 +275,28 @@ class _CheckpointHistoryRow extends StatelessWidget {
               if (checkpoint.completedAt != null) ...[
                 const SizedBox(height: GcTokens.spaceXs),
                 Text(
-                  'Completed ${_formatTimestamp(context, checkpoint.completedAt!)}',
+                  '${checkpoint.isSkipped ? 'Skipped' : 'Completed'} ${_formatTimestamp(context, checkpoint.completedAt!)}',
+                  style: const TextStyle(
+                    color: GcColors.textTertiary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              if (checkpoint.completionNote?.trim().isNotEmpty ?? false) ...[
+                const SizedBox(height: GcTokens.spaceXs),
+                Text(
+                  '${checkpoint.isSkipped ? 'Reason' : 'Note'}: ${checkpoint.completionNote}',
+                  style: const TextStyle(
+                    color: GcColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              if (checkpoint.hasCompletionGps) ...[
+                const SizedBox(height: GcTokens.spaceXs),
+                Text(
+                  'GPS: ${checkpoint.completionLatitude!.toStringAsFixed(6)}, '
+                  '${checkpoint.completionLongitude!.toStringAsFixed(6)}',
                   style: const TextStyle(
                     color: GcColors.textTertiary,
                     fontSize: 11,

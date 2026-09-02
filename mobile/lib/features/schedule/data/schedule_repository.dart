@@ -671,15 +671,40 @@ class ScheduleRepository {
         .toList(growable: false);
   }
 
-  /// Completes/reopens a Task online, with a durable offline fallback.
+  /// Completes/reopens a Task.
+  ///
+  /// Tasks with execution requirements are intentionally online-only because
+  /// photo evidence and server-side validation must remain atomic/authoritative.
+  /// Plain legacy Tasks keep the existing durable offline fallback.
   Future<ShiftTask> setShiftTaskCompleted({
     required String shiftId,
     required ShiftTask task,
     required bool completed,
+    String? note,
+    double? latitude,
+    double? longitude,
   }) async {
     final action = completed ? 'complete' : 'reopen';
     final path =
         '/api/v1/mobile/me/shifts/$shiftId/tasks/${task.id}/$action';
+    final requiresOnline = completed && task.hasExecutionRequirements;
+
+    Map<String, dynamic>? body;
+    if (completed) {
+      body = {
+        if (note?.trim().isNotEmpty ?? false) 'note': note!.trim(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      };
+    }
+
+    if (_connectivityController.isOffline && requiresOnline) {
+      throw const ApiException(
+        statusCode: 0,
+        message:
+            'This Task requires execution evidence and must be completed online.',
+      );
+    }
 
     if (_connectivityController.isOffline) {
       await _mutationQueue.enqueue(
@@ -698,12 +723,12 @@ class ScheduleRepository {
     }
 
     try {
-      final response = await _apiClient.post(path);
+      final response = await _apiClient.post(path, body: body);
       final updated = ShiftTask.fromJson(response);
       await _cacheTask(shiftId, updated);
       return updated;
     } on ApiException catch (error) {
-      if (error.statusCode != 0) rethrow;
+      if (error.statusCode != 0 || requiresOnline) rethrow;
 
       await _mutationQueue.enqueue(
         type: completed
@@ -719,6 +744,44 @@ class ScheduleRepository {
       await _cacheTask(shiftId, optimistic);
       return optimistic;
     }
+  }
+
+  /// Uploads Task photo evidence. Evidence uploads are online-only.
+  Future<ShiftTaskAttachment> uploadShiftTaskPhoto({
+    required String shiftId,
+    required String taskId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+  }) async {
+    if (_connectivityController.isOffline) {
+      throw const ApiException(
+        statusCode: 0,
+        message: 'Photo evidence must be uploaded while online.',
+      );
+    }
+
+    final response = await _apiClient.uploadFile(
+      '/api/v1/mobile/me/shifts/$shiftId/tasks/$taskId/attachments',
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+    );
+    return ShiftTaskAttachment.fromJson(response);
+  }
+
+  Future<List<ShiftTaskAttachment>> getShiftTaskPhotos({
+    required String shiftId,
+    required String taskId,
+  }) async {
+    final response = await _apiClient.getList(
+      '/api/v1/mobile/me/shifts/$shiftId/tasks/$taskId/attachments',
+    );
+    return response
+        .map((item) => ShiftTaskAttachment.fromJson(
+              item as Map<String, dynamic>,
+            ))
+        .toList(growable: false);
   }
 
   /// Records Clock In using the authoritative server time.
@@ -853,19 +916,115 @@ class ScheduleRepository {
     required String shiftId,
     required ShiftPatrol patrol,
     required ShiftPatrolCheckpoint checkpoint,
-  }) {
-    return _runQueueablePatrolMutation(
-      shiftId: shiftId,
-      patrol: patrol,
-      type: SyncOperationType.completePatrolCheckpoint,
-      entityId: checkpoint.id,
-      path:
-          '/api/v1/mobile/me/shifts/$shiftId/patrols/${patrol.id}/checkpoints/${checkpoint.id}/complete',
-      optimistic: () => _optimisticCompletedCheckpoint(
-        patrol,
-        checkpoint.id,
-      ),
+    String? note,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final path =
+        '/api/v1/mobile/me/shifts/$shiftId/patrols/${patrol.id}/checkpoints/${checkpoint.id}/complete';
+
+    if (checkpoint.hasExecutionRequirements && _connectivityController.isOffline) {
+      throw const ApiException(
+        statusCode: 0,
+        message:
+            'This checkpoint requires execution evidence and must be completed online.',
+      );
+    }
+
+    if (!checkpoint.hasExecutionRequirements) {
+      return _runQueueablePatrolMutation(
+        shiftId: shiftId,
+        patrol: patrol,
+        type: SyncOperationType.completePatrolCheckpoint,
+        entityId: checkpoint.id,
+        path: path,
+        optimistic: () => _optimisticCompletedCheckpoint(
+          patrol,
+          checkpoint.id,
+        ),
+      );
+    }
+
+    final response = await _apiClient.post(
+      path,
+      body: {
+        if (note?.trim().isNotEmpty ?? false) 'note': note!.trim(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      },
     );
+    final updated = ShiftPatrol.fromJson(response);
+    await _cachePatrol(shiftId, updated);
+    return updated;
+  }
+
+  /// Skips one checkpoint. Required checkpoints need a reason on the server.
+  Future<ShiftPatrol> skipShiftPatrolCheckpoint({
+    required String shiftId,
+    required ShiftPatrol patrol,
+    required ShiftPatrolCheckpoint checkpoint,
+    String? note,
+    double? latitude,
+    double? longitude,
+  }) async {
+    if (_connectivityController.isOffline) {
+      throw const ApiException(
+        statusCode: 0,
+        message: 'Skipping a Patrol checkpoint must be done online.',
+      );
+    }
+
+    final response = await _apiClient.post(
+      '/api/v1/mobile/me/shifts/$shiftId/patrols/${patrol.id}/checkpoints/${checkpoint.id}/skip',
+      body: {
+        if (note?.trim().isNotEmpty ?? false) 'note': note!.trim(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      },
+    );
+    final updated = ShiftPatrol.fromJson(response);
+    await _cachePatrol(shiftId, updated);
+    return updated;
+  }
+
+  Future<ShiftPatrolCheckpointAttachment> uploadShiftPatrolCheckpointPhoto({
+    required String shiftId,
+    required String patrolId,
+    required String checkpointId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+  }) async {
+    if (_connectivityController.isOffline) {
+      throw const ApiException(
+        statusCode: 0,
+        message: 'Photo evidence must be uploaded while online.',
+      );
+    }
+
+    final response = await _apiClient.uploadFile(
+      '/api/v1/mobile/me/shifts/$shiftId/patrols/$patrolId/checkpoints/$checkpointId/attachments',
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+    );
+    return ShiftPatrolCheckpointAttachment.fromJson(response);
+  }
+
+  Future<List<ShiftPatrolCheckpointAttachment>>
+      getShiftPatrolCheckpointPhotos({
+    required String shiftId,
+    required String patrolId,
+    required String checkpointId,
+  }) async {
+    final response = await _apiClient.getList(
+      '/api/v1/mobile/me/shifts/$shiftId/patrols/$patrolId/checkpoints/$checkpointId/attachments',
+    );
+    return response
+        .map((item) => ShiftPatrolCheckpointAttachment.fromJson(
+              item as Map<String, dynamic>,
+            ))
+        .toList(growable: false);
   }
 
   Future<ShiftPatrol> completeShiftPatrol({
@@ -1236,10 +1395,17 @@ class ScheduleRepository {
       instructions: value.instructions,
       sortOrder: value.sortOrder,
       dueAt: value.dueAt,
+      required: value.required,
+      requireNote: value.requireNote,
+      requirePhoto: value.requirePhoto,
+      requireGps: value.requireGps,
       status: completed ? ShiftTaskStatus.completed : ShiftTaskStatus.pending,
       completedAt: completed ? now : null,
       completedByEmployeeId:
           completed ? value.completedByEmployeeId : null,
+      completionNote: completed ? value.completionNote : null,
+      completionLatitude: completed ? value.completionLatitude : null,
+      completionLongitude: completed ? value.completionLongitude : null,
       createdAt: value.createdAt,
       updatedAt: now,
     );
@@ -1276,8 +1442,14 @@ class ScheduleRepository {
         instructions: checkpoint.instructions,
         sortOrder: checkpoint.sortOrder,
         required: checkpoint.required,
+        requireNote: checkpoint.requireNote,
+        requirePhoto: checkpoint.requirePhoto,
+        requireGps: checkpoint.requireGps,
         status: ShiftPatrolCheckpointStatus.completed,
         completedAt: now,
+        completionNote: checkpoint.completionNote,
+        completionLatitude: checkpoint.completionLatitude,
+        completionLongitude: checkpoint.completionLongitude,
       );
     }).toList(growable: false);
 

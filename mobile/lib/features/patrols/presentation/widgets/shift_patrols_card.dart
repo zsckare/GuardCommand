@@ -5,6 +5,7 @@ import '../../../../shared/theme/gc_tokens.dart';
 import '../../../../shared/widgets/gc_badge.dart';
 import '../../../../shared/widgets/gc_button.dart';
 import '../../../../shared/widgets/gc_card.dart';
+import '../../../../shared/widgets/execution_evidence_dialog.dart';
 import '../../../schedule/models/employee_shift.dart';
 import '../../../schedule/state/schedule_controller.dart';
 import '../../models/shift_patrol.dart';
@@ -178,6 +179,9 @@ class _PatrolSection extends StatelessWidget {
               onComplete: () => _completeCheckpoint(
                 context, patrol.checkpoints[i],
               ),
+              onSkip: () => _skipCheckpoint(
+                context, patrol.checkpoints[i],
+              ),
             ),
             if (i < patrol.checkpoints.length - 1)
               const SizedBox(height: GcTokens.spaceMd),
@@ -185,7 +189,7 @@ class _PatrolSection extends StatelessWidget {
           if (patrol.status.isInProgress) ...[
             const SizedBox(height: GcTokens.spaceLg),
             Text(
-              '${patrol.completedRequiredCheckpointCount}/${patrol.requiredCheckpointCount} required checkpoints completed',
+              '${patrol.resolvedRequiredCheckpointCount}/${patrol.requiredCheckpointCount} required checkpoints resolved',
               style: const TextStyle(
                 color: GcColors.textTertiary, fontSize: 12,
               ),
@@ -229,13 +233,89 @@ class _PatrolSection extends StatelessWidget {
     BuildContext context,
     ShiftPatrolCheckpoint checkpoint,
   ) async {
-    if (checkpoint.isCompleted) return;
+    if (checkpoint.isResolved) return;
+
+    ExecutionEvidenceResult? evidence;
+    if (checkpoint.hasExecutionRequirements) {
+      evidence = await showDialog<ExecutionEvidenceResult>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ExecutionEvidenceDialog(
+          title: 'Complete ${checkpoint.name}',
+          requireNote: checkpoint.requireNote,
+          requirePhoto: checkpoint.requirePhoto,
+          requireGps: checkpoint.requireGps,
+        ),
+      );
+      if (evidence == null || !context.mounted) return;
+
+      if (evidence.photo != null) {
+        try {
+          final photo = evidence.photo!;
+          await controller.uploadShiftPatrolCheckpointPhoto(
+            shift: shift,
+            patrol: patrol,
+            checkpoint: checkpoint,
+            filePath: photo.path,
+            fileName: photo.name,
+            mimeType: photo.mimeType ?? _imageMimeType(photo.name),
+          );
+        } catch (error) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_friendlyError(error))),
+          );
+          return;
+        }
+      }
+    }
+
     final ok = await controller.completeShiftPatrolCheckpoint(
-      shift: shift, patrol: patrol, checkpoint: checkpoint,
+      shift: shift,
+      patrol: patrol,
+      checkpoint: checkpoint,
+      note: evidence?.note,
+      latitude: evidence?.latitude,
+      longitude: evidence?.longitude,
     );
     if (ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checkpoint completed.')),
+      );
+    }
+  }
+
+  Future<void> _skipCheckpoint(
+    BuildContext context,
+    ShiftPatrolCheckpoint checkpoint,
+  ) async {
+    if (checkpoint.isResolved) return;
+
+    final evidence = await showDialog<ExecutionEvidenceResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ExecutionEvidenceDialog(
+        title: 'Skip ${checkpoint.name}',
+        requireNote: false,
+        requirePhoto: false,
+        requireGps: false,
+        noteLabel: 'Reason',
+        noteRequiredOverride: checkpoint.required,
+      ),
+    );
+    if (evidence == null || !context.mounted) return;
+
+    final ok = await controller.skipShiftPatrolCheckpoint(
+      shift: shift,
+      patrol: patrol,
+      checkpoint: checkpoint,
+      note: evidence.note,
+      latitude: evidence.latitude,
+      longitude: evidence.longitude,
+    );
+    if (ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Checkpoint skipped.')),
       );
     }
   }
@@ -257,18 +337,21 @@ class _CheckpointRow extends StatelessWidget {
     required this.checkpoint,
     required this.enabled,
     required this.onComplete,
+    required this.onSkip,
   });
 
   final ShiftPatrolCheckpoint checkpoint;
   final bool enabled;
   final VoidCallback onComplete;
+  final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Checkbox(
-        value: checkpoint.isCompleted,
-        onChanged: checkpoint.isCompleted || !enabled
+        value: checkpoint.isResolved,
+        tristate: false,
+        onChanged: checkpoint.isResolved || !enabled
             ? null
             : (_) => onComplete(),
       ),
@@ -301,6 +384,45 @@ class _CheckpointRow extends StatelessWidget {
                   color: GcColors.textSecondary, fontSize: 12, height: 1.4,
                 )),
               ),
+            if (checkpoint.hasExecutionRequirements) ...[
+              const SizedBox(height: GcTokens.spaceXs),
+              Wrap(
+                spacing: GcTokens.spaceSm,
+                children: [
+                  if (checkpoint.requireNote)
+                    const Text('Note required', style: TextStyle(
+                      color: GcColors.textTertiary, fontSize: 11,
+                    )),
+                  if (checkpoint.requirePhoto)
+                    const Text('Photo required', style: TextStyle(
+                      color: GcColors.textTertiary, fontSize: 11,
+                    )),
+                  if (checkpoint.requireGps)
+                    const Text('GPS required', style: TextStyle(
+                      color: GcColors.textTertiary, fontSize: 11,
+                    )),
+                ],
+              ),
+            ],
+            if (checkpoint.isSkipped) ...[
+              const SizedBox(height: GcTokens.spaceXs),
+              Text(
+                'Skipped${checkpoint.completionNote == null ? '' : ': ${checkpoint.completionNote}'}',
+                style: const TextStyle(
+                  color: GcColors.warningPrimary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (enabled && !checkpoint.isResolved) ...[
+              const SizedBox(height: GcTokens.spaceSm),
+              TextButton.icon(
+                onPressed: onSkip,
+                icon: const Icon(Icons.skip_next_outlined, size: 16),
+                label: const Text('Skip checkpoint'),
+              ),
+            ],
           ],
         ),
       )),
@@ -365,4 +487,19 @@ String _formatTimestamp(BuildContext context, DateTime value) {
     TimeOfDay.fromDateTime(local),
   );
   return '$date · $time';
+}
+
+
+String _imageMimeType(String fileName) {
+  final lower = fileName.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+String _friendlyError(Object error) {
+  final text = error.toString();
+  return text.startsWith('ApiException: ')
+      ? text.substring('ApiException: '.length)
+      : text;
 }
