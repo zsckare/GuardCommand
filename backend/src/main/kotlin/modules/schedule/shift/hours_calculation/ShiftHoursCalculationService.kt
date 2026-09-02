@@ -99,6 +99,159 @@ class ShiftHoursCalculationService(
     }
 
     /**
+     * Captures surviving anchors for every Employee/week scope that will lose one
+     * or more Shifts during a bulk mutation such as Shift Series replacement.
+     *
+     * Captura anchors sobrevivientes para cada scope Employee/semana que perderá
+     * uno o más Shifts durante una mutación masiva como reemplazar una Shift Series.
+     *
+     * Anchors that are themselves part of the removal set are intentionally
+     * ignored because they will no longer be valid calculation targets afterward.
+     *
+     * Los anchors que también forman parte del set eliminado se ignoran porque
+     * dejarán de ser targets válidos después de la mutación.
+     */
+    suspend fun capturePreviousScopes(
+        companyId: UUID,
+        employeeIdsByShiftId: Map<UUID, UUID?>,
+    ): List<ShiftHoursPreviousCalculationScope> {
+        if (employeeIdsByShiftId.isEmpty()) {
+            return emptyList()
+        }
+
+        val removedShiftIds =
+            employeeIdsByShiftId.keys
+
+        val scopes =
+            linkedMapOf<UUID, ShiftHoursPreviousCalculationScope>()
+
+        for ((shiftId, employeeId) in employeeIdsByShiftId) {
+            if (employeeId == null) {
+                continue
+            }
+
+            val affected =
+                repository.findShiftsToCalculate(
+                    companyId = companyId,
+                    shiftId = shiftId,
+                    previousEmployeeId = employeeId,
+                    currentEmployeeId = employeeId,
+                )
+
+            val anchor =
+                affected.firstOrNull {
+                    it.shiftId !in removedShiftIds &&
+                            it.employeeId == employeeId
+                }
+                    ?: continue
+
+            scopes.putIfAbsent(
+                anchor.shiftId,
+                ShiftHoursPreviousCalculationScope(
+                    anchorShiftId = anchor.shiftId,
+                    employeeId = employeeId,
+                ),
+            )
+        }
+
+        return scopes.values.toList()
+    }
+
+    /**
+     * Recalculates a Shift Series creation/replacement after the Schedule
+     * transaction has committed.
+     *
+     * Recalcula una creación/reemplazo de Shift Series después de que la
+     * transacción de Schedule haya terminado.
+     *
+     * Cancelled Shifts are excluded by the calculation query, so their stale
+     * unprocessed Payroll/Billing persistence must be explicitly removed first.
+     * Processed periods remain protected by the persistence repository/DB rules.
+     *
+     * Los Shifts cancelados son excluidos por el query de cálculo, por lo que su
+     * persistencia Payroll/Billing no procesada debe limpiarse explícitamente.
+     * Los períodos procesados siguen protegidos por repository/DB.
+     */
+    suspend fun recalculateSeriesMutation(
+        companyId: UUID,
+        cancelledShiftIds: Set<UUID> = emptySet(),
+        createdEmployeeIdsByShiftId: Map<UUID, UUID?> = emptyMap(),
+        previousScopes: List<ShiftHoursPreviousCalculationScope> = emptyList(),
+    ) {
+        if (cancelledShiftIds.isNotEmpty()) {
+            persistenceRepository.persistAffectedSet(
+                affectedShiftIds = cancelledShiftIds,
+                timelines = setOf(
+                    ShiftHoursCalculationTimeline.PAYROLL,
+                    ShiftHoursCalculationTimeline.BILLING,
+                ),
+                calculations = emptyList(),
+            )
+        }
+
+        previousScopes
+            .distinctBy { it.anchorShiftId }
+            .forEach { scope ->
+                recalculatePayrollAndBilling(
+                    companyId = companyId,
+                    shiftId = scope.anchorShiftId,
+                    previousEmployeeId = scope.employeeId,
+                    currentEmployeeId = scope.employeeId,
+                )
+            }
+
+        createdEmployeeIdsByShiftId
+            .forEach { (shiftId, employeeId) ->
+                recalculatePayrollAndBilling(
+                    companyId = companyId,
+                    shiftId = shiftId,
+                    previousEmployeeId = employeeId,
+                    currentEmployeeId = employeeId,
+                )
+            }
+    }
+
+    /**
+     * Handles one Shift cancellation after the Schedule transaction commits.
+     *
+     * Maneja la cancelación de un Shift después de que la transacción de
+     * Schedule haya terminado.
+     *
+     * The cancelled Shift no longer participates in calculation, so its stale
+     * unprocessed Payroll/Billing persistence is removed explicitly. If another
+     * Shift remains in the old Employee/week scope, that anchor is recalculated
+     * so accumulated Daily/Weekly/Seventh-Day hours are corrected.
+     *
+     * El Shift cancelado deja de participar en el cálculo, por lo que su
+     * persistencia Payroll/Billing no procesada se elimina explícitamente. Si
+     * queda otro Shift en el scope Employee/semana anterior, ese anchor se
+     * recalcula para corregir acumulados Daily/Weekly/Seventh-Day.
+     */
+    suspend fun recalculateCancellation(
+        companyId: UUID,
+        cancelledShiftId: UUID,
+        previousScope: ShiftHoursPreviousCalculationScope?,
+    ) {
+        persistenceRepository.persistAffectedSet(
+            affectedShiftIds = setOf(cancelledShiftId),
+            timelines = setOf(
+                ShiftHoursCalculationTimeline.PAYROLL,
+                ShiftHoursCalculationTimeline.BILLING,
+            ),
+            calculations = emptyList(),
+        )
+
+        if (previousScope != null) {
+            recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = previousScope.anchorShiftId,
+                previousEmployeeId = previousScope.employeeId,
+                currentEmployeeId = previousScope.employeeId,
+            )
+        }
+    }
+
+    /**
      * Recalculates and persists Payroll and Billing for one Shift mutation.
      *
      * Recalcula y persiste Payroll y Billing para una mutación de Shift.

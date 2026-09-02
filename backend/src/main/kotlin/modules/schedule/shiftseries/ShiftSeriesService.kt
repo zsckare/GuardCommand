@@ -14,6 +14,7 @@ import com.modules.schedule.shift.ShiftDetails
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftPublicationStatus
 import com.modules.schedule.shift.ShiftRepository
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import com.modules.schedule.shift.toResponse
 import com.modules.schedule.week.ScheduleWeekStateService
 import com.modules.site.SiteRepository
@@ -57,7 +58,38 @@ class ShiftSeriesService(
 
     private val weekStateService:
     ScheduleWeekStateService,
+
+    private val shiftHoursCalculationService:
+    ShiftHoursCalculationService,
 ) {
+
+    suspend fun get(
+        companyId: UUID,
+        seriesId: UUID,
+    ): ShiftSeriesResponse {
+
+        val series =
+            seriesRepository
+                .findById(
+                    companyId =
+                        companyId,
+
+                    id =
+                        seriesId,
+                )
+                ?: throw ValidationException(
+                    message =
+                        "Shift Series not found.",
+
+                    details =
+                        mapOf(
+                            "shiftSeriesId" to
+                                    "not_found",
+                        ),
+                )
+
+        return series.toResponse()
+    }
 
     suspend fun preview(
         companyId: UUID,
@@ -156,7 +188,7 @@ class ShiftSeriesService(
                     }
                 }
 
-        return dbQuery {
+        val result = dbQuery {
 
             /*
              * Re-check schedule conflicts inside the
@@ -376,6 +408,18 @@ class ShiftSeriesService(
                 warnings = warnings,
             )
         }
+
+        shiftHoursCalculationService
+            .recalculateSeriesMutation(
+                companyId = companyId,
+                createdEmployeeIdsByShiftId =
+                    result.shifts.associate { details ->
+                        details.shift.id to
+                                details.shift.employeeId
+                    },
+            )
+
+        return result
     }
 
 
@@ -500,7 +544,34 @@ class ShiftSeriesService(
                     }
                 }
 
-        return dbQuery {
+        /*
+         * Capture the old Employee/week scopes BEFORE the future Shifts are
+         * cancelled. Cancelled Shifts are intentionally excluded from the hours
+         * calculation query and therefore cannot be used as targets afterward.
+         *
+         * Captura los scopes Employee/semana anteriores ANTES de cancelar los
+         * Shifts futuros. Los Shifts cancelados se excluyen del query de cálculo
+         * y ya no pueden usarse como targets después.
+         */
+        val shiftsBeforeMutation =
+            shiftRepository.findActiveBySeriesFrom(
+                companyId = companyId,
+                shiftSeriesId = seriesId,
+                from = context.effectiveDate.atStartOfDay(),
+            )
+
+        val previousScopes =
+            shiftHoursCalculationService
+                .capturePreviousScopes(
+                    companyId = companyId,
+                    employeeIdsByShiftId =
+                        shiftsBeforeMutation.associate {
+                                shift ->
+                            shift.id to shift.employeeId
+                        },
+                )
+
+        val result = dbQuery {
 
             val selectedShift =
                 shiftRepository
@@ -860,26 +931,24 @@ class ShiftSeriesService(
                     warnings,
             )
         }
-    }
-    suspend fun get(
-        companyId: UUID,
-        seriesId: UUID,
-    ): ShiftSeriesResponse {
 
-        val series =
-            seriesRepository
-                .findById(
-                    companyId = companyId,
-                    id = seriesId,
-                )
-                ?: throw ValidationException(
-                    message = "Shift Series not found.",
-                    details = mapOf(
-                        "shiftSeriesId" to "not_found",
-                    ),
-                )
+        shiftHoursCalculationService
+            .recalculateSeriesMutation(
+                companyId = companyId,
+                cancelledShiftIds =
+                    result.cancelledShifts
+                        .mapTo(linkedSetOf()) {
+                            it.id
+                        },
+                createdEmployeeIdsByShiftId =
+                    result.shifts.associate { details ->
+                        details.shift.id to
+                                details.shift.employeeId
+                    },
+                previousScopes = previousScopes,
+            )
 
-        return series.toResponse()
+        return result
     }
 
     private suspend fun resolveFutureContext(

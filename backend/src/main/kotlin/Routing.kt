@@ -978,6 +978,7 @@ fun Application.configureRouting() {
 
             weekStateService =
                 scheduleWeekStateService,
+            shiftHoursCalculationService = shiftHoursCalculationService
         )
 
     val scheduleRealtimeAuthenticator =

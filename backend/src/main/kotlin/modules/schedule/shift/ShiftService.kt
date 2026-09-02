@@ -841,6 +841,23 @@ class ShiftService(
             throwConcurrencyException()
         }
 
+        /*
+         * Capture another Shift from the current Employee/week before this
+         * Shift becomes CANCELLED. Cancelled Shifts are excluded from the hours
+         * calculation query and therefore cannot be used as targets afterward.
+         *
+         * Captura otro Shift del Employee/semana actual antes de que este Shift
+         * pase a CANCELLED. Los Shifts cancelados son excluidos del query de
+         * cálculo y ya no pueden usarse como targets después.
+         */
+        val previousCalculationScope =
+            shiftHoursCalculationService
+                .capturePreviousScope(
+                    companyId = companyId,
+                    shiftId = current.id,
+                    employeeId = current.employeeId,
+                )
+
         val cancelled =
             dbQuery {
                 shiftRepository
@@ -865,6 +882,13 @@ class ShiftService(
                 .findAllByShift(
                     shiftId = id,
                 )
+
+        shiftHoursCalculationService
+            .recalculateCancellation(
+                companyId = companyId,
+                cancelledShiftId = cancelled.id,
+                previousScope = previousCalculationScope,
+            )
 
         return ShiftDetails(
             shift = cancelled,
