@@ -7,6 +7,7 @@ import com.modules.schedule.shift.hours_calculation.model.ShiftHoursAccumulation
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursAccumulationSnapshot
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationContext
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationInput
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationPeriodResult
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationResult
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationTimeline
 import com.modules.schedule.shift.hours_calculation.model.ShiftHoursDailyAccumulationSnapshot
@@ -135,6 +136,14 @@ class ShiftHoursCalculationEngine(
             val dailyBefore = dailyAccumulator.snapshot()
             val weeklyBefore = weeklyAccumulator.snapshot()
 
+            builder.capturePeriodBefore(
+                calculationDayStartUtc = item.calculationDayStartUtc,
+                operationalWeekStartUtc = item.operationalWeekStartUtc,
+                interval = item.interval,
+                dailySnapshot = dailyBefore,
+                weeklySnapshot = weeklyBefore,
+            )
+
             builder.captureDailyBefore(item.calculationDayStartUtc, dailyBefore)
             builder.captureWeeklyBefore(item.operationalWeekStartUtc, weeklyBefore)
 
@@ -168,6 +177,12 @@ class ShiftHoursCalculationEngine(
             )
 
             builder.segments += holidayResult.segments
+            builder.capturePeriodSegments(
+                calculationDayStartUtc = item.calculationDayStartUtc,
+                operationalWeekStartUtc = item.operationalWeekStartUtc,
+                interval = item.interval,
+                segments = holidayResult.segments,
+            )
 
             addEligibleInterval(dailyAccumulator, item.interval)
             addEligibleInterval(weeklyAccumulator, item.interval)
@@ -176,8 +191,18 @@ class ShiftHoursCalculationEngine(
                 seventhAccumulator.add(item.calculationDayStartUtc)
             }
 
-            builder.captureDailyAfter(item.calculationDayStartUtc, dailyAccumulator.snapshot())
-            builder.captureWeeklyAfter(item.operationalWeekStartUtc, weeklyAccumulator.snapshot())
+            val dailyAfter = dailyAccumulator.snapshot()
+            val weeklyAfter = weeklyAccumulator.snapshot()
+
+            builder.captureDailyAfter(item.calculationDayStartUtc, dailyAfter)
+            builder.captureWeeklyAfter(item.operationalWeekStartUtc, weeklyAfter)
+            builder.capturePeriodAfter(
+                calculationDayStartUtc = item.calculationDayStartUtc,
+                operationalWeekStartUtc = item.operationalWeekStartUtc,
+                interval = item.interval,
+                dailySnapshot = dailyAfter,
+                weeklySnapshot = weeklyAfter,
+            )
         }
 
         return prepared.map { preparedShift ->
@@ -229,6 +254,12 @@ class ShiftHoursCalculationEngine(
             inputResult = dailyResult,
         )
         builder.segments += holidayResult.segments
+        builder.captureUnassignedPeriod(
+            calculationDayStartUtc = item.calculationDayStartUtc,
+            operationalWeekStartUtc = item.operationalWeekStartUtc,
+            interval = item.interval,
+            segments = holidayResult.segments,
+        )
     }
 
     private fun addEligibleInterval(
@@ -247,9 +278,16 @@ class ShiftHoursCalculationEngine(
         timeline: ShiftHoursCalculationTimeline,
     ): Instant? =
         when (timeline) {
-            ShiftHoursCalculationTimeline.SCHEDULED -> shift.scheduledStartUtc
-            ShiftHoursCalculationTimeline.PAYROLL -> shift.payrollClockInUtc
-            ShiftHoursCalculationTimeline.BILLING -> shift.billingClockInUtc
+            ShiftHoursCalculationTimeline.SCHEDULED ->
+                shift.scheduledStartUtc
+
+            ShiftHoursCalculationTimeline.PAYROLL ->
+                shift.payrollClockInUtc
+                    ?: shift.scheduledStartUtc
+
+            ShiftHoursCalculationTimeline.BILLING ->
+                shift.billingClockInUtc
+                    ?: shift.scheduledStartUtc
         }
 
     private data class PreparedShift(
@@ -283,6 +321,85 @@ class ShiftHoursCalculationEngine(
         val segments = mutableListOf<ShiftHoursSegment>()
         private val daily = linkedMapOf<Instant, MutableSnapshot>()
         private val weekly = linkedMapOf<Instant, MutableSnapshot>()
+        private val periods = linkedMapOf<PeriodKey, MutablePeriod>()
+
+        fun capturePeriodBefore(
+            calculationDayStartUtc: Instant,
+            operationalWeekStartUtc: Instant,
+            interval: ShiftHoursAccumulationInterval,
+            dailySnapshot: ShiftHoursAccumulationSnapshot,
+            weeklySnapshot: ShiftHoursAccumulationSnapshot,
+        ) {
+            val key = PeriodKey(calculationDayStartUtc, operationalWeekStartUtc)
+            periods.getOrPut(key) {
+                MutablePeriod(
+                    startUtc = interval.startUtc,
+                    endUtc = interval.endUtc,
+                    dailyBefore = dailySnapshot,
+                    dailyAfter = dailySnapshot,
+                    weeklyBefore = weeklySnapshot,
+                    weeklyAfter = weeklySnapshot,
+                )
+            }.expandTo(interval)
+        }
+
+        fun capturePeriodSegments(
+            calculationDayStartUtc: Instant,
+            operationalWeekStartUtc: Instant,
+            interval: ShiftHoursAccumulationInterval,
+            segments: List<ShiftHoursSegment>,
+        ) {
+            val key = PeriodKey(calculationDayStartUtc, operationalWeekStartUtc)
+            val period = requireNotNull(periods[key]) {
+                "Calculation period must be initialized before segments are captured."
+            }
+            period.expandTo(interval)
+            period.segments += segments
+        }
+
+        fun capturePeriodAfter(
+            calculationDayStartUtc: Instant,
+            operationalWeekStartUtc: Instant,
+            interval: ShiftHoursAccumulationInterval,
+            dailySnapshot: ShiftHoursAccumulationSnapshot,
+            weeklySnapshot: ShiftHoursAccumulationSnapshot,
+        ) {
+            val key = PeriodKey(calculationDayStartUtc, operationalWeekStartUtc)
+            val period = requireNotNull(periods[key]) {
+                "Calculation period must be initialized before its after snapshot is captured."
+            }
+            period.expandTo(interval)
+            period.dailyAfter = dailySnapshot
+            period.weeklyAfter = weeklySnapshot
+        }
+
+        /**
+         * Unassigned Shifts do not participate in employee accumulators, but
+         * they still need a persistable temporal period.
+         *
+         * Los Shifts sin Employee no participan en acumuladores del empleado,
+         * pero aun necesitan un período temporal persistible.
+         */
+        fun captureUnassignedPeriod(
+            calculationDayStartUtc: Instant,
+            operationalWeekStartUtc: Instant,
+            interval: ShiftHoursAccumulationInterval,
+            segments: List<ShiftHoursSegment>,
+        ) {
+            val key = PeriodKey(calculationDayStartUtc, operationalWeekStartUtc)
+            val period = periods.getOrPut(key) {
+                MutablePeriod(
+                    startUtc = interval.startUtc,
+                    endUtc = interval.endUtc,
+                    dailyBefore = ShiftHoursAccumulationSnapshot.EMPTY,
+                    dailyAfter = ShiftHoursAccumulationSnapshot.EMPTY,
+                    weeklyBefore = ShiftHoursAccumulationSnapshot.EMPTY,
+                    weeklyAfter = ShiftHoursAccumulationSnapshot.EMPTY,
+                )
+            }
+            period.expandTo(interval)
+            period.segments += segments
+        }
 
         fun captureDailyBefore(day: Instant, snapshot: ShiftHoursAccumulationSnapshot) {
             daily.getOrPut(day) { MutableSnapshot(snapshot, snapshot) }
@@ -315,10 +432,34 @@ class ShiftHoursCalculationEngine(
                     after = state.after,
                 )
             }
+            val periodResults = periods
+                .entries
+                .sortedWith(
+                    compareBy(
+                        { it.value.startUtc },
+                        { it.key.calculationDayStartUtc },
+                        { it.key.operationalWeekStartUtc },
+                    )
+                )
+                .mapIndexed { index, (key, state) ->
+                    ShiftHoursCalculationPeriodResult(
+                        sequence = index,
+                        calculationDayStartUtc = key.calculationDayStartUtc,
+                        operationalWeekStartUtc = key.operationalWeekStartUtc,
+                        startUtc = state.startUtc,
+                        endUtc = state.endUtc,
+                        segments = mergeAdjacent(state.segments.sortedBy { it.start }),
+                        dailyBefore = state.dailyBefore,
+                        dailyAfter = state.dailyAfter,
+                        weeklyBefore = state.weeklyBefore,
+                        weeklyAfter = state.weeklyAfter,
+                    )
+                }
 
             return ShiftHoursCalculationResult(
                 shiftId = shift.shiftId,
                 segments = mergeAdjacent(segments.sortedBy { it.start }),
+                periods = periodResults,
                 dailyAccumulations = dailySnapshots,
                 weeklyAccumulations = weeklySnapshots,
                 dailyAccumulationBefore =
@@ -352,6 +493,26 @@ class ShiftHoursCalculationEngine(
                 } else output += current
             }
             return output
+        }
+    }
+
+    private data class PeriodKey(
+        val calculationDayStartUtc: Instant,
+        val operationalWeekStartUtc: Instant,
+    )
+
+    private data class MutablePeriod(
+        var startUtc: Instant,
+        var endUtc: Instant,
+        val dailyBefore: ShiftHoursAccumulationSnapshot,
+        var dailyAfter: ShiftHoursAccumulationSnapshot,
+        val weeklyBefore: ShiftHoursAccumulationSnapshot,
+        var weeklyAfter: ShiftHoursAccumulationSnapshot,
+        val segments: MutableList<ShiftHoursSegment> = mutableListOf(),
+    ) {
+        fun expandTo(interval: ShiftHoursAccumulationInterval) {
+            if (interval.startUtc < startUtc) startUtc = interval.startUtc
+            if (interval.endUtc > endUtc) endUtc = interval.endUtc
         }
     }
 

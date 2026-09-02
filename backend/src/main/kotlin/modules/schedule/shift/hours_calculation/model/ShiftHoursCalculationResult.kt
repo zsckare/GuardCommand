@@ -10,6 +10,7 @@ import java.util.UUID
 data class ShiftHoursCalculationResult(
     val shiftId: UUID,
     val segments: List<ShiftHoursSegment>,
+    val periods: List<ShiftHoursCalculationPeriodResult> = emptyList(),
     val dailyAccumulations: List<ShiftHoursDailyAccumulationSnapshot> = emptyList(),
     val weeklyAccumulations: List<ShiftHoursWeeklyAccumulationSnapshot> = emptyList(),
     val dailyAccumulationBefore: ShiftHoursAccumulationSnapshot = ShiftHoursAccumulationSnapshot.EMPTY,

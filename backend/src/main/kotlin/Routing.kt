@@ -125,9 +125,9 @@ import com.modules.schedule.shift.ShiftRepository
 import com.modules.schedule.shift.ShiftService
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationConsoleLogger
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationEngine
-import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRepository
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRunner
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRepository
 import com.modules.schedule.shift.shiftRoutes
 import com.modules.schedule.shiftseries.ShiftSeriesRepository
 import com.modules.schedule.shiftseries.ShiftSeriesService

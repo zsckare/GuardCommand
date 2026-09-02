@@ -73,25 +73,63 @@ class ShiftHoursCalculationSliceProvider {
                 )
 
             ShiftHoursCalculationTimeline.PAYROLL ->
-                TimelineMetadata(
-                    dayStart = requireNotNull(shift.payrollDayStartUtc) {
-                        "Payroll day start is required when Payroll clocks exist."
-                    },
-                    dayBoundaries = shift.payrollDayBoundariesUtc,
-                    weekBoundaries = shift.payrollWeekBoundariesUtc,
-                    splitDay = shift.payrollSplitDay,
-                )
+                if (
+                    shift.payrollClockInUtc != null &&
+                    shift.payrollClockOutUtc != null
+                ) {
+                    TimelineMetadata(
+                        dayStart = requireNotNull(shift.payrollDayStartUtc) {
+                            "Payroll day start is required when Payroll clocks exist."
+                        },
+                        dayBoundaries = shift.payrollDayBoundariesUtc,
+                        weekBoundaries = shift.payrollWeekBoundariesUtc,
+                        splitDay = shift.payrollSplitDay,
+                    )
+                } else {
+                    projectedMetadata(
+                        shift = shift,
+                        splitDay = shift.payrollSplitDay,
+                    )
+                }
 
             ShiftHoursCalculationTimeline.BILLING ->
-                TimelineMetadata(
-                    dayStart = requireNotNull(shift.billingDayStartUtc) {
-                        "Billing day start is required when Billing clocks exist."
-                    },
-                    dayBoundaries = shift.billingDayBoundariesUtc,
-                    weekBoundaries = shift.billingWeekBoundariesUtc,
-                    splitDay = shift.billingSplitDay,
-                )
+                if (
+                    shift.billingClockInUtc != null &&
+                    shift.billingClockOutUtc != null
+                ) {
+                    TimelineMetadata(
+                        dayStart = requireNotNull(shift.billingDayStartUtc) {
+                            "Billing day start is required when Billing clocks exist."
+                        },
+                        dayBoundaries = shift.billingDayBoundariesUtc,
+                        weekBoundaries = shift.billingWeekBoundariesUtc,
+                        splitDay = shift.billingSplitDay,
+                    )
+                } else {
+                    projectedMetadata(
+                        shift = shift,
+                        splitDay = shift.billingSplitDay,
+                    )
+                }
         }
+
+    /**
+     * Projected Payroll/Billing uses Scheduled UTC boundaries already resolved
+     * by PostgreSQL. Kotlin does not reconstruct local-midnight or week starts.
+     *
+     * Payroll/Billing proyectado usa fronteras UTC Scheduled ya resueltas por
+     * PostgreSQL. Kotlin no reconstruye medianoches locales ni inicios de semana.
+     */
+    private fun projectedMetadata(
+        shift: ShiftHoursCalculationInput,
+        splitDay: Boolean,
+    ): TimelineMetadata =
+        TimelineMetadata(
+            dayStart = shift.scheduledDayStartUtc,
+            dayBoundaries = shift.scheduledDayBoundariesUtc,
+            weekBoundaries = shift.scheduledWeekBoundariesUtc,
+            splitDay = splitDay,
+        )
 
     private fun split(
         interval: ShiftHoursAccumulationInterval,

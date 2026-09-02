@@ -28,21 +28,75 @@ class ShiftHoursTimelineIntervalProvider {
                 resolveScheduled(shift)
 
             ShiftHoursCalculationTimeline.PAYROLL ->
-                resolveActualTimeline(
-                    shift = shift,
-                    timelineStart = shift.payrollClockInUtc,
-                    timelineEnd = shift.payrollClockOutUtc,
-                    treatment = { it.payrollTreatment },
-                )
+                resolvePayroll(shift)
 
             ShiftHoursCalculationTimeline.BILLING ->
-                resolveActualTimeline(
-                    shift = shift,
-                    timelineStart = shift.billingClockInUtc,
-                    timelineEnd = shift.billingClockOutUtc,
-                    treatment = { it.billingTreatment },
-                )
+                resolveBilling(shift)
         }
+
+    /**
+     * Payroll remains an explicit timeline even while it is projected.
+     * Scheduled geometry is only the source of the projection until both
+     * Payroll clocks exist.
+     *
+     * Payroll sigue siendo un timeline explícito aun cuando está proyectado.
+     * La geometría Scheduled solamente es la fuente de la proyección hasta
+     * que existan ambos clocks de Payroll.
+     */
+    private fun resolvePayroll(
+        shift: ShiftHoursCalculationInput,
+    ): List<ShiftHoursAccumulationInterval> =
+        if (
+            shift.payrollClockInUtc != null &&
+            shift.payrollClockOutUtc != null
+        ) {
+            resolveActualTimeline(
+                shift = shift,
+                timelineStart = shift.payrollClockInUtc,
+                timelineEnd = shift.payrollClockOutUtc,
+                treatment = { it.payrollTreatment },
+            )
+        } else {
+            resolveProjectedTimeline(shift)
+        }
+
+    /**
+     * Billing remains an explicit timeline even while it is projected.
+     * Scheduled geometry is only the source of the projection until both
+     * Billing clocks exist.
+     *
+     * Billing sigue siendo un timeline explícito aun cuando está proyectado.
+     * La geometría Scheduled solamente es la fuente de la proyección hasta
+     * que existan ambos clocks de Billing.
+     */
+    private fun resolveBilling(
+        shift: ShiftHoursCalculationInput,
+    ): List<ShiftHoursAccumulationInterval> =
+        if (
+            shift.billingClockInUtc != null &&
+            shift.billingClockOutUtc != null
+        ) {
+            resolveActualTimeline(
+                shift = shift,
+                timelineStart = shift.billingClockInUtc,
+                timelineEnd = shift.billingClockOutUtc,
+                treatment = { it.billingTreatment },
+            )
+        } else {
+            resolveProjectedTimeline(shift)
+        }
+
+    /**
+     * Creates projected work from PostgreSQL-resolved Scheduled geometry.
+     * Scheduled Break geometry remains excluded from projected work.
+     *
+     * Crea trabajo proyectado usando geometría Scheduled ya resuelta por
+     * PostgreSQL. La geometría Scheduled de Breaks permanece excluida.
+     */
+    private fun resolveProjectedTimeline(
+        shift: ShiftHoursCalculationInput,
+    ): List<ShiftHoursAccumulationInterval> =
+        resolveScheduled(shift)
 
     private fun resolveScheduled(
         shift: ShiftHoursCalculationInput,
