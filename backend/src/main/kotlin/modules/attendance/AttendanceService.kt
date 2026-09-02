@@ -152,6 +152,7 @@ class AttendanceService(
             shiftId = shiftId,
             actorEmployeeId = performedByEmployeeId,
             operation = "Clock In",
+            recalculateHours = false,
         )
     }
 
@@ -221,6 +222,7 @@ class AttendanceService(
             shiftId = shiftId,
             actorEmployeeId = performedByEmployeeId,
             operation = "Clock Out",
+            recalculateHours = true,
         )
     }
 
@@ -360,6 +362,7 @@ class AttendanceService(
             shiftId = shiftId,
             actorEmployeeId = performedByEmployeeId,
             operation = "Confirm Shift",
+            recalculateHours = true,
         )
     }
 
@@ -433,6 +436,7 @@ class AttendanceService(
         shiftId: UUID,
         actorEmployeeId: UUID,
         operation: String,
+        recalculateHours: Boolean,
     ): Shift {
         val updated =
             shiftRepository.findById(
@@ -443,13 +447,23 @@ class AttendanceService(
                     "Shift disappeared after $operation: $shiftId",
                 )
 
-        shiftHoursCalculationService
-            .recalculatePayrollAndBilling(
-                companyId = companyId,
-                shiftId = updated.id,
-                currentEmployeeId =
-                    updated.employeeId,
-            )
+        // Clock In must never trigger hours calculation because the employee
+        // timeline is still open. Recalculation is performed only when the
+        // Shift has a closed attendance interval (Clock Out / Confirm Shift).
+        //
+        // Clock In nunca debe disparar el cálculo de horas porque la timeline
+        // del empleado todavía está abierta. El recálculo se realiza únicamente
+        // cuando el Shift tiene un intervalo de asistencia cerrado
+        // (Clock Out / Confirm Shift).
+        if (recalculateHours) {
+            shiftHoursCalculationService
+                .recalculatePayrollAndBilling(
+                    companyId = companyId,
+                    shiftId = updated.id,
+                    currentEmployeeId =
+                        updated.employeeId,
+                )
+        }
 
         publishShiftUpdated(
             shift = updated,

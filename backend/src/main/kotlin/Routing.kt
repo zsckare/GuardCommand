@@ -962,8 +962,6 @@ fun Application.configureRouting() {
             locationRepository = locationRepository,
             siteRepository = siteRepository,
             realtimeHub = scheduleRealtimeHub,
-            shiftHoursCalculationService =
-                shiftHoursCalculationService,
         )
 
     val shiftSeriesRepository =
