@@ -139,6 +139,80 @@ fun Route.shiftActivityRoutes(
                 )
             }
 
+
+
+            /** Downloads Patrol execution for this Shift as a PDF. */
+            /** Descarga la ejecución de Patrols de este Shift como PDF. */
+            get("/{shiftId}/patrols/report.pdf") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val report = service.generatePatrolPdfReport(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "attachment; filename=\"${report.fileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = report.bytes,
+                    contentType = ContentType.Application.Pdf,
+                    status = HttpStatusCode.OK,
+                )
+            }
+
+            /** Downloads Task execution for this Shift as a PDF. */
+            /** Descarga la ejecución de Tasks de este Shift como PDF. */
+            get("/{shiftId}/tasks/report.pdf") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val report = service.generateTaskPdfReport(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "attachment; filename=\"${report.fileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = report.bytes,
+                    contentType = ContentType.Application.Pdf,
+                    status = HttpStatusCode.OK,
+                )
+            }
+
+            /** Downloads the complete Shift Activity overview as a PDF. */
+            /** Descarga el overview completo de Shift Activity como PDF. */
+            get("/{shiftId}/overview/report.pdf") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "schedule.shift.view")
+
+                val shiftId = call.parameters["shiftId"]?.toUUID("shiftId") ?: required("shiftId")
+                val report = service.generateOverviewPdfReport(
+                    companyId = user.companyId,
+                    requestingEmployeeId = user.employeeId,
+                    shiftId = shiftId,
+                )
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "attachment; filename=\"${report.fileName.safeHeaderFileName()}\"",
+                )
+                call.respondBytes(
+                    bytes = report.bytes,
+                    contentType = ContentType.Application.Pdf,
+                    status = HttpStatusCode.OK,
+                )
+            }
+
             /** Streams one DAR attachment inline for authenticated Operations users. */
             get("/{shiftId}/dar/attachments/{attachmentId}") {
                 val user = call.authenticatedUser()

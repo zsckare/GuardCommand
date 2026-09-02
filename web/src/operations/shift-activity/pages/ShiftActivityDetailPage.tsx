@@ -9,8 +9,11 @@ import {
     getShiftActivityAttachmentBlob,
     getShiftActivityDarReportBlob,
     getShiftActivityIncidentsReportBlob,
+    getShiftActivityOverviewReportBlob,
     getShiftActivityPatrolCheckpointAttachmentBlob,
+    getShiftActivityPatrolsReportBlob,
     getShiftActivityTaskAttachmentBlob,
+    getShiftActivityTasksReportBlob,
     type ShiftActivityAttachmentSource,
 } from '../api/shiftActivityApi'
 import {
@@ -50,6 +53,7 @@ export function ShiftActivityDetailPage() {
     const incidentsQuery = useShiftActivityIncidents(shiftId, activeTab === 'incidents')
     const patrolsQuery = useShiftActivityPatrols(shiftId, activeTab === 'patrols')
     const tasksQuery = useShiftActivityTasks(shiftId, activeTab === 'tasks')
+    const [isOverviewDownloading, setIsOverviewDownloading] = useState(false)
 
     if (detailQuery.isLoading) {
         return (
@@ -143,7 +147,21 @@ export function ShiftActivityDetailPage() {
                         </div>
                     </div>
 
-                    <div className="text-left lg:text-right">
+                    <div className="flex flex-col items-start gap-3 lg:items-end">
+                        <button
+                            type="button"
+                            disabled={isOverviewDownloading}
+                            onClick={() => downloadPdfReport(
+                                () => getShiftActivityOverviewReportBlob(shiftId),
+                                `shift-overview-${shiftId}.pdf`,
+                                setIsOverviewDownloading,
+                            )}
+                            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {isOverviewDownloading ? 'Preparing overview...' : 'Download Overview PDF'}
+                        </button>
+
+                        <div className="text-left lg:text-right">
                         <p className="text-sm font-medium text-gray-900">
                             {formatLocalDate(
                                 attendance.scheduledStartLocalDateTime,
@@ -160,6 +178,7 @@ export function ShiftActivityDetailPage() {
                                 useMilitaryTime,
                             )}
                         </p>
+                        </div>
                     </div>
                 </div>
             </header>
@@ -517,12 +536,26 @@ function PatrolsTab({
     locationTimezone: string | null
     useMilitaryTime: boolean
 }) {
+    const [isDownloading, setIsDownloading] = useState(false)
+
     if (isLoading) return <TabLoading label="patrols" />
     if (isError) return <TabError label="patrols" />
 
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
-            <TabHeader title="Patrols" description="Patrol execution, checkpoint requirements, skip reasons, GPS, and photo evidence recorded for this shift." count={patrols.length} singular="patrol" plural="patrols" />
+            <ReportTabHeader
+                title="Patrols"
+                description="Patrol execution, checkpoint requirements, skip reasons, GPS, and photo evidence recorded for this shift."
+                count={patrols.length}
+                singular="patrol"
+                plural="patrols"
+                isDownloading={isDownloading}
+                onDownload={() => downloadPdfReport(
+                    () => getShiftActivityPatrolsReportBlob(shiftId),
+                    `patrol-report-${shiftId}.pdf`,
+                    setIsDownloading,
+                )}
+            />
             {patrols.length === 0 ? <TabEmpty message="No patrols were assigned to this shift." /> : (
                 <div className="mt-6 space-y-4">
                     {patrols.map((patrol) => {
@@ -639,12 +672,26 @@ function TasksTab({
     locationTimezone: string | null
     useMilitaryTime: boolean
 }) {
+    const [isDownloading, setIsDownloading] = useState(false)
+
     if (isLoading) return <TabLoading label="tasks" />
     if (isError) return <TabError label="tasks" />
 
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
-            <TabHeader title="Tasks" description="Task requirements and recorded execution evidence for this shift." count={tasks.length} singular="task" plural="tasks" />
+            <ReportTabHeader
+                title="Tasks"
+                description="Task requirements and recorded execution evidence for this shift."
+                count={tasks.length}
+                singular="task"
+                plural="tasks"
+                isDownloading={isDownloading}
+                onDownload={() => downloadPdfReport(
+                    () => getShiftActivityTasksReportBlob(shiftId),
+                    `task-report-${shiftId}.pdf`,
+                    setIsDownloading,
+                )}
+            />
             {tasks.length === 0 ? <TabEmpty message="No tasks were assigned to this shift." /> : (
                 <div className="mt-6 divide-y divide-gray-100 rounded-lg border border-gray-200">
                     {tasks.map((task) => (
@@ -866,6 +913,47 @@ function ExecutionAttachmentThumbnail({
                 <p className="truncate text-xs font-medium text-gray-700">{attachment.originalFileName}</p>
             </div>
         </button>
+    )
+}
+
+function ReportTabHeader({
+    title,
+    description,
+    count,
+    singular,
+    plural,
+    isDownloading,
+    onDownload,
+}: {
+    title: string
+    description: string
+    count: number
+    singular: string
+    plural: string
+    isDownloading: boolean
+    onDownload: () => void
+}) {
+    return (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">{title}</h2>
+                <p className="mt-1 text-sm text-gray-500">{description}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm font-semibold text-gray-900">
+                    {count} {count === 1 ? singular : plural}
+                </span>
+                <button
+                    type="button"
+                    disabled={count === 0 || isDownloading}
+                    onClick={onDownload}
+                    className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {isDownloading ? 'Preparing PDF...' : 'Download PDF'}
+                </button>
+            </div>
+        </div>
     )
 }
 

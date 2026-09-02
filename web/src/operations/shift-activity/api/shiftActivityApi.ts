@@ -121,3 +121,31 @@ export async function getShiftActivityIncidentsReportBlob(
         `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/incidents/report.pdf`,
     )
 }
+
+
+/** Downloads the Patrol execution report for one Shift Activity record. */
+export async function getShiftActivityPatrolsReportBlob(
+    shiftId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/patrols/report.pdf`,
+    )
+}
+
+/** Downloads the Task execution report for one Shift Activity record. */
+export async function getShiftActivityTasksReportBlob(
+    shiftId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/tasks/report.pdf`,
+    )
+}
+
+/** Downloads the complete Shift Activity overview report. */
+export async function getShiftActivityOverviewReportBlob(
+    shiftId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/operations/shift-activity/${encodeURIComponent(shiftId)}/overview/report.pdf`,
+    )
+}

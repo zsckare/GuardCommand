@@ -485,6 +485,188 @@ class ShiftActivityService(
         )
     }
 
+
+
+    /** Generates a downloadable Patrol PDF with checkpoint execution evidence. */
+    /** Genera un PDF descargable de Patrols con evidencia de checkpoints. */
+    suspend fun generatePatrolPdfReport(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): ShiftActivityPdfReport {
+        val detail = findDetail(companyId, requestingEmployeeId, shiftId)
+        val patrols = findPatrols(companyId, requestingEmployeeId, shiftId)
+
+        val attachmentBytes = mutableMapOf<String, ByteArray>()
+        patrols
+            .flatMap { patrol ->
+                patrol.checkpoints.flatMap { checkpoint ->
+                    checkpoint.attachments.map { attachment ->
+                        Triple(patrol.id, checkpoint.id, attachment)
+                    }
+                }
+            }
+            .filter { (_, _, attachment) ->
+                attachment.mimeType.startsWith("image/", ignoreCase = true)
+            }
+            .forEach { (patrolId, checkpointId, attachment) ->
+                runCatching {
+                    readPatrolCheckpointAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        patrolId = UUID.fromString(patrolId),
+                        checkpointId = UUID.fromString(checkpointId),
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { content ->
+                    attachmentBytes[attachment.id] = content.bytes
+                }
+            }
+
+        return ShiftActivityPdfReport(
+            fileName = buildReportFileName("patrols", detail),
+            bytes = jasperReportService.generatePatrolReport(
+                detail = detail,
+                patrols = patrols,
+                attachmentBytes = attachmentBytes,
+            ),
+        )
+    }
+
+    /** Generates a downloadable Task PDF with execution evidence. */
+    /** Genera un PDF descargable de Tasks con evidencia de ejecución. */
+    suspend fun generateTaskPdfReport(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): ShiftActivityPdfReport {
+        val detail = findDetail(companyId, requestingEmployeeId, shiftId)
+        val tasks = findTasks(companyId, requestingEmployeeId, shiftId)
+
+        val attachmentBytes = mutableMapOf<String, ByteArray>()
+        tasks
+            .flatMap { task -> task.attachments.map { attachment -> task.id to attachment } }
+            .filter { (_, attachment) ->
+                attachment.mimeType.startsWith("image/", ignoreCase = true)
+            }
+            .forEach { (taskId, attachment) ->
+                runCatching {
+                    readTaskAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        taskId = UUID.fromString(taskId),
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { content ->
+                    attachmentBytes[attachment.id] = content.bytes
+                }
+            }
+
+        return ShiftActivityPdfReport(
+            fileName = buildReportFileName("tasks", detail),
+            bytes = jasperReportService.generateTaskReport(
+                detail = detail,
+                tasks = tasks,
+                attachmentBytes = attachmentBytes,
+            ),
+        )
+    }
+
+    /** Generates one complete operational overview PDF for the Shift. */
+    /** Genera un PDF general con toda la actividad operacional del Shift. */
+    suspend fun generateOverviewPdfReport(
+        companyId: UUID,
+        requestingEmployeeId: UUID,
+        shiftId: UUID,
+    ): ShiftActivityPdfReport {
+        val detail = findDetail(companyId, requestingEmployeeId, shiftId)
+        val tasks = findTasks(companyId, requestingEmployeeId, shiftId)
+        val patrols = findPatrols(companyId, requestingEmployeeId, shiftId)
+        val darEntries = findDar(companyId, requestingEmployeeId, shiftId)
+        val incidents = findIncidents(companyId, requestingEmployeeId, shiftId)
+
+        val attachmentBytes = mutableMapOf<String, ByteArray>()
+
+        tasks
+            .flatMap { task -> task.attachments.map { attachment -> task.id to attachment } }
+            .filter { (_, attachment) -> attachment.mimeType.startsWith("image/", ignoreCase = true) }
+            .forEach { (taskId, attachment) ->
+                runCatching {
+                    readTaskAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        taskId = UUID.fromString(taskId),
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { attachmentBytes[attachment.id] = it.bytes }
+            }
+
+        patrols
+            .flatMap { patrol ->
+                patrol.checkpoints.flatMap { checkpoint ->
+                    checkpoint.attachments.map { attachment ->
+                        Triple(patrol.id, checkpoint.id, attachment)
+                    }
+                }
+            }
+            .filter { (_, _, attachment) -> attachment.mimeType.startsWith("image/", ignoreCase = true) }
+            .forEach { (patrolId, checkpointId, attachment) ->
+                runCatching {
+                    readPatrolCheckpointAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        patrolId = UUID.fromString(patrolId),
+                        checkpointId = UUID.fromString(checkpointId),
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { attachmentBytes[attachment.id] = it.bytes }
+            }
+
+        darEntries
+            .flatMap { it.attachments }
+            .filter { it.mimeType.startsWith("image/", ignoreCase = true) }
+            .forEach { attachment ->
+                runCatching {
+                    readDarAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { attachmentBytes[attachment.id] = it.bytes }
+            }
+
+        incidents
+            .flatMap { it.attachments }
+            .filter { it.mimeType.startsWith("image/", ignoreCase = true) }
+            .forEach { attachment ->
+                runCatching {
+                    readIncidentAttachment(
+                        companyId = companyId,
+                        requestingEmployeeId = requestingEmployeeId,
+                        shiftId = shiftId,
+                        attachmentId = UUID.fromString(attachment.id),
+                    )
+                }.getOrNull()?.let { attachmentBytes[attachment.id] = it.bytes }
+            }
+
+        return ShiftActivityPdfReport(
+            fileName = buildReportFileName("overview", detail),
+            bytes = jasperReportService.generateOverviewReport(
+                detail = detail,
+                tasks = tasks,
+                patrols = patrols,
+                darEntries = darEntries,
+                incidents = incidents,
+                attachmentBytes = attachmentBytes,
+            ),
+        )
+    }
+
     private fun buildReportFileName(
         reportType: String,
         detail: ShiftActivityDetail,
