@@ -11,6 +11,7 @@ import com.modules.schedule.shift.ShiftBreakRepository
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftPublicationStatus
 import com.modules.schedule.shift.ShiftRepository
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
@@ -33,6 +34,7 @@ class AttendanceService(
     private val locationRepository: LocationRepository,
     private val employeeRepository: EmployeeRepository,
     private val realtimeHub: ScheduleRealtimeHub,
+    private val shiftHoursCalculationService: ShiftHoursCalculationService,
 ) {
 
 
@@ -440,6 +442,14 @@ class AttendanceService(
                 ?: throw IllegalStateException(
                     "Shift disappeared after $operation: $shiftId",
                 )
+
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = updated.id,
+                currentEmployeeId =
+                    updated.employeeId,
+            )
 
         publishShiftUpdated(
             shift = updated,

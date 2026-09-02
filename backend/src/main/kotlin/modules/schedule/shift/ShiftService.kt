@@ -9,6 +9,7 @@ import com.modules.location.LocationRepository
 import com.modules.schedule.breaktype.BreakTypeRepository
 import com.modules.schedule.breaktype.BreakTypeStatus
 import com.modules.schedule.week.ScheduleWeekStateService
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import com.modules.site.SiteRepository
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
@@ -41,6 +42,9 @@ class ShiftService(
 
     private val weekStateService:
     ScheduleWeekStateService,
+
+    private val shiftHoursCalculationService:
+    ShiftHoursCalculationService,
 ) {
 
     /*
@@ -331,108 +335,119 @@ class ShiftService(
                 ShiftPublicationStatus.DRAFT
             }
 
-        return dbQuery {
+        val created =
+            dbQuery {
 
-            /*
-             * ------------------------------------------------
-             * Employee Schedule Conflict
-             * ------------------------------------------------
-             *
-             * Open Shifts are ignored automatically
-             * because employeeId may be null.
-             */
-            validateEmployeeScheduleConflictInTransaction(
-                companyId =
-                    companyId,
+                /*
+                 * ------------------------------------------------
+                 * Employee Schedule Conflict
+                 * ------------------------------------------------
+                 *
+                 * Open Shifts are ignored automatically
+                 * because employeeId may be null.
+                 */
+                validateEmployeeScheduleConflictInTransaction(
+                    companyId =
+                        companyId,
 
-                employeeId =
-                    input.employeeId,
+                    employeeId =
+                        input.employeeId,
 
-                startLocalDateTime =
-                    input.startLocalDateTime,
+                    startLocalDateTime =
+                        input.startLocalDateTime,
 
-                endLocalDateTime =
-                    input.endLocalDateTime,
-            )
+                    endLocalDateTime =
+                        input.endLocalDateTime,
+                )
 
-            val shift =
-                shiftRepository
-                    .createInTransaction(
-                        companyId =
-                            companyId,
-
-                        branchId =
-                            input.branchId,
-
-                        clientId =
-                            input.clientId,
-
-                        locationId =
-                            input.locationId,
-
-                        siteId =
-                            input.siteId,
-
-                        employeeId =
-                            input.employeeId,
-
-                        startLocalDateTime =
-                            input.startLocalDateTime,
-
-                        endLocalDateTime =
-                            input.endLocalDateTime,
-
-                        publicationStatus =
-                            publicationStatus,
-
-                        billableOt =
-                            request.billableOt,
-
-                        billableOnly =
-                            request.billableOnly,
-
-                        notes =
-                            normalizeNotes(
-                                request.notes,
-                            ),
-
-                        createdByEmployeeId =
-                            createdByEmployeeId,
-                    )
-
-            val createdBreaks =
-                input.breaks.map { breakInput ->
-
-                    shiftBreakRepository
+                val shift =
+                    shiftRepository
                         .createInTransaction(
-                            shiftId =
-                                shift.id,
+                            companyId =
+                                companyId,
 
-                            breakTypeId =
-                                breakInput.breakTypeId,
+                            branchId =
+                                input.branchId,
+
+                            clientId =
+                                input.clientId,
+
+                            locationId =
+                                input.locationId,
+
+                            siteId =
+                                input.siteId,
+
+                            employeeId =
+                                input.employeeId,
 
                             startLocalDateTime =
-                                breakInput
-                                    .startLocalDateTime,
+                                input.startLocalDateTime,
 
                             endLocalDateTime =
-                                breakInput
-                                    .endLocalDateTime,
+                                input.endLocalDateTime,
 
-                            durationMinutes =
-                                breakInput
-                                    .durationMinutes,
+                            publicationStatus =
+                                publicationStatus,
+
+                            billableOt =
+                                request.billableOt,
+
+                            billableOnly =
+                                request.billableOnly,
+
+                            notes =
+                                normalizeNotes(
+                                    request.notes,
+                                ),
+
+                            createdByEmployeeId =
+                                createdByEmployeeId,
                         )
-                }
 
-            ShiftDetails(
-                shift =
-                    shift,
+                val createdBreaks =
+                    input.breaks.map { breakInput ->
 
-                breaks =
-                    createdBreaks,
+                        shiftBreakRepository
+                            .createInTransaction(
+                                shiftId =
+                                    shift.id,
+
+                                breakTypeId =
+                                    breakInput.breakTypeId,
+
+                                startLocalDateTime =
+                                    breakInput
+                                        .startLocalDateTime,
+
+                                endLocalDateTime =
+                                    breakInput
+                                        .endLocalDateTime,
+
+                                durationMinutes =
+                                    breakInput
+                                        .durationMinutes,
+                            )
+                    }
+
+                ShiftDetails(
+                    shift =
+                        shift,
+
+                    breaks =
+                        createdBreaks,
+                )
+            }
+
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = created.shift.id,
+                currentEmployeeId =
+                    created.shift.employeeId,
             )
-        }
+
+        return created
     }
 
     /*
@@ -520,6 +535,14 @@ class ShiftService(
             throwConcurrencyException()
         }
 
+        val previousCalculationScope =
+            shiftHoursCalculationService
+                .capturePreviousScope(
+                    companyId = companyId,
+                    shiftId = id,
+                    employeeId = current.employeeId,
+                )
+
         val input =
             parseAndValidateInput(
                 companyId = companyId,
@@ -605,139 +628,154 @@ class ShiftService(
             }
         }
 
-        return dbQuery {
+        val result =
+            dbQuery {
 
-            /*
-             * ------------------------------------------------
-             * Employee Schedule Conflict
-             * ------------------------------------------------
-             *
-             * Exclude this Shift so it does not
-             * conflict with itself.
-             */
-            validateEmployeeScheduleConflictInTransaction(
-                companyId =
-                    companyId,
+                /*
+                 * ------------------------------------------------
+                 * Employee Schedule Conflict
+                 * ------------------------------------------------
+                 *
+                 * Exclude this Shift so it does not
+                 * conflict with itself.
+                 */
+                validateEmployeeScheduleConflictInTransaction(
+                    companyId =
+                        companyId,
 
-                employeeId =
-                    input.employeeId,
+                    employeeId =
+                        input.employeeId,
 
-                startLocalDateTime =
-                    input.startLocalDateTime,
+                    startLocalDateTime =
+                        input.startLocalDateTime,
 
-                endLocalDateTime =
-                    input.endLocalDateTime,
+                    endLocalDateTime =
+                        input.endLocalDateTime,
 
-                excludeShiftId =
-                    id,
-            )
-
-            /*
-             * Optimistic concurrency happens here.
-             *
-             * WHERE:
-             *
-             * id = ?
-             * company_id = ?
-             * version = expectedVersion
-             */
-            val updated =
-                shiftRepository
-                    .updateInTransaction(
-                        companyId =
-                            companyId,
-
-                        id =
-                            id,
-
-                        expectedVersion =
-                            request.version,
-
-                        branchId =
-                            input.branchId,
-
-                        clientId =
-                            input.clientId,
-
-                        locationId =
-                            input.locationId,
-
-                        siteId =
-                            input.siteId,
-
-                        employeeId =
-                            input.employeeId,
-
-                        startLocalDateTime =
-                            input.startLocalDateTime,
-
-                        endLocalDateTime =
-                            input.endLocalDateTime,
-
-                        publicationStatus =
-                            publicationStatus,
-
-                        publishNow =
-                            publishNow,
-
-                        billableOt =
-                            request.billableOt,
-
-                        billableOnly =
-                            request.billableOnly,
-
-                        notes =
-                            normalizeNotes(
-                                request.notes,
-                            ),
-
-                        updatedByEmployeeId =
-                            updatedByEmployeeId,
-                    )
-                    ?: throwConcurrencyException()
-
-            /*
-             * Replace breaks atomically.
-             */
-            shiftBreakRepository
-                .deleteAllByShiftInTransaction(
-                    shiftId =
+                    excludeShiftId =
                         id,
                 )
 
-            val updatedBreaks =
-                input.breaks.map { breakInput ->
+                /*
+                 * Optimistic concurrency happens here.
+                 *
+                 * WHERE:
+                 *
+                 * id = ?
+                 * company_id = ?
+                 * version = expectedVersion
+                 */
+                val updated =
+                    shiftRepository
+                        .updateInTransaction(
+                            companyId =
+                                companyId,
 
-                    shiftBreakRepository
-                        .createInTransaction(
-                            shiftId =
+                            id =
                                 id,
 
-                            breakTypeId =
-                                breakInput.breakTypeId,
+                            expectedVersion =
+                                request.version,
+
+                            branchId =
+                                input.branchId,
+
+                            clientId =
+                                input.clientId,
+
+                            locationId =
+                                input.locationId,
+
+                            siteId =
+                                input.siteId,
+
+                            employeeId =
+                                input.employeeId,
 
                             startLocalDateTime =
-                                breakInput
-                                    .startLocalDateTime,
+                                input.startLocalDateTime,
 
                             endLocalDateTime =
-                                breakInput
-                                    .endLocalDateTime,
+                                input.endLocalDateTime,
 
-                            durationMinutes =
-                                breakInput
-                                    .durationMinutes,
+                            publicationStatus =
+                                publicationStatus,
+
+                            publishNow =
+                                publishNow,
+
+                            billableOt =
+                                request.billableOt,
+
+                            billableOnly =
+                                request.billableOnly,
+
+                            notes =
+                                normalizeNotes(
+                                    request.notes,
+                                ),
+
+                            updatedByEmployeeId =
+                                updatedByEmployeeId,
                         )
-                }
+                        ?: throwConcurrencyException()
 
-            ShiftDetails(
-                shift =
-                    updated,
+                /*
+                 * Replace breaks atomically.
+                 */
+                shiftBreakRepository
+                    .deleteAllByShiftInTransaction(
+                        shiftId =
+                            id,
+                    )
 
-                breaks =
-                    updatedBreaks,
+                val updatedBreaks =
+                    input.breaks.map { breakInput ->
+
+                        shiftBreakRepository
+                            .createInTransaction(
+                                shiftId =
+                                    id,
+
+                                breakTypeId =
+                                    breakInput.breakTypeId,
+
+                                startLocalDateTime =
+                                    breakInput
+                                        .startLocalDateTime,
+
+                                endLocalDateTime =
+                                    breakInput
+                                        .endLocalDateTime,
+
+                                durationMinutes =
+                                    breakInput
+                                        .durationMinutes,
+                            )
+                    }
+
+                ShiftDetails(
+                    shift =
+                        updated,
+
+                    breaks =
+                        updatedBreaks,
+                )
+            }
+
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = result.shift.id,
+                previousEmployeeId =
+                    current.employeeId,
+                currentEmployeeId =
+                    result.shift.employeeId,
+                previousScope =
+                    previousCalculationScope,
             )
-        }
+
+        return result
     }
 
     /*

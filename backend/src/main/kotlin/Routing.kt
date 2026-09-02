@@ -780,6 +780,8 @@ fun Application.configureRouting() {
 
             weekStateService =
                 scheduleWeekStateService,
+            shiftHoursCalculationService =
+                shiftHoursCalculationService,
 
         )
 
@@ -808,6 +810,8 @@ fun Application.configureRouting() {
             locationRepository = locationRepository,
             employeeRepository = employeeRepository,
             realtimeHub = scheduleRealtimeHub,
+            shiftHoursCalculationService =
+                shiftHoursCalculationService,
         )
 
     /*
@@ -933,6 +937,8 @@ fun Application.configureRouting() {
             locationRepository = locationRepository,
             siteRepository = siteRepository,
             realtimeHub = scheduleRealtimeHub,
+            shiftHoursCalculationService =
+                shiftHoursCalculationService,
         )
 
     val shiftSeriesRepository =
@@ -1213,6 +1219,8 @@ fun Application.configureRouting() {
         TimekeepingService(
             repository =
                 timekeepingRepository,
+            shiftHoursCalculationService =
+                shiftHoursCalculationService,
         )
     /*
      * Routes.

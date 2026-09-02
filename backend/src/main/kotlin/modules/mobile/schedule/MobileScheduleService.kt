@@ -13,6 +13,7 @@ import com.modules.schedule.shift.Shift
 import com.modules.schedule.shift.ShiftBreak
 import com.modules.schedule.shift.ShiftBreakRepository
 import com.modules.schedule.shift.ShiftRepository
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import com.modules.site.SiteRepository
 import java.time.LocalDateTime
 import java.util.UUID
@@ -37,6 +38,7 @@ class MobileScheduleService(
     private val locationRepository: LocationRepository,
     private val siteRepository: SiteRepository,
     private val realtimeHub: ScheduleRealtimeHub,
+    private val shiftHoursCalculationService: ShiftHoursCalculationService,
 ) {
 
     suspend fun findMyShifts(
@@ -300,6 +302,14 @@ class MobileScheduleService(
             message = "The break clock state changed. Refresh and try again.",
         )
 
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = shift.id,
+                currentEmployeeId =
+                    shift.employeeId,
+            )
+
         realtimeHub.publish(
             companyId = companyId,
             branchId = shift.branchId,
@@ -371,6 +381,14 @@ class MobileScheduleService(
             code = "BREAK_CLOCK_STATE_CHANGED",
             message = "The break clock state changed. Refresh and try again.",
         )
+
+        shiftHoursCalculationService
+            .recalculatePayrollAndBilling(
+                companyId = companyId,
+                shiftId = shift.id,
+                currentEmployeeId =
+                    shift.employeeId,
+            )
 
         realtimeHub.publish(
             companyId = companyId,

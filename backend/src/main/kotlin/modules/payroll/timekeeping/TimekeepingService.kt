@@ -3,6 +3,8 @@ package com.modules.payroll.timekeeping
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationTimeline
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -18,6 +20,9 @@ import java.util.UUID
 class TimekeepingService(
     private val repository:
     TimekeepingRepository,
+
+    private val shiftHoursCalculationService:
+    ShiftHoursCalculationService,
 ) {
 
     suspend fun findForPeriod(
@@ -119,23 +124,36 @@ class TimekeepingService(
             )
         }
 
-        return repository
-            .correctPayrollTime(
+        val correction =
+            repository
+                .correctPayrollTime(
+                    companyId = companyId,
+                    shiftId = shiftId,
+                    expectedVersion =
+                        request.expectedVersion,
+                    employeeId =
+                        requireNotNull(
+                            shift.employeeId,
+                        ),
+                    performedByEmployeeId =
+                        performedByEmployeeId,
+                    newClockInUtc = clockIn,
+                    newClockOutUtc = clockOut,
+                    reason = reason,
+                )
+                ?: throw versionConflict()
+
+        shiftHoursCalculationService
+            .calculateTargetShift(
                 companyId = companyId,
                 shiftId = shiftId,
-                expectedVersion =
-                    request.expectedVersion,
-                employeeId =
-                    requireNotNull(
-                        shift.employeeId,
-                    ),
-                performedByEmployeeId =
-                    performedByEmployeeId,
-                newClockInUtc = clockIn,
-                newClockOutUtc = clockOut,
-                reason = reason,
+                currentEmployeeId =
+                    shift.employeeId,
+                timeline =
+                    ShiftHoursCalculationTimeline.PAYROLL,
             )
-            ?: throw versionConflict()
+
+        return correction
     }
 
     suspend fun correctBillingTime(
@@ -194,23 +212,36 @@ class TimekeepingService(
             )
         }
 
-        return repository
-            .correctBillingTime(
+        val correction =
+            repository
+                .correctBillingTime(
+                    companyId = companyId,
+                    shiftId = shiftId,
+                    expectedVersion =
+                        request.expectedVersion,
+                    employeeId =
+                        requireNotNull(
+                            shift.employeeId,
+                        ),
+                    performedByEmployeeId =
+                        performedByEmployeeId,
+                    newClockInUtc = clockIn,
+                    newClockOutUtc = clockOut,
+                    reason = reason,
+                )
+                ?: throw versionConflict()
+
+        shiftHoursCalculationService
+            .calculateTargetShift(
                 companyId = companyId,
                 shiftId = shiftId,
-                expectedVersion =
-                    request.expectedVersion,
-                employeeId =
-                    requireNotNull(
-                        shift.employeeId,
-                    ),
-                performedByEmployeeId =
-                    performedByEmployeeId,
-                newClockInUtc = clockIn,
-                newClockOutUtc = clockOut,
-                reason = reason,
+                currentEmployeeId =
+                    shift.employeeId,
+                timeline =
+                    ShiftHoursCalculationTimeline.BILLING,
             )
-            ?: throw versionConflict()
+
+        return correction
     }
 
     /**

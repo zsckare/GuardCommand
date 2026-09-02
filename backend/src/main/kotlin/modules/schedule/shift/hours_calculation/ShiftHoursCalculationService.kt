@@ -31,6 +31,23 @@ import java.util.UUID
  * viernes. Solamente el repository de persistencia decide qué registros ya
  * procesados son inmutables.
  */
+/**
+ * Snapshot of one previous Employee/week scope used after a Shift update.
+ *
+ * Snapshot de un scope anterior Employee/semana usado después de actualizar
+ * un Shift.
+ *
+ * `anchorShiftId` is another Shift that remains inside the old scope after the
+ * edited Shift moves or is reassigned.
+ *
+ * `anchorShiftId` es otro Shift que permanece dentro del scope anterior después
+ * de que el Shift editado se mueva o sea reasignado.
+ */
+data class ShiftHoursPreviousCalculationScope(
+    val anchorShiftId: UUID,
+    val employeeId: UUID,
+)
+
 class ShiftHoursCalculationService(
     private val repository: ShiftHoursCalculationRepository,
     private val engine: ShiftHoursCalculationEngine,
@@ -39,6 +56,103 @@ class ShiftHoursCalculationService(
     private val persistenceRepository: ShiftHoursPersistenceRepository =
         ShiftHoursPersistenceRepository(),
 ) {
+
+    /**
+     * Captures another Shift from the current Employee/week before a mutation.
+     *
+     * Captura otro Shift del Employee/semana actual antes de una mutación.
+     *
+     * This lets an update recalculate the old scope after the target Shift has
+     * moved to another week or Employee.
+     *
+     * Esto permite que un update recalcule el scope anterior después de que el
+     * Shift objetivo cambie de semana o Employee.
+     */
+    suspend fun capturePreviousScope(
+        companyId: UUID,
+        shiftId: UUID,
+        employeeId: UUID?,
+    ): ShiftHoursPreviousCalculationScope? {
+        if (employeeId == null) {
+            return null
+        }
+
+        val affected =
+            repository.findShiftsToCalculate(
+                companyId = companyId,
+                shiftId = shiftId,
+                previousEmployeeId = employeeId,
+                currentEmployeeId = employeeId,
+            )
+
+        val anchor =
+            affected.firstOrNull {
+                it.shiftId != shiftId &&
+                        it.employeeId == employeeId
+            }
+                ?: return null
+
+        return ShiftHoursPreviousCalculationScope(
+            anchorShiftId = anchor.shiftId,
+            employeeId = employeeId,
+        )
+    }
+
+    /**
+     * Recalculates and persists Payroll and Billing for one Shift mutation.
+     *
+     * Recalcula y persiste Payroll y Billing para una mutación de Shift.
+     *
+     * `previousScope` is optional and is used by Shift updates so the Employee's
+     * previous week is recalculated after moves/reassignments.
+     *
+     * `previousScope` es opcional y se usa en updates para recalcular la semana
+     * anterior del Employee después de movimientos/reasignaciones.
+     */
+    suspend fun recalculatePayrollAndBilling(
+        companyId: UUID,
+        shiftId: UUID,
+        previousEmployeeId: UUID? = null,
+        currentEmployeeId: UUID? = null,
+        previousScope: ShiftHoursPreviousCalculationScope? = null,
+    ) {
+        calculateTargetShift(
+            companyId = companyId,
+            shiftId = shiftId,
+            previousEmployeeId = previousEmployeeId,
+            currentEmployeeId = currentEmployeeId,
+            timeline = ShiftHoursCalculationTimeline.PAYROLL,
+        )
+
+        calculateTargetShift(
+            companyId = companyId,
+            shiftId = shiftId,
+            previousEmployeeId = previousEmployeeId,
+            currentEmployeeId = currentEmployeeId,
+            timeline = ShiftHoursCalculationTimeline.BILLING,
+        )
+
+        if (
+            previousScope != null &&
+            previousScope.anchorShiftId != shiftId
+        ) {
+            calculateTargetShift(
+                companyId = companyId,
+                shiftId = previousScope.anchorShiftId,
+                previousEmployeeId = previousScope.employeeId,
+                currentEmployeeId = previousScope.employeeId,
+                timeline = ShiftHoursCalculationTimeline.PAYROLL,
+            )
+
+            calculateTargetShift(
+                companyId = companyId,
+                shiftId = previousScope.anchorShiftId,
+                previousEmployeeId = previousScope.employeeId,
+                currentEmployeeId = previousScope.employeeId,
+                timeline = ShiftHoursCalculationTimeline.BILLING,
+            )
+        }
+    }
 
     suspend fun calculateTargetShift(
         companyId: UUID,
