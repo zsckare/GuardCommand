@@ -234,7 +234,14 @@ export function ScheduleGrid({
         })
 
     return (
-        <div className="overflow-x-auto">
+        /*
+         * Keep the Schedule inside a bounded viewport so large employee/group
+         * lists do not make the whole page grow indefinitely.
+         *
+         * Mantiene Schedule dentro de un viewport limitado para que listas
+         * grandes de empleados/grupos no hagan crecer toda la página.
+         */
+        <div className="max-h-[70vh] overflow-auto rounded-lg border border-gray-200">
 
             <div
                 className={
@@ -426,14 +433,14 @@ function ScheduleHeader({
     return (
         <div
             className={[
-                'grid border-b border-gray-200 bg-gray-50',
+                'sticky top-0 z-30 grid border-b border-gray-200 bg-gray-50',
                 gridColumnsClass,
             ].join(
                 ' ',
             )}
         >
 
-            <div className="border-r border-gray-200 px-4 py-3">
+            <div className="sticky left-0 z-40 border-r border-gray-200 bg-gray-50 px-4 py-3">
 
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                     Employee
@@ -879,7 +886,7 @@ function ScheduleEmployeeRowView({
             )}
         >
 
-            <div className="border-r border-gray-200 px-4 py-4">
+            <div className="sticky left-0 z-20 border-r border-gray-200 bg-white px-4 py-4">
 
                 <p className="truncate text-sm font-semibold text-gray-900">
                     {row.title}
