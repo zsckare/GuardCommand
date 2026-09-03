@@ -343,6 +343,8 @@ class DevelopmentClientSeederService(
                                                 false,
                                             geofenceRadius =
                                                 null,
+                                            purchaseOrderNumber = null,
+                                            salesTaxRate = BigDecimal.ZERO,
                                         )
 
                                 totalLocations++

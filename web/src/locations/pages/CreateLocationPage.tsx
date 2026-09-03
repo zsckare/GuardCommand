@@ -72,6 +72,14 @@ export function CreateLocationPage() {
         useState('')
 
     const [
+        purchaseOrderNumber,
+        setPurchaseOrderNumber,
+    ] = useState('')
+
+    const [salesTaxRate, setSalesTaxRate] =
+        useState('0')
+
+    const [
         supervisorEmployeeId,
         setSupervisorEmployeeId,
     ] = useState('')
@@ -128,6 +136,21 @@ export function CreateLocationPage() {
         ) {
             setValidationError(
                 'Bill rate cannot be negative.',
+            )
+            return
+        }
+
+        const salesTax =
+            Number(salesTaxRate)
+
+        if (
+            !salesTaxRate.trim() ||
+            Number.isNaN(salesTax) ||
+            salesTax < 0 ||
+            salesTax > 100
+        ) {
+            setValidationError(
+                'Sales tax rate must be between 0 and 100.',
             )
             return
         }
@@ -195,6 +218,13 @@ export function CreateLocationPage() {
                         billRate:
                             billRate.trim() ||
                             null,
+
+                        purchaseOrderNumber:
+                            purchaseOrderNumber.trim() ||
+                            null,
+
+                        salesTaxRate:
+                            salesTaxRate.trim(),
 
                         supervisorEmployeeId:
                             supervisorEmployeeId ||
@@ -574,6 +604,38 @@ export function CreateLocationPage() {
                 </FormCard>
 
                 <FormCard
+                    title="Billing"
+                    description="Invoice settings that apply to this location."
+                >
+                    <FormField
+                        label="PO number"
+                        description="Purchase order number shown for this location on invoices."
+                    >
+                        <input
+                            value={purchaseOrderNumber}
+                            onChange={(event) =>
+                                setPurchaseOrderNumber(
+                                    event.target.value,
+                                )
+                            }
+                            placeholder="Optional"
+                            maxLength={100}
+                            className={inputClasses}
+                        />
+                    </FormField>
+
+                    <FormField
+                        label="Sales tax rate"
+                        description="Percentage applied to taxable invoice charges for this location."
+                    >
+                        <PercentInput
+                            value={salesTaxRate}
+                            onChange={setSalesTaxRate}
+                        />
+                    </FormField>
+                </FormCard>
+
+                <FormCard
                     title="Geofence"
                     description="Configure the allowed geographic radius for this location."
                 >
@@ -699,6 +761,34 @@ function MoneyInput({
                 placeholder={placeholder}
                 className={`${inputClasses} pl-7`}
             />
+        </div>
+    )
+}
+
+function PercentInput({
+    value,
+    onChange,
+}: {
+    value: string
+    onChange: (value: string) => void
+}) {
+    return (
+        <div className="relative">
+            <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.0001"
+                value={value}
+                onChange={(event) =>
+                    onChange(event.target.value)
+                }
+                className={`${inputClasses} pr-9`}
+            />
+
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">
+                %
+            </span>
         </div>
     )
 }

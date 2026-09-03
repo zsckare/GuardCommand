@@ -80,6 +80,14 @@ export function EditLocationPage() {
         useState('')
 
     const [
+        purchaseOrderNumber,
+        setPurchaseOrderNumber,
+    ] = useState('')
+
+    const [salesTaxRate, setSalesTaxRate] =
+        useState('0')
+
+    const [
         supervisorEmployeeId,
         setSupervisorEmployeeId,
     ] = useState('')
@@ -148,6 +156,14 @@ export function EditLocationPage() {
 
         setBillRate(
             location.billRate ?? '',
+        )
+
+        setPurchaseOrderNumber(
+            location.purchaseOrderNumber ?? '',
+        )
+
+        setSalesTaxRate(
+            location.salesTaxRate || '0',
         )
 
         setSupervisorEmployeeId(
@@ -248,6 +264,10 @@ export function EditLocationPage() {
         (location.payRate ?? '') ||
         billRate.trim() !==
         (location.billRate ?? '') ||
+        purchaseOrderNumber.trim() !==
+        (location.purchaseOrderNumber ?? '') ||
+        salesTaxRate.trim() !==
+        location.salesTaxRate ||
         supervisorEmployeeId !==
         (location.supervisorEmployeeId ??
             '') ||
@@ -293,6 +313,21 @@ export function EditLocationPage() {
         ) {
             setValidationError(
                 'Bill rate cannot be negative.',
+            )
+            return
+        }
+
+        const salesTax =
+            Number(salesTaxRate)
+
+        if (
+            !salesTaxRate.trim() ||
+            Number.isNaN(salesTax) ||
+            salesTax < 0 ||
+            salesTax > 100
+        ) {
+            setValidationError(
+                'Sales tax rate must be between 0 and 100.',
             )
             return
         }
@@ -361,6 +396,14 @@ export function EditLocationPage() {
                         billRate.trim() ||
                         null,
 
+                    // Send an empty string when clearing the PO number so the
+                    // backend can distinguish it from an omitted PATCH field.
+                    purchaseOrderNumber:
+                        purchaseOrderNumber.trim(),
+
+                    salesTaxRate:
+                        salesTaxRate.trim(),
+
                     supervisorEmployeeId:
                         supervisorEmployeeId ||
                         null,
@@ -420,6 +463,14 @@ export function EditLocationPage() {
 
         setBillRate(
             location.billRate ?? '',
+        )
+
+        setPurchaseOrderNumber(
+            location.purchaseOrderNumber ?? '',
+        )
+
+        setSalesTaxRate(
+            location.salesTaxRate || '0',
         )
 
         setSupervisorEmployeeId(
@@ -779,6 +830,40 @@ export function EditLocationPage() {
                     </div>
 
                     <SectionHeader
+                        title="Billing"
+                        description="Invoice settings that apply to this location."
+                    />
+
+                    <div className="space-y-6 px-6 py-6">
+                        <FormField
+                            label="PO number"
+                            description="Purchase order number shown for this location on invoices."
+                        >
+                            <input
+                                value={purchaseOrderNumber}
+                                onChange={(event) =>
+                                    setPurchaseOrderNumber(
+                                        event.target.value,
+                                    )
+                                }
+                                maxLength={100}
+                                placeholder="Optional"
+                                className={inputClasses}
+                            />
+                        </FormField>
+
+                        <FormField
+                            label="Sales tax rate"
+                            description="Percentage applied to taxable invoice charges for this location."
+                        >
+                            <PercentInput
+                                value={salesTaxRate}
+                                onChange={setSalesTaxRate}
+                            />
+                        </FormField>
+                    </div>
+
+                    <SectionHeader
                         title="Geofence"
                         description="Configure location geographic restrictions."
                     />
@@ -951,6 +1036,34 @@ function MoneyInput({
                 }
                 className={`${inputClasses} pl-7`}
             />
+        </div>
+    )
+}
+
+function PercentInput({
+    value,
+    onChange,
+}: {
+    value: string
+    onChange: (value: string) => void
+}) {
+    return (
+        <div className="relative">
+            <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.0001"
+                value={value}
+                onChange={(event) =>
+                    onChange(event.target.value)
+                }
+                className={`${inputClasses} pr-9`}
+            />
+
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">
+                %
+            </span>
         </div>
     )
 }

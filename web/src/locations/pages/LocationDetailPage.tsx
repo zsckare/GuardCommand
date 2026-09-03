@@ -307,6 +307,35 @@ export function LocationDetailPage() {
             <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
                 <div className="border-b border-gray-200 px-6 py-5">
                     <h2 className="text-base font-semibold text-gray-900">
+                        Billing
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        Invoice settings for this location.
+                    </p>
+                </div>
+
+                <div className="grid gap-x-8 gap-y-6 px-6 py-6 sm:grid-cols-2">
+                    <InfoItem
+                        label="PO number"
+                        value={
+                            location.purchaseOrderNumber ||
+                            'Not configured'
+                        }
+                    />
+
+                    <InfoItem
+                        label="Sales tax rate"
+                        value={`${formatDecimal(
+                            location.salesTaxRate,
+                        )}%`}
+                    />
+                </div>
+            </div>
+
+            <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                <div className="border-b border-gray-200 px-6 py-5">
+                    <h2 className="text-base font-semibold text-gray-900">
                         Geofence
                     </h2>
 

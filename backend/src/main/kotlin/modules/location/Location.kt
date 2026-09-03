@@ -26,6 +26,10 @@ data class Location(
     val payRate: BigDecimal?,
     val billRate: BigDecimal?,
 
+    // Billing settings used by the invoice generation module.
+    val purchaseOrderNumber: String?,
+    val salesTaxRate: BigDecimal,
+
     val supervisorEmployeeId: UUID?,
 
     val geofenceActive: Boolean,

@@ -109,6 +109,20 @@ object LocationsTable : Table("locations") {
         )
             .nullable()
 
+    val purchaseOrderNumber =
+        varchar(
+            "purchase_order_number",
+            length = 100,
+        )
+            .nullable()
+
+    val salesTaxRate =
+        decimal(
+            "sales_tax_rate",
+            precision = 7,
+            scale = 4,
+        )
+
     val supervisorEmployeeId =
         javaUUID(
             "supervisor_employee_id"

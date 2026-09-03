@@ -20,6 +20,9 @@ data class CreateLocationRequest(
     val payRate: String? = null,
     val billRate: String? = null,
 
+    val purchaseOrderNumber: String? = null,
+    val salesTaxRate: String = "0.0000",
+
     val supervisorEmployeeId: String? = null,
 
     val geofenceActive: Boolean = false,
@@ -44,6 +47,9 @@ data class UpdateLocationRequest(
 
     val payRate: String? = null,
     val billRate: String? = null,
+
+    val purchaseOrderNumber: String? = null,
+    val salesTaxRate: String? = null,
 
     val supervisorEmployeeId: String? = null,
 
@@ -73,6 +79,9 @@ data class LocationResponse(
 
     val payRate: String?,
     val billRate: String?,
+
+    val purchaseOrderNumber: String?,
+    val salesTaxRate: String,
 
     val supervisorEmployeeId: String?,
 
@@ -120,6 +129,12 @@ fun Location.toResponse(): LocationResponse =
 
         billRate =
             billRate?.toPlainString(),
+
+        purchaseOrderNumber =
+            purchaseOrderNumber,
+
+        salesTaxRate =
+            salesTaxRate.toPlainString(),
 
         supervisorEmployeeId =
             supervisorEmployeeId

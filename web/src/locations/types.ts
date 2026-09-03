@@ -24,6 +24,9 @@ export type Location = {
     payRate: string | null
     billRate: string | null
 
+    purchaseOrderNumber: string | null
+    salesTaxRate: string
+
     supervisorEmployeeId: string | null
 
     geofenceActive: boolean
@@ -46,6 +49,9 @@ export type CreateLocationRequest = {
 
     payRate: string | null
     billRate: string | null
+
+    purchaseOrderNumber: string | null
+    salesTaxRate: string
 
     supervisorEmployeeId: string | null
 
@@ -70,6 +76,9 @@ export type UpdateLocationRequest = {
 
     payRate?: string | null
     billRate?: string | null
+
+    purchaseOrderNumber?: string | null
+    salesTaxRate?: string
 
     supervisorEmployeeId?: string | null
 

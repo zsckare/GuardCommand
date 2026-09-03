@@ -33,6 +33,9 @@ class LocationRepository {
         payRate: BigDecimal?,
         billRate: BigDecimal?,
 
+        purchaseOrderNumber: String?,
+        salesTaxRate: BigDecimal,
+
         supervisorEmployeeId: UUID?,
 
         geofenceActive: Boolean,
@@ -91,6 +94,12 @@ class LocationRepository {
 
             it[LocationsTable.billRate] =
                 billRate
+
+            it[LocationsTable.purchaseOrderNumber] =
+                purchaseOrderNumber
+
+            it[LocationsTable.salesTaxRate] =
+                salesTaxRate
 
             it[
                 LocationsTable
@@ -162,6 +171,12 @@ class LocationRepository {
 
             billRate =
                 billRate,
+
+            purchaseOrderNumber =
+                purchaseOrderNumber,
+
+            salesTaxRate =
+                salesTaxRate,
 
             supervisorEmployeeId =
                 supervisorEmployeeId,
@@ -305,6 +320,9 @@ class LocationRepository {
         payRate: BigDecimal?,
         billRate: BigDecimal?,
 
+        purchaseOrderNumber: String?,
+        salesTaxRate: BigDecimal?,
+
         supervisorEmployeeId: UUID?,
 
         geofenceActive: Boolean?,
@@ -413,6 +431,20 @@ class LocationRepository {
                 billRate?.let { value ->
                     it[
                         LocationsTable.billRate
+                    ] =
+                        value
+                }
+
+                purchaseOrderNumber?.let { value ->
+                    it[
+                        LocationsTable.purchaseOrderNumber
+                    ] =
+                        if (value.isBlank()) null else value
+                }
+
+                salesTaxRate?.let { value ->
+                    it[
+                        LocationsTable.salesTaxRate
                     ] =
                         value
                 }
@@ -559,6 +591,16 @@ class LocationRepository {
             billRate =
                 this[
                     LocationsTable.billRate
+                ],
+
+            purchaseOrderNumber =
+                this[
+                    LocationsTable.purchaseOrderNumber
+                ],
+
+            salesTaxRate =
+                this[
+                    LocationsTable.salesTaxRate
                 ],
 
             supervisorEmployeeId =

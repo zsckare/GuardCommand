@@ -90,6 +90,16 @@ class LocationService(
                 "billRate",
             )
 
+        val purchaseOrderNumber =
+            normalize(
+                request.purchaseOrderNumber
+            )
+
+        val salesTaxRate =
+            parseSalesTaxRate(
+                request.salesTaxRate
+            )
+
         val supervisorEmployeeId =
             request.supervisorEmployeeId
                 ?.takeIf {
@@ -201,6 +211,12 @@ class LocationService(
 
             billRate =
                 billRate,
+
+            purchaseOrderNumber =
+                purchaseOrderNumber,
+
+            salesTaxRate =
+                salesTaxRate,
 
             supervisorEmployeeId =
                 supervisorEmployeeId,
@@ -316,6 +332,8 @@ class LocationService(
             request.status == null &&
             request.payRate == null &&
             request.billRate == null &&
+            request.purchaseOrderNumber == null &&
+            request.salesTaxRate == null &&
             request.supervisorEmployeeId == null &&
             request.geofenceActive == null &&
             request.geofenceRadius == null
@@ -390,6 +408,16 @@ class LocationService(
                         value = it,
                         field = "billRate",
                     )
+                }
+
+        val purchaseOrderNumber =
+            request.purchaseOrderNumber
+                ?.trim()
+
+        val salesTaxRate =
+            request.salesTaxRate
+                ?.let {
+                    parseSalesTaxRate(it)
                 }
 
         val status =
@@ -530,6 +558,12 @@ class LocationService(
 
             billRate =
                 billRate,
+
+            purchaseOrderNumber =
+                purchaseOrderNumber,
+
+            salesTaxRate =
+                salesTaxRate,
 
             supervisorEmployeeId =
                 supervisorEmployeeId,
@@ -740,6 +774,38 @@ class LocationService(
                     "Invalid timezone.",
             )
         }
+    }
+
+    /**
+     * Parses a percentage used for Location sales tax.
+     *
+     * A Location always has a tax rate. Zero is a valid value and means that
+     * invoice lines for this Location do not add sales tax.
+     */
+    private fun parseSalesTaxRate(
+        value: String,
+    ): BigDecimal {
+        val parsed =
+            try {
+                value.trim().toBigDecimal()
+            } catch (_: NumberFormatException) {
+                throw ValidationException(
+                    message =
+                        "salesTaxRate must be a valid number.",
+                )
+            }
+
+        if (
+            parsed < BigDecimal.ZERO ||
+            parsed > BigDecimal("100")
+        ) {
+            throw ValidationException(
+                message =
+                    "salesTaxRate must be between 0 and 100.",
+            )
+        }
+
+        return parsed
     }
 
     private fun parseMoney(
