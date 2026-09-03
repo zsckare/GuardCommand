@@ -31,10 +31,6 @@ export function ClientContractsTab({
         useClientContract(
             clientId,
         )
-     const versionsQuery =
-        useContractVersions(
-            contractQuery.data?.id ?? '',
-        )
 
     const activateVersion =
         useActivateContractVersion()
@@ -155,7 +151,10 @@ export function ClientContractsTab({
         )
     }
 
-
+    const versionsQuery =
+        useContractVersions(
+            contract.id,
+        )
 
     const activeVersion =
         contract.activeVersion
@@ -566,7 +565,10 @@ function ContractVersionCard({
                                 className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <div>
-                                    <p className="text-sm font-medium text-gray-900">
+                                    <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                                        {item.locationName ?? 'Unassigned Location'}
+                                    </p>
+                                    <p className="mt-1 text-sm font-medium text-gray-900">
                                         {item.itemName}
                                     </p>
                                     {item.itemDescription && (

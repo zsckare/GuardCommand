@@ -29,6 +29,8 @@ export type ContractHoliday = {
 
 export type ContractAdditionalItem = {
     id: string
+    locationId: string | null
+    locationName: string | null
     additionalItemId: string
     itemName: string
     itemDescription: string | null
@@ -83,6 +85,7 @@ export type ContractHolidayRequest = {
 
 
 export type ContractAdditionalItemRequest = {
+    locationId: string
     additionalItemId: string
     quantity: number
     unitPrice: string

@@ -18,6 +18,7 @@ import {
 import { ApiError } from '../../api/apiError'
 import {
     ContractAdditionalItemsEditor,
+    buildContractAdditionalItemKey,
     type SelectedContractAdditionalItem,
 } from '../../additional-items/components/ContractAdditionalItemsEditor'
 import { useHolidays } from '../../payroll/holidays/hooks/useHolidays'
@@ -174,8 +175,14 @@ export function EditContractVersionPage() {
         setSelectedAdditionalItems(
             Object.fromEntries(
                 version.additionalItems.map((item) => [
-                    item.additionalItemId,
+                    item.locationId
+                        ? buildContractAdditionalItemKey(
+                            item.locationId,
+                            item.additionalItemId,
+                        )
+                        : `legacy:${item.id}`,
                     {
+                        locationId: item.locationId ?? '',
                         additionalItemId: item.additionalItemId,
                         quantity: item.quantity,
                         unitPrice: item.unitPrice,
@@ -289,6 +296,11 @@ export function EditContractVersionPage() {
         }
 
         for (const item of Object.values(selectedAdditionalItems)) {
+            if (!item.locationId) {
+                setValidationError('Every Additional Item must be assigned to a Location.')
+                return
+            }
+
             if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
                 setValidationError('Additional Item quantity must be greater than zero.')
                 return
@@ -646,6 +658,7 @@ export function EditContractVersionPage() {
                 </FormCard>
 
                 <ContractAdditionalItemsEditor
+                    clientId={clientId}
                     value={selectedAdditionalItems}
                     onChange={setSelectedAdditionalItems}
                 />
