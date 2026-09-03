@@ -92,6 +92,18 @@ export function Sidebar() {
             )}
 
           {hasPermission(
+            'timeoff.view',
+          ) && (
+              <SidebarLink
+                to="/time-off"
+                label="Time Off"
+                icon={
+                  <Calendar className="size-5" />
+                }
+              />
+            )}
+
+          {hasPermission(
             'client.view',
           ) && (
               <SidebarLink

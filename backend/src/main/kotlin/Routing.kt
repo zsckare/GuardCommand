@@ -53,6 +53,10 @@ import com.modules.employeeavailability.EmployeeAvailabilityExceptionRepository
 import com.modules.employeeavailability.EmployeeAvailabilityManagementService
 import com.modules.employeeavailability.EmployeeAvailabilityRuleRepository
 import com.modules.employeeavailability.EmployeeAvailabilityService
+import com.modules.timeoff.TimeOffRepository
+import com.modules.timeoff.TimeOffService
+import com.modules.timeoff.mobileTimeOffRoutes
+import com.modules.timeoff.timeOffRoutes
 import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
@@ -626,6 +630,21 @@ fun Application.configureRouting() {
 
             exceptionRepository =
                 employeeAvailabilityExceptionRepository,
+        )
+
+    /*
+     * Time Off.
+     *
+     * Requests are independent from recurring Availability. Conflict discovery
+     * reads Schedule but never mutates existing Shifts.
+     */
+    val timeOffRepository =
+        TimeOffRepository()
+
+    val timeOffService =
+        TimeOffService(
+            repository = timeOffRepository,
+            branchScopeService = branchScopeService,
         )
 
     val breakTypeService =
@@ -1443,6 +1462,16 @@ fun Application.configureRouting() {
 
             authorizationService =
                 authorizationService,
+        )
+
+        timeOffRoutes(
+            service = timeOffService,
+            authorizationService = authorizationService,
+        )
+
+        mobileTimeOffRoutes(
+            service = timeOffService,
+            authorizationService = authorizationService,
         )
 
         mobileScheduleRoutes(

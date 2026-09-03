@@ -6,6 +6,8 @@ import '../../../shared/widgets/gc_button.dart';
 import '../../../shared/widgets/gc_card.dart';
 import '../../../shared/widgets/gc_page_header.dart';
 import '../../auth/state/auth_controller.dart';
+import '../../time_off/presentation/time_off_page.dart';
+import '../../time_off/state/time_off_controller.dart';
 
 /// Secondary application navigation.
 ///
@@ -14,10 +16,12 @@ import '../../auth/state/auth_controller.dart';
 class MorePage extends StatelessWidget {
   const MorePage({
     required this.authController,
+    required this.timeOffController,
     super.key,
   });
 
   final AuthController authController;
+  final TimeOffController timeOffController;
 
   @override
   Widget build(BuildContext context) {
@@ -41,18 +45,32 @@ class MorePage extends StatelessWidget {
           GcCard(
             padding: EdgeInsets.zero,
             child: Column(
-              children: const [
+              children: [
                 _MenuItem(
                   icon: Icons.work_outline,
                   title: 'Open Shifts',
                 ),
                 Divider(),
-                _MenuItem(
+                const _MenuItem(
                   icon:
                       Icons.event_available_outlined,
                   title: 'Availability',
                 ),
-                Divider(),
+                const Divider(),
+                _MenuItem(
+                  icon: Icons.beach_access_outlined,
+                  title: 'Time Off',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TimeOffPage(
+                          controller: timeOffController,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(),
                 _MenuItem(
                   icon:
                       Icons.notifications_none_outlined,
@@ -90,10 +108,12 @@ class _MenuItem extends StatelessWidget {
   const _MenuItem({
     required this.icon,
     required this.title,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -121,8 +141,7 @@ class _MenuItem extends StatelessWidget {
         size: 20,
         color: GcColors.textPlaceholder,
       ),
-      // These routes will be connected as each module is implemented.
-      onTap: null,
+      onTap: onTap,
     );
   }
 }
