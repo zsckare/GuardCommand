@@ -220,6 +220,14 @@ export function Sidebar() {
               label="General"
             />
             {hasPermission(
+              'audit.view',
+            ) && (
+                <SidebarSubLink
+                  to="/audit-log"
+                  label="Audit Log"
+                />
+              )}
+            {hasPermission(
               'branch.view',
             ) && (
                 <SidebarSubLink

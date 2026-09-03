@@ -61,6 +61,7 @@ import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
 import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
 import { TimeOffPage } from '@/time-off/pages/TimeOffPage'
 import { NotificationsPage } from '@/notifications/pages/NotificationsPage'
+import { AuditLogPage } from '@/audit-log/pages/AuditLogPage'
 
 export const router =
   createBrowserRouter([
@@ -208,6 +209,25 @@ export const router =
                 {
                   path: '/time-off',
                   element: <TimeOffPage />,
+                },
+              ],
+            },
+
+            /*
+             * Global Audit Log
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="audit.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/audit-log',
+                  element: <AuditLogPage />,
                 },
               ],
             },

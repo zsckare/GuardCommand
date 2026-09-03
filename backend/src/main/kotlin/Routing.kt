@@ -1,5 +1,9 @@
 package com
 
+import com.modules.audit.AuditRepository
+import com.modules.audit.AuditService
+import com.modules.audit.GlobalAuditPlugin
+import com.modules.audit.auditRoutes
 import com.modules.attendance.AttendanceRepository
 import com.modules.attendance.AttendanceService
 import com.modules.auth.AuthService
@@ -318,6 +322,24 @@ fun Application.configureRouting() {
             systemRoleService =
                 systemRoleService,
         )
+
+    /*
+     * Global Audit Log.
+     *
+     * The HTTP plugin captures authenticated state-changing requests globally.
+     * The query surface remains read-only and permission protected.
+     */
+    val auditRepository =
+        AuditRepository()
+
+    val auditService =
+        AuditService(
+            repository = auditRepository,
+        )
+
+    install(GlobalAuditPlugin) {
+        service = auditService
+    }
 
     val roleService =
         RoleService(
@@ -1334,6 +1356,11 @@ fun Application.configureRouting() {
                 )
             )
         }
+
+        auditRoutes(
+            service = auditService,
+            authorizationService = authorizationService,
+        )
 
         companyRoutes(
             companyService,
