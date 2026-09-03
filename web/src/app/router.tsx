@@ -60,6 +60,7 @@ import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage'
 import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
 import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
 import { TimeOffPage } from '@/time-off/pages/TimeOffPage'
+import { NotificationsPage } from '@/notifications/pages/NotificationsPage'
 
 export const router =
   createBrowserRouter([
@@ -84,6 +85,11 @@ export const router =
             {
               path: '/',
               element: <HomePage />,
+            },
+
+            {
+              path: '/notifications',
+              element: <NotificationsPage />,
             },
 
             /*

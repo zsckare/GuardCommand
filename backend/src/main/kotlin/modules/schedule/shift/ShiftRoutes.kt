@@ -6,6 +6,8 @@ import com.modules.attendance.AttendanceService
 import com.modules.attendance.ShiftAttendanceHistoryResponse
 import com.modules.attendance.toResponse
 import com.modules.authorization.AuthorizationService
+import com.modules.notifications.NotificationService
+import com.modules.notifications.NotificationType
 import com.modules.schedule.realtime.ScheduleRealtimeEvent
 import com.modules.schedule.realtime.ScheduleRealtimeHub
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationRunner
@@ -29,6 +31,7 @@ fun Route.shiftRoutes(
     realtimeHub: ScheduleRealtimeHub,
     attendanceService: AttendanceService,
     shiftHoursCalculationRunner: ShiftHoursCalculationRunner,
+    notificationService: NotificationService,
 ) {
     authenticate("auth-jwt") {
 
@@ -290,6 +293,19 @@ fun Route.shiftRoutes(
                             ),
                 )
 
+                if (shift.shift.publicationStatus == ShiftPublicationStatus.PUBLISHED) {
+                    notificationService.tryNotify(
+                        companyId = user.companyId,
+                        employeeId = shift.shift.employeeId,
+                        type = NotificationType.SHIFT_ASSIGNED,
+                        title = "New shift assigned",
+                        message = "A new shift has been assigned to you.",
+                        entityType = "SHIFT",
+                        entityId = shift.shift.id,
+                        actionPath = "/schedule",
+                    )
+                }
+
                 call.respond(
                     HttpStatusCode.Created,
                     shift.toResponse(),
@@ -436,6 +452,12 @@ fun Route.shiftRoutes(
                             UpdateShiftRequest
                             >()
 
+                val previousShift =
+                    service.findById(
+                        companyId = user.companyId,
+                        id = shiftId,
+                    )
+
                 val shift =
                     service.update(
                         companyId =
@@ -471,6 +493,48 @@ fun Route.shiftRoutes(
                                     user.employeeId,
                             ),
                 )
+
+                val previousEmployeeId = previousShift.shift.employeeId
+                val currentEmployeeId = shift.shift.employeeId
+
+                if (shift.shift.publicationStatus == ShiftPublicationStatus.PUBLISHED) {
+                    if (currentEmployeeId != null) {
+                        notificationService.tryNotify(
+                            companyId = user.companyId,
+                            employeeId = currentEmployeeId,
+                            type = if (currentEmployeeId != previousEmployeeId) {
+                                NotificationType.SHIFT_ASSIGNED
+                            } else {
+                                NotificationType.SHIFT_UPDATED
+                            },
+                            title = if (currentEmployeeId != previousEmployeeId) {
+                                "Shift assigned"
+                            } else {
+                                "Shift updated"
+                            },
+                            message = if (currentEmployeeId != previousEmployeeId) {
+                                "A shift has been assigned to you."
+                            } else {
+                                "One of your assigned shifts has been updated."
+                            },
+                            entityType = "SHIFT",
+                            entityId = shift.shift.id,
+                            actionPath = "/schedule",
+                        )
+                    }
+                    if (previousEmployeeId != null && previousEmployeeId != currentEmployeeId) {
+                        notificationService.tryNotify(
+                            companyId = user.companyId,
+                            employeeId = previousEmployeeId,
+                            type = NotificationType.SHIFT_UPDATED,
+                            title = "Shift assignment changed",
+                            message = "You are no longer assigned to a previously scheduled shift.",
+                            entityType = "SHIFT",
+                            entityId = shift.shift.id,
+                            actionPath = "/schedule",
+                        )
+                    }
+                }
 
                 call.respond(
                     HttpStatusCode.OK,
@@ -763,6 +827,17 @@ fun Route.shiftRoutes(
                                 actorEmployeeId =
                                     user.employeeId,
                             ),
+                )
+
+                notificationService.tryNotify(
+                    companyId = user.companyId,
+                    employeeId = shift.shift.employeeId,
+                    type = NotificationType.SHIFT_CANCELLED,
+                    title = "Shift cancelled",
+                    message = "One of your assigned shifts has been cancelled.",
+                    entityType = "SHIFT",
+                    entityId = shift.shift.id,
+                    actionPath = "/schedule",
                 )
 
                 call.respond(

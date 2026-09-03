@@ -3,6 +3,8 @@ package com.modules.operations.coverage
 import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
 import com.modules.branch.BranchScopeService
+import com.modules.notifications.NotificationService
+import com.modules.notifications.NotificationType
 import com.modules.schedule.realtime.ScheduleRealtimeEvent
 import com.modules.schedule.realtime.ScheduleRealtimeHub
 import com.security.authenticatedUser
@@ -37,6 +39,7 @@ fun Route.coverageRoutes(
     authorizationService: AuthorizationService,
     branchScopeService: BranchScopeService,
     realtimeHub: ScheduleRealtimeHub,
+    notificationService: NotificationService,
 ) {
 
     authenticate("auth-jwt") {
@@ -583,6 +586,20 @@ fun Route.coverageRoutes(
                             ),
                 )
 
+                notificationService.tryNotify(
+                    companyId = user.companyId,
+                    employeeId = coverageCase.replacementEmployeeId,
+                    type = NotificationType.COVERAGE_ASSIGNED,
+                    title = "Coverage assignment",
+                    message = "You have been assigned to cover a shift.",
+                    entityType = "SHIFT",
+                    entityId = coverageCase.shiftId,
+                    actionPath = "/schedule",
+                    metadata = mapOf(
+                        "coverageCaseId" to coverageCase.id.toString(),
+                    ),
+                )
+
                 call.respond(
                     HttpStatusCode.OK,
                     coverageCase.toResponse(),
@@ -698,6 +715,20 @@ fun Route.coverageRoutes(
                                 actorEmployeeId =
                                     user.employeeId,
                             ),
+                )
+
+                notificationService.tryNotify(
+                    companyId = user.companyId,
+                    employeeId = coverageCase.replacementEmployeeId,
+                    type = NotificationType.COVERAGE_ASSIGNED,
+                    title = "Coverage assignment",
+                    message = "You have been assigned to cover a shift.",
+                    entityType = "SHIFT",
+                    entityId = coverageCase.shiftId,
+                    actionPath = "/schedule",
+                    metadata = mapOf(
+                        "coverageCaseId" to coverageCase.id.toString(),
+                    ),
                 )
 
                 call.respond(

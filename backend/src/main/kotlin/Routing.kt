@@ -60,6 +60,13 @@ import com.modules.timeoff.timeOffRoutes
 import com.modules.employeeavailability.employeeAvailabilityRoutes
 import com.modules.location.LocationRepository
 import com.modules.location.LocationService
+import com.modules.notifications.DisabledPushNotificationGateway
+import com.modules.notifications.NotificationDeliveryDispatcher
+import com.modules.notifications.NotificationRealtimeHub
+import com.modules.notifications.NotificationRepository
+import com.modules.notifications.NotificationService
+import com.modules.notifications.notificationRealtimeRoutes
+import com.modules.notifications.notificationRoutes
 import com.modules.location.locationRoutes
 import com.modules.operations.shiftactivity.ShiftActivityRepository
 import com.modules.operations.shiftactivity.ShiftActivityService
@@ -633,6 +640,40 @@ fun Application.configureRouting() {
         )
 
     /*
+     * Notifications.
+     *
+     * In-app persistence and WebSocket delivery are active now. Push remains
+     * behind a disabled gateway so FCM can be connected later without changing
+     * the domain integrations.
+     */
+    val notificationRepository =
+        NotificationRepository()
+
+    val notificationRealtimeHub =
+        NotificationRealtimeHub()
+
+    val pushNotificationsEnabled =
+        environment.config
+            .propertyOrNull("notifications.push.enabled")
+            ?.getString()
+            ?.toBooleanStrictOrNull()
+            ?: false
+
+    val notificationDeliveryDispatcher =
+        NotificationDeliveryDispatcher(
+            realtimeHub = notificationRealtimeHub,
+            pushGateway = DisabledPushNotificationGateway(),
+            pushEnabled = pushNotificationsEnabled,
+        )
+
+    val notificationService =
+        NotificationService(
+            repository = notificationRepository,
+            dispatcher = notificationDeliveryDispatcher,
+            realtimeHub = notificationRealtimeHub,
+        )
+
+    /*
      * Time Off.
      *
      * Requests are independent from recurring Availability. Conflict discovery
@@ -645,6 +686,7 @@ fun Application.configureRouting() {
         TimeOffService(
             repository = timeOffRepository,
             branchScopeService = branchScopeService,
+            notificationService = notificationService,
         )
 
     val breakTypeService =
@@ -1471,7 +1513,10 @@ fun Application.configureRouting() {
 
         mobileTimeOffRoutes(
             service = timeOffService,
-            authorizationService = authorizationService,
+        )
+
+        notificationRoutes(
+            service = notificationService,
         )
 
         mobileScheduleRoutes(
@@ -1527,7 +1572,8 @@ fun Application.configureRouting() {
 
             attendanceService =
                 attendanceService,
-            shiftHoursCalculationRunner = shiftHoursCalculationRunner
+            shiftHoursCalculationRunner = shiftHoursCalculationRunner,
+            notificationService = notificationService,
         )
 
         shiftSeriesRoutes(
@@ -1566,6 +1612,12 @@ fun Application.configureRouting() {
                 branchScopeService,
         )
 
+        notificationRealtimeRoutes(
+            hub = notificationRealtimeHub,
+            authenticator = scheduleRealtimeAuthenticator,
+            repository = notificationRepository,
+        )
+
         liveOperationsRoutes(
             service =
                 liveOperationsService,
@@ -1586,6 +1638,7 @@ fun Application.configureRouting() {
                 branchScopeService,
             realtimeHub =
                 scheduleRealtimeHub,
+            notificationService = notificationService,
         )
         developmentEmployeeSeederRoutes(
             service =

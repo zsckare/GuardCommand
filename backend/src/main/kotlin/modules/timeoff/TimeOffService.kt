@@ -4,6 +4,8 @@ import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.branch.BranchScopeService
+import com.modules.notifications.NotificationService
+import com.modules.notifications.NotificationType
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.UUID
@@ -16,6 +18,7 @@ import java.util.UUID
 class TimeOffService(
     private val repository: TimeOffRepository,
     private val branchScopeService: BranchScopeService,
+    private val notificationService: NotificationService,
 ) {
 
     suspend fun listForAdmin(
@@ -106,26 +109,52 @@ class TimeOffService(
         reviewerEmployeeId: UUID,
         id: UUID,
         request: ReviewTimeOffRequest,
-    ): TimeOffResponse = review(
-        companyId,
-        reviewerEmployeeId,
-        id,
-        request,
-        TimeOffStatus.APPROVED,
-    )
+    ): TimeOffResponse {
+        val response = review(
+            companyId,
+            reviewerEmployeeId,
+            id,
+            request,
+            TimeOffStatus.APPROVED,
+        )
+        notificationService.tryNotify(
+            companyId = companyId,
+            employeeId = UUID.fromString(response.employeeId),
+            type = NotificationType.TIME_OFF_APPROVED,
+            title = "Time Off approved",
+            message = "Your Time Off request has been approved.",
+            entityType = "TIME_OFF",
+            entityId = id,
+            actionPath = "/time-off",
+        )
+        return response
+    }
 
     suspend fun deny(
         companyId: UUID,
         reviewerEmployeeId: UUID,
         id: UUID,
         request: ReviewTimeOffRequest,
-    ): TimeOffResponse = review(
-        companyId,
-        reviewerEmployeeId,
-        id,
-        request,
-        TimeOffStatus.DENIED,
-    )
+    ): TimeOffResponse {
+        val response = review(
+            companyId,
+            reviewerEmployeeId,
+            id,
+            request,
+            TimeOffStatus.DENIED,
+        )
+        notificationService.tryNotify(
+            companyId = companyId,
+            employeeId = UUID.fromString(response.employeeId),
+            type = NotificationType.TIME_OFF_DENIED,
+            title = "Time Off denied",
+            message = "Your Time Off request has been denied.",
+            entityType = "TIME_OFF",
+            entityId = id,
+            actionPath = "/time-off",
+        )
+        return response
+    }
 
     suspend fun cancelForAdmin(
         companyId: UUID,
@@ -136,7 +165,7 @@ class TimeOffService(
         val current = requireRecord(companyId, id)
         requireEmployeeScope(companyId, reviewerEmployeeId, current.employeeId)
         validateCancelable(current)
-        return enrich(
+        val response = enrich(
             repository.cancel(
                 companyId = companyId,
                 id = id,
@@ -145,6 +174,19 @@ class TimeOffService(
                 expectedVersion = request.expectedVersion,
             ) ?: throw versionConflict()
         )
+        if (current.employeeId != reviewerEmployeeId) {
+            notificationService.tryNotify(
+                companyId = companyId,
+                employeeId = current.employeeId,
+                type = NotificationType.TIME_OFF_CANCELLED,
+                title = "Time Off cancelled",
+                message = "Your Time Off request has been cancelled.",
+                entityType = "TIME_OFF",
+                entityId = id,
+                actionPath = "/time-off",
+            )
+        }
+        return response
     }
 
     suspend fun listOwn(

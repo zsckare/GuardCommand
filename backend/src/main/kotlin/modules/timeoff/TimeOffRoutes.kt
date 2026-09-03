@@ -25,7 +25,6 @@ fun Route.timeOffRoutes(
         route("/api/v1/time-off") {
             get {
                 val user = call.authenticatedUser()
-                authorizationService.requirePermission(user.employeeId, "timeoff.view")
 
                 val employeeId = call.request.queryParameters["employeeId"]?.toUuid("employeeId")
                 val status = call.request.queryParameters["status"]?.let {
@@ -55,7 +54,6 @@ fun Route.timeOffRoutes(
 
             post {
                 val user = call.authenticatedUser()
-                authorizationService.requirePermission(user.employeeId, "timeoff.create")
                 val response = service.createForAdmin(
                     user.companyId,
                     user.employeeId,
@@ -66,7 +64,6 @@ fun Route.timeOffRoutes(
 
             get("/{timeOffId}") {
                 val user = call.authenticatedUser()
-                authorizationService.requirePermission(user.employeeId, "timeoff.view")
                 call.respond(
                     service.findForAdmin(
                         user.companyId,
@@ -117,7 +114,6 @@ fun Route.timeOffRoutes(
 
             post("/{timeOffId}/cancel") {
                 val user = call.authenticatedUser()
-                authorizationService.requirePermission(user.employeeId, "timeoff.cancel")
                 call.respond(
                     service.cancelForAdmin(
                         user.companyId,
@@ -134,7 +130,6 @@ fun Route.timeOffRoutes(
 /** Employee self-service Time Off routes used by Flutter. */
 fun Route.mobileTimeOffRoutes(
     service: TimeOffService,
-    authorizationService: AuthorizationService,
 ) {
     authenticate("auth-jwt") {
         route("/api/v1/mobile/me/time-off") {

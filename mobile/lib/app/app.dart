@@ -7,6 +7,7 @@ import '../features/auth/presentation/auth_gate.dart';
 import '../features/auth/state/auth_controller.dart';
 import '../features/schedule/state/schedule_controller.dart';
 import '../features/time_off/state/time_off_controller.dart';
+import '../features/notifications/state/notifications_controller.dart';
 import 'theme/app_theme.dart';
 
 /// Root widget for GuardCommand Mobile.
@@ -18,6 +19,7 @@ class GuardCommandApp extends StatelessWidget {
     required this.syncStatusController,
     required this.syncEngine,
     required this.timeOffController,
+    required this.notificationsController,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class GuardCommandApp extends StatelessWidget {
   final SyncStatusController syncStatusController;
   final SyncEngine syncEngine;
   final TimeOffController timeOffController;
+  final NotificationsController notificationsController;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +44,7 @@ class GuardCommandApp extends StatelessWidget {
         syncStatusController: syncStatusController,
         syncEngine: syncEngine,
         timeOffController: timeOffController,
+        notificationsController: notificationsController,
       ),
     );
   }

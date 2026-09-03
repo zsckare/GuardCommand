@@ -53,3 +53,10 @@ executionEvidence:
     # Development default. Production can replace the local adapter with S3/R2.
     # Valor por defecto para desarrollo. Producción puede usar S3/R2.
     localDirectory: "./data/execution-evidence"
+
+notifications:
+  push:
+    # Push is intentionally disabled in V1. FCM can later replace the disabled
+    # gateway without changing notification persistence or domain producers.
+    # Push está deshabilitado intencionalmente en V1.
+    enabled: false

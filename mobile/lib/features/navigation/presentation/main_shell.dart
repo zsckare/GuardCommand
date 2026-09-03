@@ -13,6 +13,7 @@ import '../../my_shift/presentation/my_shift_page.dart';
 import '../../schedule/presentation/schedule_page.dart';
 import '../../schedule/state/schedule_controller.dart';
 import '../../time_off/state/time_off_controller.dart';
+import '../../notifications/state/notifications_controller.dart';
 
 /// Main authenticated application container.
 ///
@@ -31,6 +32,7 @@ class MainShell extends StatefulWidget {
     required this.syncStatusController,
     required this.syncEngine,
     required this.timeOffController,
+    required this.notificationsController,
     super.key,
   });
 
@@ -40,6 +42,7 @@ class MainShell extends StatefulWidget {
   final SyncStatusController syncStatusController;
   final SyncEngine syncEngine;
   final TimeOffController timeOffController;
+  final NotificationsController notificationsController;
 
   @override
   State<MainShell> createState() =>
@@ -80,6 +83,7 @@ class _MainShellState extends State<MainShell> {
     MorePage(
       authController: widget.authController,
       timeOffController: widget.timeOffController,
+      notificationsController: widget.notificationsController,
     ),
   ];
 
@@ -90,6 +94,13 @@ class _MainShellState extends State<MainShell> {
     // Load the employee schedule once when the authenticated app starts.
     // All tabs observe this same controller instance.
     widget.scheduleController.load();
+    widget.notificationsController.initialize();
+  }
+
+  @override
+  void dispose() {
+    widget.notificationsController.stopRealtime();
+    super.dispose();
   }
 
   /// Opens the durable failure queue without navigating away from the active tab.

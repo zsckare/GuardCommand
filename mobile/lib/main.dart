@@ -16,6 +16,9 @@ import 'features/auth/state/auth_controller.dart';
 import 'features/schedule/data/schedule_repository.dart';
 import 'features/schedule/state/schedule_controller.dart';
 import 'features/time_off/data/time_off_repository.dart';
+import 'features/notifications/data/notifications_repository.dart';
+import 'features/notifications/data/notification_realtime_client.dart';
+import 'features/notifications/state/notifications_controller.dart';
 import 'features/time_off/state/time_off_controller.dart';
 
 /// Application entry point and lightweight dependency container.
@@ -81,6 +84,17 @@ Future<void> main() async {
     repository: timeOffRepository,
   );
 
+  final notificationsRepository = NotificationsRepository(
+    apiClient: apiClient,
+  );
+  final notificationRealtimeClient = NotificationRealtimeClient(
+    secureStorage: secureStorage,
+  );
+  final notificationsController = NotificationsController(
+    repository: notificationsRepository,
+    realtimeClient: notificationRealtimeClient,
+  );
+
   // Connectivity is initialized before the first authenticated screen so the
   // offline banner does not briefly report the wrong state at startup.
   await Future.wait([
@@ -105,6 +119,7 @@ Future<void> main() async {
       syncStatusController: syncStatusController,
       syncEngine: syncEngine,
       timeOffController: timeOffController,
+      notificationsController: notificationsController,
     ),
   );
 }

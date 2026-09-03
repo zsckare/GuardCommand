@@ -8,6 +8,8 @@ import '../../../shared/widgets/gc_page_header.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../time_off/presentation/time_off_page.dart';
 import '../../time_off/state/time_off_controller.dart';
+import '../../notifications/presentation/notifications_page.dart';
+import '../../notifications/state/notifications_controller.dart';
 
 /// Secondary application navigation.
 ///
@@ -17,11 +19,13 @@ class MorePage extends StatelessWidget {
   const MorePage({
     required this.authController,
     required this.timeOffController,
+    required this.notificationsController,
     super.key,
   });
 
   final AuthController authController;
   final TimeOffController timeOffController;
+  final NotificationsController notificationsController;
 
   @override
   Widget build(BuildContext context) {
@@ -71,10 +75,23 @@ class MorePage extends StatelessWidget {
                   },
                 ),
                 const Divider(),
-                _MenuItem(
-                  icon:
-                      Icons.notifications_none_outlined,
-                  title: 'Notifications',
+                ListenableBuilder(
+                  listenable: notificationsController,
+                  builder: (context, _) => _MenuItem(
+                    icon: Icons.notifications_none_outlined,
+                    title: notificationsController.unreadCount > 0
+                        ? 'Notifications (${notificationsController.unreadCount})'
+                        : 'Notifications',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => NotificationsPage(
+                            controller: notificationsController,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
                 Divider(),
                 _MenuItem(
