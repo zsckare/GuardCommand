@@ -71,8 +71,26 @@ class ShiftHoursCalculationRepository {
                 }
         }
 
-    private fun ResultSet.toCalculationInput(): ShiftHoursCalculationInput =
-        ShiftHoursCalculationInput(
+    /**
+     * Normalizes one database row before it enters the calculation engine.
+     *
+     * Normaliza una fila de base de datos antes de entrar al motor de cálculo.
+     *
+     * An IN_PROGRESS Shift has an intentionally open attendance interval. Payroll
+     * and Billing must therefore remain projected until the Shift is closed. Any
+     * partially populated Payroll/Billing clocks produced by attendance persistence
+     * are ignored here together with their derived calendar boundaries.
+     *
+     * Un Shift IN_PROGRESS tiene intencionalmente un intervalo de asistencia abierto.
+     * Payroll y Billing deben permanecer proyectados hasta que el Shift se cierre.
+     * Cualquier clock parcial de Payroll/Billing generado por attendance se ignora
+     * aquí junto con sus fronteras de calendario derivadas.
+     */
+    private fun ResultSet.toCalculationInput(): ShiftHoursCalculationInput {
+        val lifecycleStatus = getString("lifecycle_status")
+        val isInProgress = lifecycleStatus == "IN_PROGRESS"
+
+        return ShiftHoursCalculationInput(
             shiftId = getObject("shift_id", UUID::class.java),
             companyId = getObject("company_id", UUID::class.java),
             branchId = getObject("branch_id", UUID::class.java),
@@ -93,19 +111,44 @@ class ShiftHoursCalculationRepository {
             employeeClockInUtc = getInstant("employee_clock_in_utc"),
             employeeClockOutUtc = getInstant("employee_clock_out_utc"),
 
-            payrollClockInUtc = getInstant("payroll_clock_in_utc"),
-            payrollClockOutUtc = getInstant("payroll_clock_out_utc"),
-            payrollDayStartUtc = getInstant("payroll_day_start_utc"),
-            payrollDayEndUtc = getInstant("payroll_day_end_utc"),
-            payrollDayBoundariesUtc = parseInstantArray(getString("payroll_day_boundaries_utc")),
-            payrollWeekBoundariesUtc = parseInstantArray(getString("payroll_week_boundaries_utc")),
+            /*
+             * IN_PROGRESS behaves exactly like a not-yet-worked Shift for Payroll
+             * and Billing calculation: both timelines remain PROJECTED from
+             * Scheduled geometry until Clock Out closes attendance.
+             *
+             * IN_PROGRESS se comporta exactamente como un Shift todavía no
+             * trabajado para Payroll y Billing: ambos timelines permanecen
+             * PROJECTED desde Scheduled hasta que Clock Out cierre attendance.
+             */
+            payrollClockInUtc =
+                if (isInProgress) null else getInstant("payroll_clock_in_utc"),
+            payrollClockOutUtc =
+                if (isInProgress) null else getInstant("payroll_clock_out_utc"),
+            payrollDayStartUtc =
+                if (isInProgress) null else getInstant("payroll_day_start_utc"),
+            payrollDayEndUtc =
+                if (isInProgress) null else getInstant("payroll_day_end_utc"),
+            payrollDayBoundariesUtc =
+                if (isInProgress) emptyList()
+                else parseInstantArray(getString("payroll_day_boundaries_utc")),
+            payrollWeekBoundariesUtc =
+                if (isInProgress) emptyList()
+                else parseInstantArray(getString("payroll_week_boundaries_utc")),
 
-            billingClockInUtc = getInstant("billing_clock_in_utc"),
-            billingClockOutUtc = getInstant("billing_clock_out_utc"),
-            billingDayStartUtc = getInstant("billing_day_start_utc"),
-            billingDayEndUtc = getInstant("billing_day_end_utc"),
-            billingDayBoundariesUtc = parseInstantArray(getString("billing_day_boundaries_utc")),
-            billingWeekBoundariesUtc = parseInstantArray(getString("billing_week_boundaries_utc")),
+            billingClockInUtc =
+                if (isInProgress) null else getInstant("billing_clock_in_utc"),
+            billingClockOutUtc =
+                if (isInProgress) null else getInstant("billing_clock_out_utc"),
+            billingDayStartUtc =
+                if (isInProgress) null else getInstant("billing_day_start_utc"),
+            billingDayEndUtc =
+                if (isInProgress) null else getInstant("billing_day_end_utc"),
+            billingDayBoundariesUtc =
+                if (isInProgress) emptyList()
+                else parseInstantArray(getString("billing_day_boundaries_utc")),
+            billingWeekBoundariesUtc =
+                if (isInProgress) emptyList()
+                else parseInstantArray(getString("billing_week_boundaries_utc")),
 
             breaks = parseBreaks(getString("breaks")),
             holidays = parseHolidays(getString("holidays")),
@@ -121,10 +164,11 @@ class ShiftHoursCalculationRepository {
 
             payrollSplitDay = getBoolean("payroll_split_day"),
             billingSplitDay = getBoolean("billing_split_day"),
-            lifecycleStatus = getString("lifecycle_status"),
+            lifecycleStatus = lifecycleStatus,
             publicationStatus = getString("publication_status"),
             isTargetShift = getBoolean("is_target_shift"),
         )
+    }
 
     private fun ResultSet.readOvertimeRules(): ShiftHoursOvertimeRulesInput? {
         if (getObject("overtime_state_id") == null) return null
