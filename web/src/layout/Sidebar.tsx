@@ -236,6 +236,14 @@ export function Sidebar() {
                 />
               )}
             {hasPermission(
+              'additionalitem.view',
+            ) && (
+                <SidebarSubLink
+                  to="/additional-items"
+                  label="Additional Items"
+                />
+              )}
+            {hasPermission(
               'schedule.settings.view',
             ) && (
                 <SidebarSubLink

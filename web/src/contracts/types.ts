@@ -26,6 +26,17 @@ export type ContractHoliday = {
     rateType: ContractHolidayRateType
 }
 
+
+export type ContractAdditionalItem = {
+    id: string
+    additionalItemId: string
+    itemName: string
+    itemDescription: string | null
+    quantity: number
+    unitPrice: string
+    lineTotal: string
+}
+
 export type ContractVersion = {
     id: string
     contractId: string
@@ -47,6 +58,7 @@ export type ContractVersion = {
     effectiveDate: string | null
 
     holidays: ContractHoliday[]
+    additionalItems: ContractAdditionalItem[]
 }
 
 export type Contract = {
@@ -69,6 +81,13 @@ export type ContractHolidayRequest = {
     rateType: ContractHolidayRateType
 }
 
+
+export type ContractAdditionalItemRequest = {
+    additionalItemId: string
+    quantity: number
+    unitPrice: string
+}
+
 export type CreateContractRequest = {
     clientId: string
     contractNumber: string
@@ -88,6 +107,7 @@ export type CreateContractRequest = {
     effectiveDate?: string | null
 
     holidays: ContractHolidayRequest[]
+    additionalItems: ContractAdditionalItemRequest[]
 }
 
 export type CreateContractRevisionRequest = {
@@ -109,4 +129,5 @@ export type UpdateContractVersionRequest = {
     effectiveDate?: string | null
 
     holidays?: ContractHolidayRequest[]
+    additionalItems?: ContractAdditionalItemRequest[]
 }

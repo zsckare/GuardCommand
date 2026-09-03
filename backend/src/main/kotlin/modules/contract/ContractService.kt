@@ -3,6 +3,7 @@ package com.modules.contract
 import com.common.ConflictException
 import com.common.NotFoundException
 import com.common.ValidationException
+import com.modules.additionalitem.AdditionalItemRepository
 import com.modules.branch.BranchScopeService
 import com.modules.client.ClientRepository
 import com.modules.payroll.holiday.HolidayRepository
@@ -15,6 +16,8 @@ class ContractService(
     private val repository: ContractRepository,
     private val clientRepository: ClientRepository,
     private val holidayRepository: HolidayRepository,
+    private val additionalItemRepository: AdditionalItemRepository,
+    private val contractAdditionalItemRepository: ContractAdditionalItemRepository,
     private val branchScopeService: BranchScopeService,
 ) {
 
@@ -138,6 +141,12 @@ class ContractService(
                     request.holidays,
             )
 
+        val additionalItems =
+            validateAdditionalItems(
+                companyId = companyId,
+                requests = request.additionalItems,
+            )
+
         val contract =
             repository.createContract(
                 companyId = companyId,
@@ -179,6 +188,12 @@ class ContractService(
             holidays = holidays,
         )
 
+        contractAdditionalItemRepository.replace(
+            companyId = companyId,
+            versionId = version.id,
+            items = additionalItems,
+        )
+
         val draftHolidays =
             repository
                 .findHolidayDetailsByVersion(
@@ -187,6 +202,12 @@ class ContractService(
                     companyId =
                         companyId,
                 )
+
+        val draftAdditionalItems =
+            contractAdditionalItemRepository.findByVersion(
+                companyId = companyId,
+                versionId = version.id,
+            )
 
         /*
          * First version starts as DRAFT.
@@ -214,7 +235,8 @@ class ContractService(
 
             draftVersion =
                 version.toResponse(
-                    draftHolidays
+                    holidays = draftHolidays,
+                    additionalItems = draftAdditionalItems,
                 ),
         )
     }
@@ -319,8 +341,15 @@ class ContractService(
                                 companyId,
                         )
 
+                val additionalItems =
+                    contractAdditionalItemRepository.findByVersion(
+                        companyId = companyId,
+                        versionId = version.id,
+                    )
+
                 version.toResponse(
-                    holidays
+                    holidays = holidays,
+                    additionalItems = additionalItems,
                 )
             }
     }
@@ -354,8 +383,15 @@ class ContractService(
                         companyId,
                 )
 
+        val additionalItems =
+            contractAdditionalItemRepository.findByVersion(
+                companyId = companyId,
+                versionId = version.id,
+            )
+
         return version.toResponse(
-            holidays
+            holidays = holidays,
+            additionalItems = additionalItems,
         )
     }
 
@@ -428,6 +464,12 @@ class ContractService(
                     companyId,
             )
 
+        val activeAdditionalItems =
+            contractAdditionalItemRepository.findByVersion(
+                companyId = companyId,
+                versionId = activeVersion.id,
+            )
+
         val nextVersion =
             repository.findNextVersionNumber(
                 contractId = contractId,
@@ -497,6 +539,20 @@ class ContractService(
                 },
         )
 
+        contractAdditionalItemRepository.replace(
+            companyId = companyId,
+            versionId = draft.id,
+            items = activeAdditionalItems.map { item ->
+                ContractAdditionalItemWrite(
+                    additionalItemId = item.additionalItemId,
+                    itemName = item.itemName,
+                    itemDescription = item.itemDescription,
+                    quantity = item.quantity,
+                    unitPrice = item.unitPrice,
+                )
+            },
+        )
+
         val draftHolidays =
             repository
                 .findHolidayDetailsByVersion(
@@ -506,8 +562,15 @@ class ContractService(
                         companyId,
                 )
 
+        val draftAdditionalItems =
+            contractAdditionalItemRepository.findByVersion(
+                companyId = companyId,
+                versionId = draft.id,
+            )
+
         return draft.toResponse(
-            draftHolidays
+            holidays = draftHolidays,
+            additionalItems = draftAdditionalItems,
         )
     }
 
@@ -549,7 +612,8 @@ class ContractService(
             request.overtimeMultiplier == null &&
             request.doubleTimeMultiplier == null &&
             request.effectiveDate == null &&
-            request.holidays == null
+            request.holidays == null &&
+            request.additionalItems == null
         ) {
             throw ValidationException(
                 message =
@@ -648,6 +712,20 @@ class ContractService(
             )
         }
 
+        if (request.additionalItems != null) {
+            val additionalItems =
+                validateAdditionalItems(
+                    companyId = companyId,
+                    requests = request.additionalItems,
+                )
+
+            contractAdditionalItemRepository.replace(
+                companyId = companyId,
+                versionId = versionId,
+                items = additionalItems,
+            )
+        }
+
         val contractHolidays =
             repository
                 .findHolidayDetailsByVersion(
@@ -657,8 +735,15 @@ class ContractService(
                         companyId,
                 )
 
+        val contractAdditionalItems =
+            contractAdditionalItemRepository.findByVersion(
+                companyId = companyId,
+                versionId = versionId,
+            )
+
         return updated.toResponse(
-            contractHolidays
+            holidays = contractHolidays,
+            additionalItems = contractAdditionalItems,
         )
     }
 
@@ -716,8 +801,15 @@ class ContractService(
                         companyId,
                 )
 
+        val additionalItems =
+            contractAdditionalItemRepository.findByVersion(
+                companyId = companyId,
+                versionId = activated.id,
+            )
+
         return activated.toResponse(
-            holidays
+            holidays = holidays,
+            additionalItems = additionalItems,
         )
     }
 
@@ -750,8 +842,15 @@ class ContractService(
                                 companyId,
                         )
 
+                val additionalItems =
+                    contractAdditionalItemRepository.findByVersion(
+                        companyId = companyId,
+                        versionId = version.id,
+                    )
+
                 version.toResponse(
-                    holidays
+                    holidays = holidays,
+                    additionalItems = additionalItems,
                 )
             }
 
@@ -767,8 +866,15 @@ class ContractService(
                                 companyId,
                         )
 
+                val additionalItems =
+                    contractAdditionalItemRepository.findByVersion(
+                        companyId = companyId,
+                        versionId = version.id,
+                    )
+
                 version.toResponse(
-                    holidays
+                    holidays = holidays,
+                    additionalItems = additionalItems,
                 )
             }
 
@@ -970,6 +1076,73 @@ class ContractService(
                 )
 
             holidayId to rateType
+        }
+    }
+
+    private suspend fun validateAdditionalItems(
+        companyId: UUID,
+        requests: List<ContractAdditionalItemRequest>,
+    ): List<ContractAdditionalItemWrite> {
+        val seen = mutableSetOf<UUID>()
+
+        return requests.map { request ->
+            val additionalItemId =
+                request.additionalItemId.toUUIDOrThrow("additionalItemId")
+
+            if (!seen.add(additionalItemId)) {
+                throw ValidationException(
+                    message = "The same Additional Item cannot be added more than once.",
+                )
+            }
+
+            if (request.quantity <= 0) {
+                throw ValidationException(
+                    message = "Additional Item quantity must be greater than zero.",
+                )
+            }
+
+            val unitPrice =
+                try {
+                    BigDecimal(request.unitPrice.trim())
+                        .setScale(2)
+                } catch (_: NumberFormatException) {
+                    throw ValidationException(
+                        message = "Additional Item unit price is invalid.",
+                    )
+                } catch (_: ArithmeticException) {
+                    throw ValidationException(
+                        message = "Additional Item unit price must have at most two decimal places.",
+                    )
+                }
+
+            if (unitPrice < BigDecimal.ZERO) {
+                throw ValidationException(
+                    message = "Additional Item unit price cannot be negative.",
+                )
+            }
+
+            if (unitPrice.precision() > 12) {
+                throw ValidationException(
+                    message = "Additional Item unit price is too large.",
+                )
+            }
+
+            val catalogItem =
+                additionalItemRepository.findByIdAndCompany(
+                    id = additionalItemId,
+                    companyId = companyId,
+                ) ?: throw NotFoundException(
+                    code = "ADDITIONAL_ITEM_NOT_FOUND",
+                    message = "The requested Additional Item does not exist.",
+                )
+
+            ContractAdditionalItemWrite(
+                additionalItemId = catalogItem.id,
+                itemName = catalogItem.name,
+                itemDescription = catalogItem.description,
+                quantity = request.quantity,
+                unitPrice = unitPrice,
+            )
         }
     }
 

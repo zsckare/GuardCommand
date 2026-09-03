@@ -174,6 +174,52 @@ export function ContractVersionPage() {
                 <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
                     <div className="border-b border-gray-200 px-6 py-5">
                         <h2 className="text-base font-semibold text-gray-900">
+                            Additional Items
+                        </h2>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                            Billable items stored in this contract version.
+                        </p>
+                    </div>
+
+                    {version.additionalItems.length === 0 ? (
+                        <div className="px-6 py-12 text-center">
+                            <p className="text-sm font-semibold text-gray-900">
+                                No Additional Items
+                            </p>
+                            <p className="mt-1 text-sm text-gray-500">
+                                This version does not contain any Additional Items.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="divide-y divide-gray-200">
+                            {version.additionalItems.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="grid gap-4 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_100px_130px_130px] sm:items-center"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-medium text-gray-900">
+                                            {item.itemName}
+                                        </p>
+                                        {item.itemDescription && (
+                                            <p className="mt-0.5 text-xs text-gray-500">
+                                                {item.itemDescription}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <InfoValue label="Qty" value={String(item.quantity)} />
+                                    <InfoValue label="Unit price" value={formatCurrency(item.unitPrice)} />
+                                    <InfoValue label="Total" value={formatCurrency(item.lineTotal)} />
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                    <div className="border-b border-gray-200 px-6 py-5">
+                        <h2 className="text-base font-semibold text-gray-900">
                             Holidays
                         </h2>
 
@@ -245,6 +291,24 @@ export function ContractVersionPage() {
             </div>
         </section>
     )
+}
+
+function InfoValue({ label, value }: { label: string; value: string }) {
+    return (
+        <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+            <p className="mt-1 text-sm font-semibold text-gray-900">{value}</p>
+        </div>
+    )
+}
+
+function formatCurrency(value: string) {
+    const number = Number(value)
+
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+    }).format(Number.isFinite(number) ? number : 0)
 }
 
 function BackLink({

@@ -31,6 +31,10 @@ export function ClientContractsTab({
         useClientContract(
             clientId,
         )
+     const versionsQuery =
+        useContractVersions(
+            contractQuery.data?.id ?? '',
+        )
 
     const activateVersion =
         useActivateContractVersion()
@@ -151,10 +155,7 @@ export function ClientContractsTab({
         )
     }
 
-    const versionsQuery =
-        useContractVersions(
-            contract.id,
-        )
+
 
     const activeVersion =
         contract.activeVersion
@@ -543,6 +544,52 @@ function ContractVersionCard({
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
                 <div className="border-b border-gray-200 px-6 py-5">
                     <h2 className="text-base font-semibold text-gray-900">
+                        Additional Items
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                        Billable items configured for this contract version.
+                    </p>
+                </div>
+
+                {version.additionalItems.length === 0 ? (
+                    <div className="px-6 py-12 text-center">
+                        <p className="text-sm font-semibold text-gray-900">
+                            No Additional Items selected
+                        </p>
+                    </div>
+                ) : (
+                    <div className="divide-y divide-gray-200">
+                        {version.additionalItems.map((item) => (
+                            <div
+                                key={item.id}
+                                className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                                <div>
+                                    <p className="text-sm font-medium text-gray-900">
+                                        {item.itemName}
+                                    </p>
+                                    {item.itemDescription && (
+                                        <p className="mt-0.5 text-xs text-gray-500">
+                                            {item.itemDescription}
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="text-sm text-gray-600">
+                                    {item.quantity} × {formatCurrency(item.unitPrice)} ={' '}
+                                    <span className="font-semibold text-gray-900">
+                                        {formatCurrency(item.lineTotal)}
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+                <div className="border-b border-gray-200 px-6 py-5">
+                    <h2 className="text-base font-semibold text-gray-900">
                         Holidays
                     </h2>
 
@@ -798,6 +845,15 @@ function StatusBadge({
             {formatValue(status)}
         </span>
     )
+}
+
+function formatCurrency(value: string) {
+    const number = Number(value)
+
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+    }).format(Number.isFinite(number) ? number : 0)
 }
 
 function formatValue(

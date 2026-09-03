@@ -1,6 +1,7 @@
 package com.modules.contract
 
 import kotlinx.serialization.Serializable
+import java.math.BigDecimal
 
 @Serializable
 data class CreateContractRequest(
@@ -19,6 +20,8 @@ data class CreateContractRequest(
     val effectiveDate: String? = null,
 
     val holidays: List<ContractHolidayRequest> = emptyList(),
+
+    val additionalItems: List<ContractAdditionalItemRequest> = emptyList(),
 )
 
 @Serializable
@@ -39,6 +42,8 @@ data class UpdateContractVersionRequest(
     val effectiveDate: String? = null,
 
     val holidays: List<ContractHolidayRequest>? = null,
+
+    val additionalItems: List<ContractAdditionalItemRequest>? = null,
 )
 
 @Serializable
@@ -56,6 +61,25 @@ data class ContractHolidayResponse(
     val holidayDate: String,
 
     val rateType: String,
+)
+
+
+@Serializable
+data class ContractAdditionalItemRequest(
+    val additionalItemId: String,
+    val quantity: Int,
+    val unitPrice: String,
+)
+
+@Serializable
+data class ContractAdditionalItemResponse(
+    val id: String,
+    val additionalItemId: String,
+    val itemName: String,
+    val itemDescription: String?,
+    val quantity: Int,
+    val unitPrice: String,
+    val lineTotal: String,
 )
 
 @Serializable
@@ -77,6 +101,8 @@ data class ContractVersionResponse(
     val effectiveDate: String?,
 
     val holidays: List<ContractHolidayResponse>,
+
+    val additionalItems: List<ContractAdditionalItemResponse>,
 )
 
 @Serializable
@@ -113,6 +139,7 @@ fun ContractHolidayDetail.toResponse():
 
 fun ContractVersion.toResponse(
     holidays: List<ContractHolidayDetail>,
+    additionalItems: List<ContractAdditionalItem>,
 ): ContractVersionResponse =
     ContractVersionResponse(
         id = id.toString(),
@@ -142,5 +169,20 @@ fun ContractVersion.toResponse(
         holidays =
             holidays.map {
                 it.toResponse()
+            },
+
+        additionalItems =
+            additionalItems.map { item ->
+                ContractAdditionalItemResponse(
+                    id = item.id.toString(),
+                    additionalItemId = item.additionalItemId.toString(),
+                    itemName = item.itemName,
+                    itemDescription = item.itemDescription,
+                    quantity = item.quantity,
+                    unitPrice = item.unitPrice.toPlainString(),
+                    lineTotal = item.unitPrice
+                        .multiply(BigDecimal(item.quantity))
+                        .toPlainString(),
+                )
             },
     )

@@ -15,6 +15,10 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import {
+    ContractAdditionalItemsEditor,
+    type SelectedContractAdditionalItem,
+} from '../../additional-items/components/ContractAdditionalItemsEditor'
 import { useClient } from '../../clients/hooks/useClient'
 import { useHolidays } from '../../payroll/holidays/hooks/useHolidays'
 import { useCreateContract } from '../hooks/useCreateContract'
@@ -104,6 +108,11 @@ export function CreateContractPage() {
                 SelectedHoliday
             >
         >({})
+
+    const [
+        selectedAdditionalItems,
+        setSelectedAdditionalItems,
+    ] = useState<Record<string, SelectedContractAdditionalItem>>({})
 
     const [
         validationError,
@@ -232,6 +241,19 @@ export function CreateContractPage() {
             return
         }
 
+        for (const item of Object.values(selectedAdditionalItems)) {
+            if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+                setValidationError('Additional Item quantity must be greater than zero.')
+                return
+            }
+
+            const unitPrice = Number(item.unitPrice)
+            if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+                setValidationError('Additional Item unit price cannot be negative.')
+                return
+            }
+        }
+
         try {
             await createContract
                 .mutateAsync({
@@ -262,6 +284,11 @@ export function CreateContractPage() {
                     holidays:
                         Object.values(
                             selectedHolidays,
+                        ),
+
+                    additionalItems:
+                        Object.values(
+                            selectedAdditionalItems,
                         ),
                 })
 
@@ -579,6 +606,11 @@ export function CreateContractPage() {
                         />
                     </FormField>
                 </FormCard>
+
+                <ContractAdditionalItemsEditor
+                    value={selectedAdditionalItems}
+                    onChange={setSelectedAdditionalItems}
+                />
 
                 <FormCard
                     title="Holidays"

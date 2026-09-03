@@ -1,6 +1,9 @@
 package com
 
 import com.modules.audit.AuditRepository
+import com.modules.additionalitem.AdditionalItemRepository
+import com.modules.additionalitem.AdditionalItemService
+import com.modules.additionalitem.additionalItemRoutes
 import com.modules.audit.AuditService
 import com.modules.audit.GlobalAuditPlugin
 import com.modules.audit.auditRoutes
@@ -45,6 +48,7 @@ import com.modules.company.CompanyRepository
 import com.modules.company.CompanyService
 import com.modules.company.companyAdministratorRoutes
 import com.modules.company.companyRoutes
+import com.modules.contract.ContractAdditionalItemRepository
 import com.modules.contract.ContractRepository
 import com.modules.contract.ContractService
 import com.modules.contract.contractRoutes
@@ -594,10 +598,25 @@ fun Application.configureRouting() {
         )
 
     /*
+     * Additional Items.
+     */
+    val additionalItemRepository =
+        AdditionalItemRepository()
+
+    val additionalItemService =
+        AdditionalItemService(
+            repository =
+                additionalItemRepository,
+        )
+
+    /*
      * Contracts.
      */
     val contractRepository =
         ContractRepository()
+
+    val contractAdditionalItemRepository =
+        ContractAdditionalItemRepository()
 
     val contractService =
         ContractService(
@@ -609,6 +628,12 @@ fun Application.configureRouting() {
 
             holidayRepository =
                 holidayRepository,
+
+            additionalItemRepository =
+                additionalItemRepository,
+
+            contractAdditionalItemRepository =
+                contractAdditionalItemRepository,
 
             branchScopeService =
                 branchScopeService,
@@ -1481,6 +1506,14 @@ fun Application.configureRouting() {
         holidayRoutes(
             service =
                 holidayService,
+
+            authorizationService =
+                authorizationService,
+        )
+
+        additionalItemRoutes(
+            service =
+                additionalItemService,
 
             authorizationService =
                 authorizationService,

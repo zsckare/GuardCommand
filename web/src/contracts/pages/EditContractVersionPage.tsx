@@ -16,6 +16,10 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import {
+    ContractAdditionalItemsEditor,
+    type SelectedContractAdditionalItem,
+} from '../../additional-items/components/ContractAdditionalItemsEditor'
 import { useHolidays } from '../../payroll/holidays/hooks/useHolidays'
 import { useContractVersion } from '../hooks/useContractVersion'
 import { useUpdateContractVersion } from '../hooks/useUpdateContractVersion'
@@ -103,6 +107,11 @@ export function EditContractVersionPage() {
         >({})
 
     const [
+        selectedAdditionalItems,
+        setSelectedAdditionalItems,
+    ] = useState<Record<string, SelectedContractAdditionalItem>>({})
+
+    const [
         validationError,
         setValidationError,
     ] =
@@ -159,6 +168,19 @@ export function EditContractVersionPage() {
                         },
                     ],
                 ),
+            ),
+        )
+
+        setSelectedAdditionalItems(
+            Object.fromEntries(
+                version.additionalItems.map((item) => [
+                    item.additionalItemId,
+                    {
+                        additionalItemId: item.additionalItemId,
+                        quantity: item.quantity,
+                        unitPrice: item.unitPrice,
+                    },
+                ]),
             ),
         )
     }, [versionQuery.data])
@@ -266,6 +288,19 @@ export function EditContractVersionPage() {
             return
         }
 
+        for (const item of Object.values(selectedAdditionalItems)) {
+            if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+                setValidationError('Additional Item quantity must be greater than zero.')
+                return
+            }
+
+            const unitPrice = Number(item.unitPrice)
+            if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+                setValidationError('Additional Item unit price cannot be negative.')
+                return
+            }
+        }
+
         try {
             await updateVersion
                 .mutateAsync({
@@ -291,6 +326,11 @@ export function EditContractVersionPage() {
                         holidays:
                             Object.values(
                                 selectedHolidays,
+                            ),
+
+                        additionalItems:
+                            Object.values(
+                                selectedAdditionalItems,
                             ),
                     },
                 })
@@ -604,6 +644,11 @@ export function EditContractVersionPage() {
                         />
                     </FormField>
                 </FormCard>
+
+                <ContractAdditionalItemsEditor
+                    value={selectedAdditionalItems}
+                    onChange={setSelectedAdditionalItems}
+                />
 
                 <FormCard
                     title="Holidays"

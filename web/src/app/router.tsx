@@ -62,6 +62,9 @@ import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
 import { TimeOffPage } from '@/time-off/pages/TimeOffPage'
 import { NotificationsPage } from '@/notifications/pages/NotificationsPage'
 import { AuditLogPage } from '@/audit-log/pages/AuditLogPage'
+import { AdditionalItemsPage } from '@/additional-items/pages/AdditionalItemsPage'
+import { CreateAdditionalItemPage } from '@/additional-items/pages/CreateAdditionalItemPage'
+import { EditAdditionalItemPage } from '@/additional-items/pages/EditAdditionalItemPage'
 
 export const router =
   createBrowserRouter([
@@ -604,6 +607,43 @@ export const router =
                 {
                   path: '/payroll/holidays/:holidayId/edit',
                   element: <EditHolidayPage />,
+                },
+              ],
+            },
+
+            /*
+             * Additional Items
+             */
+            {
+              element: (
+                <PermissionRoute permission="additionalitem.view" />
+              ),
+              children: [
+                {
+                  path: '/additional-items',
+                  element: <AdditionalItemsPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute permission="additionalitem.create" />
+              ),
+              children: [
+                {
+                  path: '/additional-items/new',
+                  element: <CreateAdditionalItemPage />,
+                },
+              ],
+            },
+            {
+              element: (
+                <PermissionRoute permission="additionalitem.update" />
+              ),
+              children: [
+                {
+                  path: '/additional-items/:additionalItemId/edit',
+                  element: <EditAdditionalItemPage />,
                 },
               ],
             },
