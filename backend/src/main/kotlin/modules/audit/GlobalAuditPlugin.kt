@@ -21,46 +21,30 @@ class GlobalAuditPluginConfiguration {
  * Global HTTP mutation auditor.
  *
  * Every authenticated POST/PUT/PATCH/DELETE is captured after the response
- * has been sent.
- *
- * Audit persistence runs in the application's coroutine scope so it never
- * blocks the response and so suspend repository/service operations can be
- * executed correctly.
- *
- * Audit failures are isolated from the business operation: an unavailable
- * audit sink must never turn a successful GuardCommand operation into a
- * failure.
+ * has been sent. Persistence runs in the Application CoroutineScope and audit
+ * failures never alter the already-completed business response.
  *
  * Auditor global de mutaciones HTTP.
  *
  * Cada POST/PUT/PATCH/DELETE autenticado se registra después de enviar la
- * respuesta.
- *
- * La persistencia de auditoría se ejecuta dentro del CoroutineScope de la
- * aplicación para no bloquear la respuesta y permitir correctamente las
- * operaciones suspend del repository/service.
- *
- * Los fallos de auditoría quedan aislados de la operación de negocio.
+ * respuesta. La persistencia corre en el CoroutineScope de Application y los
+ * fallos de auditoría nunca alteran la respuesta de negocio ya completada.
  */
 val GlobalAuditPlugin =
     createApplicationPlugin(
         name = "GlobalAuditPlugin",
         createConfiguration = ::GlobalAuditPluginConfiguration,
     ) {
-        val auditService =
-            pluginConfig.service
+        val auditService = pluginConfig.service
 
         on(ResponseSent) { call ->
-
-            val method =
-                call.request.httpMethod
+            val method = call.request.httpMethod
 
             if (method !in auditableMethods) {
                 return@on
             }
 
-            val path =
-                call.request.path()
+            val path = call.request.path()
 
             if (shouldSkip(path)) {
                 return@on
@@ -110,55 +94,23 @@ val GlobalAuditPlugin =
                     path = path,
                 )
 
-            /**
+            /*
              * Capture all request values before launching the coroutine.
              *
-             * The response has already been sent, therefore we avoid retaining
-             * or reading mutable request/call state from the asynchronous job.
-             *
-             * Capturamos todos los valores necesarios antes de lanzar la
-             * coroutine.
-             *
-             * La respuesta ya fue enviada, por lo que evitamos leer estado
-             * mutable de call/request desde el trabajo asíncrono.
+             * Capturamos todos los valores antes de lanzar la coroutine para
+             * no depender del estado de call después de enviar la respuesta.
              */
-            val requestId =
-                call.callId
-
-            val ipAddress =
-                clientIp(
-                    call.request.headers,
-                )
-
-            val userAgent =
-                call.request.headers["User-Agent"]
-
+            val requestId = call.callId
+            val ipAddress = clientIp(call.request.headers)
+            val userAgent = call.request.headers["User-Agent"]
             val source =
-                if (
-                    path.startsWith(
-                        "/api/v1/mobile/",
-                    )
-                ) {
+                if (path.startsWith("/api/v1/mobile/")) {
                     "MOBILE"
                 } else {
                     "ADMIN_WEB_OR_API"
                 }
 
-            /**
-             * AuditService.append is suspend, therefore persistence must run
-             * from a coroutine.
-             *
-             * Using the Application CoroutineScope also means the audit work
-             * follows the lifecycle of the Ktor application.
-             *
-             * AuditService.append es suspend, por lo tanto la persistencia
-             * debe ejecutarse desde una coroutine.
-             *
-             * Usar el CoroutineScope de Application también hace que el
-             * trabajo de auditoría siga el ciclo de vida de Ktor.
-             */
             application.launch {
-
                 try {
                     auditService.append(
                         companyId = companyId,
@@ -168,9 +120,7 @@ val GlobalAuditPlugin =
                         entityType = classification.entityType,
                         entityId = classification.entityId,
                         outcome =
-                            if (
-                                status in 200..399
-                            ) {
+                            if (status in 200..399) {
                                 AuditOutcome.SUCCESS
                             } else {
                                 AuditOutcome.FAILURE
@@ -187,24 +137,8 @@ val GlobalAuditPlugin =
                             ),
                     )
                 } catch (cause: Exception) {
-                    /**
-                     * Audit failures are intentionally isolated.
-                     *
-                     * The business request has already completed and must not
-                     * be converted into an error because audit persistence
-                     * failed.
-                     *
-                     * Los errores de auditoría están aislados
-                     * intencionalmente.
-                     *
-                     * La operación de negocio ya terminó y nunca debe
-                     * convertirse en error porque falló la persistencia del
-                     * Audit Log.
-                     */
                     application.log.error(
-                        "Unable to persist audit event " +
-                                "requestId=$requestId " +
-                                "path=$path",
+                        "Unable to persist audit event requestId=$requestId path=$path",
                         cause,
                     )
                 }
@@ -212,11 +146,6 @@ val GlobalAuditPlugin =
         }
     }
 
-/**
- * HTTP methods that represent state-changing operations.
- *
- * Métodos HTTP que representan operaciones que cambian estado.
- */
 private val auditableMethods =
     setOf(
         HttpMethod.Post,
@@ -225,313 +154,106 @@ private val auditableMethods =
         HttpMethod.Delete,
     )
 
-/**
- * Result of converting an HTTP mutation into a normalized audit event.
- *
- * Resultado de convertir una mutación HTTP en un evento normalizado
- * de auditoría.
- */
 private data class AuditClassification(
     val actionCode: String,
     val entityType: String,
     val entityId: UUID?,
 )
 
-/**
- * Endpoints that should not produce audit entries.
- *
- * Notification read operations are intentionally excluded because they would
- * create large amounts of low-value audit noise.
- *
- * The Audit Log itself is also excluded to prevent recursive audit activity.
- *
- * Endpoints que no deben producir registros de auditoría.
- *
- * Marcar notificaciones como leídas se excluye intencionalmente porque
- * produciría grandes cantidades de ruido con poco valor.
- *
- * El propio Audit Log también se excluye para evitar actividad recursiva.
- */
 private fun shouldSkip(
     path: String,
 ): Boolean =
-    path.startsWith(
-        "/api/v1/auth/",
-    ) ||
-            path.startsWith(
-                "/api/v1/me/notifications",
-            ) ||
-            path.startsWith(
-                "/api/v1/mobile/me/notifications",
-            ) ||
-            path.startsWith(
-                "/api/v1/audit-log",
-            )
+    path.startsWith("/api/v1/auth/") ||
+            path.startsWith("/api/v1/me/notifications") ||
+            path.startsWith("/api/v1/mobile/me/notifications") ||
+            path.startsWith("/api/v1/audit-log")
 
 /**
- * Classifies an HTTP mutation into an action and entity type.
+ * Converts a request path into stable audit semantics.
  *
- * Clasifica una mutación HTTP en una acción y tipo de entidad.
+ * For nested resources, the last relevant resource wins. The target entity ID
+ * is the last UUID in the path, except for CREATE operations where a UUID in
+ * the URL belongs to the parent resource and therefore must not be stored as
+ * the newly-created entity ID.
+ *
+ * Convierte la ruta en semántica estable de auditoría.
+ *
+ * En recursos anidados gana el último recurso relevante. El entity ID objetivo
+ * es el último UUID de la ruta, excepto en CREATE, donde un UUID presente
+ * pertenece al recurso padre y no al registro recién creado.
  */
 private fun classifyRequest(
     method: HttpMethod,
     path: String,
 ): AuditClassification {
-
     val segments =
         path
             .trim('/')
             .split('/')
-            .filter {
-                it.isNotBlank()
-            }
+            .filter { it.isNotBlank() }
 
-    /**
-     * Use the first UUID found in the URL as the primary entity identifier.
-     *
-     * This works with the current GuardCommand API conventions where entity
-     * identifiers are UUID path segments.
-     *
-     * Utilizamos el primer UUID encontrado en la URL como identificador
-     * principal de la entidad.
-     *
-     * Esto funciona con las convenciones actuales de GuardCommand donde los
-     * IDs de entidades son segmentos UUID en la ruta.
-     */
-    val entityId =
-        segments
-            .asSequence()
-            .mapNotNull {
-                runCatching {
-                    UUID.fromString(it)
-                }.getOrNull()
-            }
-            .firstOrNull()
+    val normalizedSegments =
+        segments.map { it.lowercase() }
 
-    val normalized =
-        path.lowercase()
+    val normalizedPath =
+        "/" + normalizedSegments.joinToString("/")
+
+    val terminalAction =
+        normalizedSegments.lastOrNull()
 
     val action =
-        when {
-
-            normalized.endsWith(
-                "/approve",
-            ) ->
-                "APPROVE"
-
-            normalized.endsWith(
-                "/deny",
-            ) ->
-                "DENY"
-
-            normalized.endsWith(
-                "/cancel",
-            ) ->
-                "CANCEL"
-
-            normalized.endsWith(
-                "/activate",
-            ) ->
-                "ACTIVATE"
-
-            normalized.endsWith(
-                "/deactivate",
-            ) ->
-                "DEACTIVATE"
-
-            normalized.endsWith(
-                "/publish",
-            ) ->
-                "PUBLISH"
-
-            normalized.endsWith(
-                "/confirm",
-            ) ->
-                "CONFIRM"
-
-            normalized.endsWith(
-                "/clock-in",
-            ) ->
-                "CLOCK_IN"
-
-            normalized.endsWith(
-                "/clock-out",
-            ) ->
-                "CLOCK_OUT"
-
-            normalized.endsWith(
-                "/start",
-            ) ->
-                "START"
-
-            normalized.endsWith(
-                "/complete",
-            ) ->
-                "COMPLETE"
-
-            normalized.endsWith(
-                "/skip",
-            ) ->
-                "SKIP"
-
-            normalized.endsWith(
-                "/acknowledge",
-            ) ->
-                "ACKNOWLEDGE"
-
-            normalized.endsWith(
-                "/assign",
-            ) ->
-                "ASSIGN"
-
-            normalized.endsWith(
-                "/unassign",
-            ) ->
-                "UNASSIGN"
-
-            method == HttpMethod.Post &&
-                    entityId == null ->
-                "CREATE"
-
-            method == HttpMethod.Delete ->
-                "DELETE"
-
-            method == HttpMethod.Put ||
-                    method == HttpMethod.Patch ->
-                "UPDATE"
-
+        when (terminalAction) {
+            "approve" -> "APPROVE"
+            "deny" -> "DENY"
+            "cancel" -> "CANCEL"
+            "activate" -> "ACTIVATE"
+            "deactivate" -> "DEACTIVATE"
+            "publish" -> "PUBLISH"
+            "confirm" -> "CONFIRM"
+            "clock-in" -> "CLOCK_IN"
+            "clock-out" -> "CLOCK_OUT"
+            "start" -> "START"
+            "complete" -> "COMPLETE"
+            "skip" -> "SKIP"
+            "acknowledge" -> "ACKNOWLEDGE"
+            "assign" -> "ASSIGN"
+            "unassign" -> "UNASSIGN"
             else ->
-                "ACTION"
+                when (method) {
+                    HttpMethod.Post ->
+                        if (isCollectionPost(normalizedSegments)) {
+                            "CREATE"
+                        } else {
+                            "ACTION"
+                        }
+
+                    HttpMethod.Delete -> "DELETE"
+                    HttpMethod.Put,
+                    HttpMethod.Patch -> "UPDATE"
+
+                    else -> "ACTION"
+                }
         }
 
     val entityType =
-        when {
+        resolveEntityType(
+            normalizedPath = normalizedPath,
+            segments = normalizedSegments,
+        )
 
-            normalized.contains(
-                "/time-off",
-            ) ->
-                "TIME_OFF"
-
-            normalized.contains(
-                "/schedule/shifts",
-            ) ->
-                "SHIFT"
-
-            normalized.contains(
-                "/shift-series",
-            ) ->
-                "SHIFT_SERIES"
-
-            normalized.contains(
-                "/schedule/week",
-            ) ->
-                "SCHEDULE_WEEK"
-
-            normalized.contains(
-                "/operations/coverage",
-            ) ->
-                "COVERAGE"
-
-            normalized.contains(
-                "/attendance",
-            ) ->
-                "ATTENDANCE"
-
-            normalized.contains(
-                "/employees",
-            ) ->
-                "EMPLOYEE"
-
-            normalized.contains(
-                "/roles",
-            ) ->
-                "ROLE"
-
-            normalized.contains(
-                "/companies",
-            ) ->
-                "COMPANY"
-
-            normalized.contains(
-                "/branches",
-            ) ->
-                "BRANCH"
-
-            normalized.contains(
-                "/clients",
-            ) ->
-                "CLIENT"
-
-            normalized.contains(
-                "/locations",
-            ) ->
-                "LOCATION"
-
-            normalized.contains(
-                "/sites",
-            ) ->
-                "SITE"
-
-            normalized.contains(
-                "/contracts",
-            ) ->
-                "CONTRACT"
-
-            normalized.contains(
-                "/patrol",
-            ) ->
-                "PATROL"
-
-            normalized.contains(
-                "/tasks",
-            ) ->
-                "TASK"
-
-            normalized.contains(
-                "/post-orders",
-            ) ->
-                "POST_ORDER"
-
-            normalized.contains(
-                "/incidents",
-            ) ->
-                "INCIDENT"
-
-            normalized.contains(
-                "/dar",
-            ) ->
-                "DAR"
-
-            normalized.contains(
-                "/payroll/holidays",
-            ) ->
-                "HOLIDAY"
-
-            normalized.contains(
-                "/payroll/overtime",
-            ) ->
-                "OVERTIME_SETTINGS"
-
-            normalized.contains(
-                "/availability",
-            ) ->
-                "AVAILABILITY"
-
-            else ->
-                segments
-                    .dropWhile {
-                        it == "api" ||
-                                it == "v1" ||
-                                it == "mobile" ||
-                                it == "me"
-                    }
-                    .firstOrNull()
-                    ?.replace(
-                        '-',
-                        '_',
-                    )
-                    ?.uppercase()
-                    ?: "UNKNOWN"
+    val entityId =
+        if (action == "CREATE") {
+            null
+        } else {
+            segments
+                .asReversed()
+                .asSequence()
+                .mapNotNull {
+                    runCatching {
+                        UUID.fromString(it)
+                    }.getOrNull()
+                }
+                .firstOrNull()
         }
 
     return AuditClassification(
@@ -542,17 +264,118 @@ private fun classifyRequest(
 }
 
 /**
- * Resolves the client IP address while supporting reverse proxies.
+ * Determines whether POST targets a collection resource rather than an action.
  *
- * Resuelve la dirección IP del cliente considerando reverse proxies.
+ * Determina si POST apunta a una colección y no a una acción.
  */
+private fun isCollectionPost(
+    segments: List<String>,
+): Boolean {
+    val last = segments.lastOrNull() ?: return false
+    return last in resourceSegments
+}
+
+/**
+ * Resolves the logical business entity represented by the route.
+ *
+ * Route families with stronger semantics are handled first. Generic nested
+ * CRUD resources then use the last recognized resource segment so
+ * /clients/{clientId}/locations/{locationId} resolves to LOCATION.
+ *
+ * Resuelve la entidad lógica representada por la ruta.
+ *
+ * Primero se resuelven familias de rutas con semántica fuerte. Después, los
+ * CRUD anidados usan el último segmento reconocido, de modo que
+ * /clients/{clientId}/locations/{locationId} se resuelva como LOCATION.
+ */
+private fun resolveEntityType(
+    normalizedPath: String,
+    segments: List<String>,
+): String {
+    when {
+        normalizedPath.contains("/time-off") ->
+            return "TIME_OFF"
+
+        normalizedPath.contains("/operations/coverage") ->
+            return "COVERAGE"
+
+        normalizedPath.contains("/schedule/shifts") ->
+            return "SHIFT"
+
+        normalizedPath.contains("/shift-series") ->
+            return "SHIFT_SERIES"
+
+        normalizedPath.contains("/schedule/week") ->
+            return "SCHEDULE_WEEK"
+
+        normalizedPath.contains("/payroll/holidays") ->
+            return "HOLIDAY"
+
+        normalizedPath.contains("/payroll/overtime") ->
+            return "OVERTIME_SETTINGS"
+    }
+
+    val resource =
+        segments
+            .asReversed()
+            .firstOrNull {
+                it in entityTypeByResource
+            }
+
+    if (resource != null) {
+        return entityTypeByResource.getValue(resource)
+    }
+
+    return segments
+        .dropWhile {
+            it == "api" ||
+                    it == "v1" ||
+                    it == "mobile" ||
+                    it == "me"
+        }
+        .firstOrNull()
+        ?.replace('-', '_')
+        ?.uppercase()
+        ?: "UNKNOWN"
+}
+
+private val entityTypeByResource =
+    mapOf(
+        "attendance" to "ATTENDANCE",
+        "employees" to "EMPLOYEE",
+        "roles" to "ROLE",
+        "companies" to "COMPANY",
+        "branches" to "BRANCH",
+        "clients" to "CLIENT",
+        "locations" to "LOCATION",
+        "sites" to "SITE",
+        "contracts" to "CONTRACT",
+        "patrol" to "PATROL",
+        "patrols" to "PATROL",
+        "tasks" to "TASK",
+        "post-orders" to "POST_ORDER",
+        "incidents" to "INCIDENT",
+        "dar" to "DAR",
+        "availability" to "AVAILABILITY",
+    )
+
+private val resourceSegments =
+    entityTypeByResource.keys +
+            setOf(
+                "time-off",
+                "coverage",
+                "shifts",
+                "shift-series",
+                "week",
+                "holidays",
+                "overtime",
+            )
+
 private fun clientIp(
     headers: Headers,
 ): String? =
     headers["X-Forwarded-For"]
         ?.substringBefore(',')
         ?.trim()
-        ?.takeIf {
-            it.isNotEmpty()
-        }
+        ?.takeIf { it.isNotEmpty() }
         ?: headers["X-Real-IP"]

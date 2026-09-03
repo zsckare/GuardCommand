@@ -212,6 +212,9 @@ class ShiftSeriesService(
                                 employeeId =
                                     input.employeeId,
 
+                                locationId =
+                                    input.locationId,
+
                                 startLocalDateTime =
                                     occurrence.start,
 
@@ -684,6 +687,9 @@ class ShiftSeriesService(
 
                                 employeeId =
                                     input.employeeId,
+
+                                locationId =
+                                    input.locationId,
 
                                 startLocalDateTime =
                                     occurrence.start,
@@ -1438,6 +1444,9 @@ class ShiftSeriesService(
                                 employeeId =
                                     employeeId,
 
+                                locationId =
+                                    input.locationId,
+
                                 startLocalDateTime =
                                     occurrence.start,
 
@@ -1455,6 +1464,9 @@ class ShiftSeriesService(
 
                                 employeeId =
                                     employeeId,
+
+                                locationId =
+                                    input.locationId,
 
                                 startLocalDateTime =
                                     occurrence.start,

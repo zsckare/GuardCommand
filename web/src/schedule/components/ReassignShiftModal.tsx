@@ -153,6 +153,8 @@ export function ReassignShiftModal({
                             checkShiftConflict({
                                 employeeId:
                                     selectedEmployeeId,
+                                locationId:
+                                    shift.locationId,
                                 startLocalDateTime:
                                     shift.startLocalDateTime,
                                 endLocalDateTime:

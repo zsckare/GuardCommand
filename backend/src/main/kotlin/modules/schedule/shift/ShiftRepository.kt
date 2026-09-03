@@ -15,6 +15,8 @@ import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+import java.sql.Connection
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -230,6 +232,7 @@ class ShiftRepository {
     suspend fun findEmployeeOverlap(
         companyId: UUID,
         employeeId: UUID,
+        locationId: UUID,
         startLocalDateTime: LocalDateTime,
         endLocalDateTime: LocalDateTime,
         excludeShiftId: UUID? = null,
@@ -238,87 +241,110 @@ class ShiftRepository {
             findEmployeeOverlapInTransaction(
                 companyId = companyId,
                 employeeId = employeeId,
+                locationId = locationId,
                 startLocalDateTime = startLocalDateTime,
                 endLocalDateTime = endLocalDateTime,
                 excludeShiftId = excludeShiftId,
             )
         }
 
+    /**
+     * Finds an ACTIVE Shift that overlaps the requested range in absolute time.
+     *
+     * PostgreSQL owns timezone/DST resolution. Both the existing Shift and the
+     * requested local range are converted with AT TIME ZONE before applying the
+     * half-open overlap rule [start, end). Adjacent Shifts remain valid.
+     *
+     * Busca un Shift ACTIVE que se superponga con el rango solicitado en tiempo
+     * absoluto.
+     *
+     * PostgreSQL resuelve timezone/DST. Tanto el Shift existente como el rango
+     * local solicitado se convierten con AT TIME ZONE antes de aplicar la regla
+     * semiabierta [start, end). Los Shifts adyacentes siguen siendo válidos.
+     */
     fun findEmployeeOverlapInTransaction(
         companyId: UUID,
         employeeId: UUID,
-
-        startLocalDateTime:
-        LocalDateTime,
-
-        endLocalDateTime:
-        LocalDateTime,
-
-        excludeShiftId:
-        UUID? = null,
+        locationId: UUID,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftId: UUID? = null,
     ): Shift? {
+        val connection =
+            TransactionManager.current()
+                .connection
+                .connection as Connection
 
-        var condition =
-            (
-                    ShiftsTable.companyId eq
-                            companyId
-                    ) and
-                    (
-                            ShiftsTable.employeeId eq
-                                    employeeId
-                            ) and
-                    (
-                            ShiftsTable.lifecycleStatus eq
-                                    ShiftLifecycleStatus
-                                        .ACTIVE
-                                        .name
-                            ) and
-                    (
-                            ShiftsTable.startLocalDateTime less
-                                    endLocalDateTime
-                            ) and
-                    (
-                            ShiftsTable.endLocalDateTime greater
-                                    startLocalDateTime
-                            )
+        val sql =
+            """
+            SELECT s.id
+            FROM shifts s
+            JOIN locations existing_location
+              ON existing_location.id = s.location_id
+             AND existing_location.company_id = s.company_id
+            JOIN locations requested_location
+              ON requested_location.id = ?
+             AND requested_location.company_id = ?
+            WHERE s.company_id = ?
+              AND s.employee_id = ?
+              AND s.lifecycle_status = 'ACTIVE'
+              AND (?::uuid IS NULL OR s.id <> ?)
+              AND (
+                    s.start_local_datetime
+                    AT TIME ZONE COALESCE(existing_location.timezone, 'UTC')
+                  ) < (
+                    ?::timestamp
+                    AT TIME ZONE COALESCE(requested_location.timezone, 'UTC')
+                  )
+              AND (
+                    s.end_local_datetime
+                    AT TIME ZONE COALESCE(existing_location.timezone, 'UTC')
+                  ) > (
+                    ?::timestamp
+                    AT TIME ZONE COALESCE(requested_location.timezone, 'UTC')
+                  )
+            ORDER BY s.start_local_datetime
+            LIMIT 1
+            """.trimIndent()
 
-        if (
-            excludeShiftId != null
-        ) {
-            condition =
-                condition and
-                        (
-                                ShiftsTable.id neq
-                                        excludeShiftId
-                                )
-        }
+        val conflictingShiftId =
+            connection.prepareStatement(sql).use { statement ->
+                statement.setObject(1, locationId)
+                statement.setObject(2, companyId)
+                statement.setObject(3, companyId)
+                statement.setObject(4, employeeId)
+                statement.setObject(5, excludeShiftId)
+                statement.setObject(6, excludeShiftId)
+                statement.setObject(7, endLocalDateTime)
+                statement.setObject(8, startLocalDateTime)
 
-        return ShiftsTable
-            .selectAll()
-            .where {
-                condition
+                statement.executeQuery().use { resultSet ->
+                    if (resultSet.next()) {
+                        resultSet.getObject("id", UUID::class.java)
+                    } else {
+                        null
+                    }
+                }
             }
-            .limit(
-                1,
-            )
-            .singleOrNull()
-            ?.toShift()
+
+        return conflictingShiftId
+            ?.let { shiftId ->
+                findByIdInTransaction(
+                    companyId = companyId,
+                    id = shiftId,
+                )
+            }
     }
 
-
     /**
-     * Finds one ACTIVE overlapping Shift for each Employee in the supplied list.
+     * Finds one overlapping Shift per Employee.
      *
-     * This is used by Coverage candidate discovery so the UI can show schedule
-     * conflicts without executing one database query per Employee. The overlap
-     * rule intentionally matches findEmployeeOverlapInTransaction(): adjacent
-     * Shifts are allowed, while actual time intersections are conflicts.
-     *
-     * The returned map contains only Employees that currently have a conflict.
+     * Busca un Shift superpuesto por Employee.
      */
     fun findEmployeeOverlapsInTransaction(
         companyId: UUID,
         employeeIds: List<UUID>,
+        locationId: UUID,
         startLocalDateTime: LocalDateTime,
         endLocalDateTime: LocalDateTime,
         excludeShiftId: UUID? = null,
@@ -327,44 +353,27 @@ class ShiftRepository {
             return emptyMap()
         }
 
-        var condition =
-            (ShiftsTable.companyId eq companyId) and
-                    (ShiftsTable.employeeId inList employeeIds) and
-                    (ShiftsTable.lifecycleStatus eq
-                            ShiftLifecycleStatus.ACTIVE.name) and
-                    (ShiftsTable.startLocalDateTime less endLocalDateTime) and
-                    (ShiftsTable.endLocalDateTime greater startLocalDateTime)
-
-        if (excludeShiftId != null) {
-            condition =
-                condition and
-                        (ShiftsTable.id neq excludeShiftId)
-        }
-
-        return ShiftsTable
-            .selectAll()
-            .where {
-                condition
+        return employeeIds
+            .mapNotNull { employeeId ->
+                findEmployeeOverlapInTransaction(
+                    companyId = companyId,
+                    employeeId = employeeId,
+                    locationId = locationId,
+                    startLocalDateTime = startLocalDateTime,
+                    endLocalDateTime = endLocalDateTime,
+                    excludeShiftId = excludeShiftId,
+                )
+                    ?.let { shift ->
+                        employeeId to shift
+                    }
             }
-            .mapNotNull { row ->
-                val employeeId =
-                    row[ShiftsTable.employeeId]
-                        ?: return@mapNotNull null
-
-                employeeId to row.toShift()
-            }
-            .groupBy(
-                keySelector = { it.first },
-                valueTransform = { it.second },
-            )
-            .mapValues { (_, shifts) ->
-                shifts.first()
-            }
+            .toMap()
     }
 
     suspend fun findEmployeeOverlapExcludingSeries(
         companyId: UUID,
         employeeId: UUID,
+        locationId: UUID,
         startLocalDateTime: LocalDateTime,
         endLocalDateTime: LocalDateTime,
         excludeShiftSeriesId: UUID,
@@ -373,6 +382,7 @@ class ShiftRepository {
             findEmployeeOverlapExcludingSeriesInTransaction(
                 companyId = companyId,
                 employeeId = employeeId,
+                locationId = locationId,
                 startLocalDateTime = startLocalDateTime,
                 endLocalDateTime = endLocalDateTime,
                 excludeShiftSeriesId = excludeShiftSeriesId,
@@ -382,49 +392,75 @@ class ShiftRepository {
     fun findEmployeeOverlapExcludingSeriesInTransaction(
         companyId: UUID,
         employeeId: UUID,
+        locationId: UUID,
         startLocalDateTime: LocalDateTime,
         endLocalDateTime: LocalDateTime,
         excludeShiftSeriesId: UUID,
-    ): Shift? =
-        ShiftsTable
-            .selectAll()
-            .where {
-                (
-                        ShiftsTable.companyId eq
-                                companyId
-                        ) and
-                        (
-                                ShiftsTable.employeeId eq
-                                        employeeId
-                                ) and
-                        (
-                                ShiftsTable.lifecycleStatus eq
-                                        ShiftLifecycleStatus
-                                            .ACTIVE
-                                            .name
-                                ) and
-                        (
-                                ShiftsTable.startLocalDateTime less
-                                        endLocalDateTime
-                                ) and
-                        (
-                                ShiftsTable.endLocalDateTime greater
-                                        startLocalDateTime
-                                ) and
-                        (
-                                ShiftsTable.shiftSeriesId
-                                    .isNull() or
-                                        (
-                                                ShiftsTable.shiftSeriesId neq
-                                                        excludeShiftSeriesId
-                                                )
-                                )
+    ): Shift? {
+        val connection =
+            TransactionManager.current()
+                .connection
+                .connection as Connection
+
+        val sql =
+            """
+            SELECT s.id
+            FROM shifts s
+            JOIN locations existing_location
+              ON existing_location.id = s.location_id
+             AND existing_location.company_id = s.company_id
+            JOIN locations requested_location
+              ON requested_location.id = ?
+             AND requested_location.company_id = ?
+            WHERE s.company_id = ?
+              AND s.employee_id = ?
+              AND s.lifecycle_status = 'ACTIVE'
+              AND (s.shift_series_id IS NULL OR s.shift_series_id <> ?)
+              AND (
+                    s.start_local_datetime
+                    AT TIME ZONE COALESCE(existing_location.timezone, 'UTC')
+                  ) < (
+                    ?::timestamp
+                    AT TIME ZONE COALESCE(requested_location.timezone, 'UTC')
+                  )
+              AND (
+                    s.end_local_datetime
+                    AT TIME ZONE COALESCE(existing_location.timezone, 'UTC')
+                  ) > (
+                    ?::timestamp
+                    AT TIME ZONE COALESCE(requested_location.timezone, 'UTC')
+                  )
+            ORDER BY s.start_local_datetime
+            LIMIT 1
+            """.trimIndent()
+
+        val conflictingShiftId =
+            connection.prepareStatement(sql).use { statement ->
+                statement.setObject(1, locationId)
+                statement.setObject(2, companyId)
+                statement.setObject(3, companyId)
+                statement.setObject(4, employeeId)
+                statement.setObject(5, excludeShiftSeriesId)
+                statement.setObject(6, endLocalDateTime)
+                statement.setObject(7, startLocalDateTime)
+
+                statement.executeQuery().use { resultSet ->
+                    if (resultSet.next()) {
+                        resultSet.getObject("id", UUID::class.java)
+                    } else {
+                        null
+                    }
+                }
             }
-            .limit(
-                1,
-            )
-            .singleOrNull()
-            ?.toShift()
+
+        return conflictingShiftId
+            ?.let { shiftId ->
+                findByIdInTransaction(
+                    companyId = companyId,
+                    id = shiftId,
+                )
+            }
+    }
 
     suspend fun findActiveBySeriesFrom(
         companyId: UUID,

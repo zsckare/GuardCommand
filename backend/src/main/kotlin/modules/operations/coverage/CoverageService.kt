@@ -391,6 +391,8 @@ class CoverageService(
                         companyId = companyId,
                         employeeId =
                             employee.id,
+                        locationId =
+                            shift.locationId,
                         startLocalDateTime =
                             shift.startLocalDateTime,
                         endLocalDateTime =
@@ -712,6 +714,8 @@ class CoverageService(
                             companyId = companyId,
                             employeeId =
                                 replacementEmployeeId,
+                            locationId =
+                                shift.locationId,
                             startLocalDateTime =
                                 shift.startLocalDateTime,
                             endLocalDateTime =
@@ -991,6 +995,8 @@ class CoverageService(
                             companyId = companyId,
                             employeeId =
                                 replacementEmployeeId,
+                            locationId =
+                                shift.locationId,
                             startLocalDateTime =
                                 shift.startLocalDateTime,
                             endLocalDateTime =

@@ -5,6 +5,7 @@ import com.modules.client.ClientsTable
 import com.modules.employee.EmployeesTable
 import com.modules.location.LocationsTable
 import com.modules.schedule.shift.ShiftsTable
+import com.modules.schedule.shift.hours_calculation.model.ShiftHoursCalculationTimeline
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -18,6 +19,8 @@ import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+import java.sql.Connection
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -210,6 +213,54 @@ class TimekeepingRepository {
                 }
                 .singleOrNull()
                 ?.let(::toCorrectionShift)
+        }
+
+    /**
+     * Returns whether one Shift/timeline already contains processed hours.
+     *
+     * Processed calculation periods are immutable. A financial clock correction
+     * must therefore be rejected before mutating the Shift, otherwise the source
+     * clocks could diverge from frozen Payroll/Billing history.
+     *
+     * Retorna si un Shift/timeline ya contiene horas procesadas.
+     *
+     * Los períodos procesados son inmutables. Por ello una corrección de clocks
+     * financieros debe rechazarse antes de modificar el Shift; de lo contrario
+     * los clocks fuente podrían quedar distintos al historial congelado.
+     */
+    suspend fun hasProcessedHours(
+        shiftId: UUID,
+        timeline: ShiftHoursCalculationTimeline,
+    ): Boolean =
+        dbQuery {
+            val connection =
+                TransactionManager.current()
+                    .connection
+                    .connection as Connection
+
+            connection
+                .prepareStatement(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM shift_hours_calculation c
+                        JOIN shift_hours_calculation_period p
+                          ON p.calculation_id = c.id
+                        WHERE c.shift_id = ?
+                          AND c.timeline = ?
+                          AND p.is_processed = TRUE
+                    )
+                    """.trimIndent(),
+                )
+                .use { statement ->
+                    statement.setObject(1, shiftId)
+                    statement.setString(2, timeline.name)
+
+                    statement.executeQuery().use { resultSet ->
+                        check(resultSet.next())
+                        resultSet.getBoolean(1)
+                    }
+                }
         }
 
     /**

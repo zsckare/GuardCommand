@@ -436,6 +436,7 @@ export function ShiftFormModal({
     const shiftConflictQuery =
         useShiftConflictCheck({
             employeeId,
+            locationId,
             startLocalDateTime:
                 availabilityRange
                     ?.startLocalDateTime ??

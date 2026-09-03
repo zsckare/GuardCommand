@@ -157,6 +157,7 @@ class ShiftService(
     suspend fun checkEmployeeScheduleConflict(
         companyId: UUID,
         employeeId: UUID,
+        locationId: UUID,
         startLocalDateTime: LocalDateTime,
         endLocalDateTime: LocalDateTime,
         excludeShiftId: UUID? = null,
@@ -179,6 +180,7 @@ class ShiftService(
                 .findEmployeeOverlap(
                     companyId = companyId,
                     employeeId = employeeId,
+                    locationId = locationId,
                     startLocalDateTime = startLocalDateTime,
                     endLocalDateTime = endLocalDateTime,
                     excludeShiftId = excludeShiftId,
@@ -211,6 +213,9 @@ class ShiftService(
         employeeId:
         UUID?,
 
+        locationId:
+        UUID,
+
         startLocalDateTime:
         LocalDateTime,
 
@@ -240,6 +245,9 @@ class ShiftService(
 
                     employeeId =
                         employeeId,
+
+                    locationId =
+                        locationId,
 
                     startLocalDateTime =
                         startLocalDateTime,
@@ -352,6 +360,9 @@ class ShiftService(
 
                     employeeId =
                         input.employeeId,
+
+                    locationId =
+                        input.locationId,
 
                     startLocalDateTime =
                         input.startLocalDateTime,
@@ -523,6 +534,58 @@ class ShiftService(
         }
 
         /*
+         * ------------------------------------------------
+         * Attendance / historical integrity guard
+         * ------------------------------------------------
+         *
+         * Once attendance has started, the Shift becomes historical
+         * timekeeping data. Structural Schedule edits must not be allowed
+         * because changing Employee, Location, scheduled times, or replacing
+         * scheduled Break rows could move worked hours to a different Employee
+         * or destroy executed Break clocks.
+         *
+         * Cancellation is also blocked once timekeeping starts. A worked Shift
+         * must remain historically stable; corrections belong to Attendance/
+         * timekeeping workflows rather than Schedule cancellation.
+         *
+         * ------------------------------------------------
+         * Protección de integridad de Attendance / historial
+         * ------------------------------------------------
+         *
+         * Una vez iniciada Attendance, el Shift pasa a formar parte del
+         * historial de timekeeping. No se permiten cambios estructurales desde
+         * Schedule porque modificar Employee, Location, horarios o reemplazar
+         * los Breaks programados podría mover horas trabajadas a otro Employee
+         * o destruir clocks reales de Breaks ejecutados.
+         *
+         * Cancellation también queda bloqueado una vez iniciado timekeeping.
+         * Un Shift trabajado debe permanecer históricamente estable; cualquier
+         * corrección pertenece a los flujos de Attendance/timekeeping y no a la
+         * cancelación desde Schedule.
+         */
+        if (
+            current.lifecycleStatus !=
+            ShiftLifecycleStatus.ACTIVE ||
+            current.employeeClockInUtc != null ||
+            current.employeeClockOutUtc != null ||
+            current.payrollClockInUtc != null ||
+            current.payrollClockOutUtc != null ||
+            current.billingClockInUtc != null ||
+            current.billingClockOutUtc != null
+        ) {
+            throw ValidationException(
+                message =
+                    "Shift cannot be modified after attendance or timekeeping has started.",
+
+                details =
+                    mapOf(
+                        "shiftId" to
+                                "timekeeping_started",
+                    ),
+            )
+        }
+
+        /*
          * Early version check gives the API a
          * clearer error.
          *
@@ -645,6 +708,9 @@ class ShiftService(
 
                     employeeId =
                         input.employeeId,
+
+                    locationId =
+                        input.locationId,
 
                     startLocalDateTime =
                         input.startLocalDateTime,
@@ -839,6 +905,49 @@ class ShiftService(
 
         if (current.version != request.version) {
             throwConcurrencyException()
+        }
+
+        /*
+         * ------------------------------------------------
+         * Cancellation / timekeeping integrity guard
+         * ------------------------------------------------
+         *
+         * ACTIVE and COMPLETED Shifts may be cancelled. Cancellation is a
+         * calculation-affecting operation: recalculateCancellation() removes
+         * the cancelled Shift from the hours geometry and recalculates the
+         * affected periods as if the Shift had not existed.
+         *
+         * IN_PROGRESS is intentionally blocked because the Shift has started
+         * but does not yet have a final timekeeping state. It must first be
+         * resolved through Attendance before it can be cancelled.
+         *
+         * ------------------------------------------------
+         * Protección de integridad de Cancellation / timekeeping
+         * ------------------------------------------------
+         *
+         * Los Shifts ACTIVE y COMPLETED pueden cancelarse. La cancelación
+         * afecta el cálculo: recalculateCancellation() retira el Shift
+         * cancelado de la geometría de horas y recalcula los periodos
+         * afectados como si el Shift no hubiera existido.
+         *
+         * IN_PROGRESS se bloquea intencionalmente porque el Shift ya inició,
+         * pero todavía no tiene un estado final de timekeeping. Primero debe
+         * resolverse mediante Attendance antes de poder cancelarse.
+         */
+        if (
+            current.lifecycleStatus ==
+            ShiftLifecycleStatus.IN_PROGRESS
+        ) {
+            throw ValidationException(
+                message =
+                    "An in-progress Shift cannot be cancelled. Complete or resolve Attendance first.",
+
+                details =
+                    mapOf(
+                        "shiftId" to
+                                "in_progress",
+                    ),
+            )
         }
 
         /*

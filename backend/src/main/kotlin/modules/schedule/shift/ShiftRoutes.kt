@@ -173,6 +173,20 @@ fun Route.shiftRoutes(
                                 ),
                         )
 
+                val locationId =
+                    call.request
+                        .queryParameters["locationId"]
+                        ?.toUUID()
+                        ?: throw ValidationException(
+                            message =
+                                "Location ID is required.",
+                            details =
+                                mapOf(
+                                    "locationId" to
+                                            "required",
+                                ),
+                        )
+
                 val startLocalDateTime =
                     call.request
                         .queryParameters[
@@ -225,6 +239,8 @@ fun Route.shiftRoutes(
                                 user.companyId,
                             employeeId =
                                 employeeId,
+                            locationId =
+                                locationId,
                             startLocalDateTime =
                                 startLocalDateTime,
                             endLocalDateTime =

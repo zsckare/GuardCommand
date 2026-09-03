@@ -9,6 +9,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -31,20 +32,28 @@ fun Route.scheduleRealtimeRoutes(
         "/api/v1/schedule/realtime",
     ) {
         /*
-         * Native browser WebSocket cannot attach
-         * the REST Authorization header.
+         * Native browser WebSocket cannot attach the REST Authorization header.
          *
-         * To avoid exposing the access token in
-         * the WebSocket URL, authentication is the
-         * mandatory first message. The connection
-         * is not registered with any Branch until
-         * this message has been fully validated.
+         * To avoid exposing the access token in the WebSocket URL,
+         * authentication is the mandatory first message.
+         *
+         * WebSocket nativo del navegador no puede adjuntar el header
+         * Authorization usado por REST.
+         *
+         * Para evitar exponer el access token en la URL, la autenticación es
+         * obligatoriamente el primer mensaje.
          */
         val authenticationFrame =
-            withTimeoutOrNull(
-                5_000,
-            ) {
-                incoming.receive()
+            try {
+                withTimeoutOrNull(
+                    5_000,
+                ) {
+                    incoming.receive()
+                }
+            } catch (_: ClosedReceiveChannelException) {
+                // Normal disconnect before authentication.
+                // Desconexión normal antes de autenticarse.
+                return@webSocket
             }
 
         val authenticationRequest =
@@ -180,18 +189,33 @@ fun Route.scheduleRealtimeRoutes(
             )
 
             /*
-             * Business events are server-owned.
-             * Additional client messages are
-             * intentionally ignored in V1.
+             * Business events are server-owned. Additional client messages
+             * are intentionally ignored in V1.
+             *
+             * Navigating, refreshing, switching branches or closing the app
+             * can close the receive channel normally. That must not surface
+             * as an application error.
+             *
+             * Los eventos de negocio pertenecen al servidor. Los mensajes
+             * adicionales del cliente se ignoran intencionalmente en V1.
+             *
+             * Navegar, refrescar, cambiar de branch o cerrar la aplicación
+             * puede cerrar normalmente el canal y no debe registrarse como
+             * error de aplicación.
              */
-            for (
-            frame in incoming
-            ) {
-                if (
-                    frame is Frame.Text
+            try {
+                for (
+                frame in incoming
                 ) {
-                    frame.readText()
+                    if (
+                        frame is Frame.Text
+                    ) {
+                        frame.readText()
+                    }
                 }
+            } catch (_: ClosedReceiveChannelException) {
+                // Normal WebSocket disconnect.
+                // Desconexión normal del WebSocket.
             }
         } finally {
             hub.unregister(

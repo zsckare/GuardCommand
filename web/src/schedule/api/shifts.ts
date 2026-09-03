@@ -186,6 +186,7 @@ export async function getShiftAttendanceHistory(
 
 export type CheckShiftConflictRequest = {
     employeeId: string
+    locationId: string
     startLocalDateTime: string
     endLocalDateTime: string
     excludeShiftId?: string
@@ -208,6 +209,11 @@ export async function checkShiftConflict(
     params.set(
         'employeeId',
         request.employeeId,
+    )
+
+    params.set(
+        'locationId',
+        request.locationId,
     )
 
     params.set(

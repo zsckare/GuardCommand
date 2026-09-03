@@ -114,6 +114,11 @@ class TimekeepingService(
                 request.reason,
             )
 
+        ensureTimelineIsNotProcessed(
+            shiftId = shiftId,
+            timeline = ShiftHoursCalculationTimeline.PAYROLL,
+        )
+
         if (
             shift.payrollClockInUtc == clockIn &&
             shift.payrollClockOutUtc == clockOut
@@ -201,6 +206,11 @@ class TimekeepingService(
             validateReason(
                 request.reason,
             )
+
+        ensureTimelineIsNotProcessed(
+            shiftId = shiftId,
+            timeline = ShiftHoursCalculationTimeline.BILLING,
+        )
 
         if (
             shift.billingClockInUtc == clockIn &&
@@ -320,6 +330,33 @@ class TimekeepingService(
         }
 
         return shift
+    }
+
+    /**
+     * Financial corrections cannot change a timeline that already contains
+     * processed/frozen calculation periods. The check happens before the Shift
+     * clocks and correction audit are written.
+     *
+     * Las correcciones financieras no pueden modificar un timeline que ya
+     * contiene períodos procesados/congelados. La validación ocurre antes de
+     * guardar los clocks del Shift y su auditoría de corrección.
+     */
+    private suspend fun ensureTimelineIsNotProcessed(
+        shiftId: UUID,
+        timeline: ShiftHoursCalculationTimeline,
+    ) {
+        if (
+            repository.hasProcessedHours(
+                shiftId = shiftId,
+                timeline = timeline,
+            )
+        ) {
+            throw ConflictException(
+                code = "TIMEKEEPING_PERIOD_ALREADY_PROCESSED",
+                message =
+                    "Processed ${timeline.name.lowercase()} hours are immutable and cannot be corrected.",
+            )
+        }
     }
 
     private fun mapRow(

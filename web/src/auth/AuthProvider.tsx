@@ -92,14 +92,16 @@ export function AuthProvider({
       } finally {
         authStorage.clearTokens()
 
-        queryClient.setQueryData(
-          ['me'],
-          null,
-        )
-
-        queryClient.removeQueries({
-          queryKey: ['me'],
-        })
+        /*
+         * Clear every authenticated query, not only ['me'].
+         * This prevents data from the previous employee/company from being
+         * reused if another user signs in on the same browser session.
+         *
+         * Limpiamos todas las queries autenticadas, no solamente ['me'].
+         * Esto evita reutilizar datos del empleado/compañía anterior si otro
+         * usuario inicia sesión en el mismo navegador.
+         */
+        queryClient.clear()
       }
     }, [queryClient])
 

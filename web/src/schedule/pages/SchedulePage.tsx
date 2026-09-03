@@ -1237,6 +1237,8 @@ export function SchedulePage() {
 
                         checkShiftConflict({
                             employeeId,
+                            locationId:
+                                shift.locationId,
                             startLocalDateTime,
                             endLocalDateTime,
                             excludeShiftId:

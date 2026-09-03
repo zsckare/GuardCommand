@@ -600,6 +600,37 @@ fun Route.coverageRoutes(
                     ),
                 )
 
+                /**
+                 * Keep Coverage reassignment behavior consistent with a normal
+                 * Schedule reassignment. When an existing Employee is replaced,
+                 * that Employee must also be told that the Shift is no longer
+                 * assigned to them.
+                 *
+                 * Mantiene el comportamiento de reasignación de Coverage alineado
+                 * con una reasignación normal desde Schedule. Cuando se reemplaza
+                 * a un Employee existente, también se le avisa que el Shift ya no
+                 * está asignado a él.
+                 */
+                if (
+                    coverageCase.originalEmployeeId != null &&
+                    coverageCase.originalEmployeeId != coverageCase.replacementEmployeeId
+                ) {
+                    notificationService.tryNotify(
+                        companyId = user.companyId,
+                        employeeId = coverageCase.originalEmployeeId,
+                        type = NotificationType.SHIFT_UPDATED,
+                        title = "Shift assignment changed",
+                        message = "You are no longer assigned to a previously scheduled shift.",
+                        entityType = "SHIFT",
+                        entityId = coverageCase.shiftId,
+                        actionPath = "/schedule",
+                        metadata = mapOf(
+                            "coverageCaseId" to coverageCase.id.toString(),
+                            "source" to "COVERAGE",
+                        ),
+                    )
+                }
+
                 call.respond(
                     HttpStatusCode.OK,
                     coverageCase.toResponse(),
@@ -730,6 +761,37 @@ fun Route.coverageRoutes(
                         "coverageCaseId" to coverageCase.id.toString(),
                     ),
                 )
+
+                /**
+                 * Keep Coverage reassignment behavior consistent with a normal
+                 * Schedule reassignment. When an existing Employee is replaced,
+                 * that Employee must also be told that the Shift is no longer
+                 * assigned to them.
+                 *
+                 * Mantiene el comportamiento de reasignación de Coverage alineado
+                 * con una reasignación normal desde Schedule. Cuando se reemplaza
+                 * a un Employee existente, también se le avisa que el Shift ya no
+                 * está asignado a él.
+                 */
+                if (
+                    coverageCase.originalEmployeeId != null &&
+                    coverageCase.originalEmployeeId != coverageCase.replacementEmployeeId
+                ) {
+                    notificationService.tryNotify(
+                        companyId = user.companyId,
+                        employeeId = coverageCase.originalEmployeeId,
+                        type = NotificationType.SHIFT_UPDATED,
+                        title = "Shift assignment changed",
+                        message = "You are no longer assigned to a previously scheduled shift.",
+                        entityType = "SHIFT",
+                        entityId = coverageCase.shiftId,
+                        actionPath = "/schedule",
+                        metadata = mapOf(
+                            "coverageCaseId" to coverageCase.id.toString(),
+                            "source" to "COVERAGE",
+                        ),
+                    )
+                }
 
                 call.respond(
                     HttpStatusCode.OK,

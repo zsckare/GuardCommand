@@ -8,6 +8,7 @@ import {
 
 type UseShiftConflictCheckParams = {
     employeeId: string
+    locationId: string
     startLocalDateTime: string
     endLocalDateTime: string
     excludeShiftId?: string
@@ -16,6 +17,7 @@ type UseShiftConflictCheckParams = {
 
 export function useShiftConflictCheck({
     employeeId,
+    locationId,
     startLocalDateTime,
     endLocalDateTime,
     excludeShiftId,
@@ -27,6 +29,7 @@ export function useShiftConflictCheck({
             'schedule',
             'shift-conflict',
             employeeId,
+            locationId,
             startLocalDateTime,
             endLocalDateTime,
             excludeShiftId ?? null,
@@ -35,6 +38,7 @@ export function useShiftConflictCheck({
         queryFn: () =>
             checkShiftConflict({
                 employeeId,
+                locationId,
                 startLocalDateTime,
                 endLocalDateTime,
                 excludeShiftId,
@@ -43,6 +47,7 @@ export function useShiftConflictCheck({
         enabled:
             enabled &&
             Boolean(employeeId) &&
+            Boolean(locationId) &&
             Boolean(startLocalDateTime) &&
             Boolean(endLocalDateTime),
     })
