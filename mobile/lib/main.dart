@@ -20,6 +20,7 @@ import 'features/notifications/data/notifications_repository.dart';
 import 'features/notifications/data/notification_realtime_client.dart';
 import 'features/notifications/state/notifications_controller.dart';
 import 'features/time_off/state/time_off_controller.dart';
+import 'features/self_service/data/mobile_self_service_repository.dart';
 
 /// Application entry point and lightweight dependency container.
 Future<void> main() async {
@@ -95,6 +96,10 @@ Future<void> main() async {
     realtimeClient: notificationRealtimeClient,
   );
 
+  final mobileSelfServiceRepository = MobileSelfServiceRepository(
+    apiClient: apiClient,
+  );
+
   // Connectivity is initialized before the first authenticated screen so the
   // offline banner does not briefly report the wrong state at startup.
   await Future.wait([
@@ -120,6 +125,7 @@ Future<void> main() async {
       syncEngine: syncEngine,
       timeOffController: timeOffController,
       notificationsController: notificationsController,
+      mobileSelfServiceRepository: mobileSelfServiceRepository,
     ),
   );
 }

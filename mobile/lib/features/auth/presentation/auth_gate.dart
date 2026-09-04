@@ -7,6 +7,7 @@ import '../../navigation/presentation/main_shell.dart';
 import '../../schedule/state/schedule_controller.dart';
 import '../../time_off/state/time_off_controller.dart';
 import '../../notifications/state/notifications_controller.dart';
+import '../../self_service/data/mobile_self_service_repository.dart';
 import '../state/auth_controller.dart';
 import 'login_page.dart';
 
@@ -20,6 +21,7 @@ class AuthGate extends StatelessWidget {
     required this.syncEngine,
     required this.timeOffController,
     required this.notificationsController,
+    required this.mobileSelfServiceRepository,
     super.key,
   });
 
@@ -30,6 +32,7 @@ class AuthGate extends StatelessWidget {
   final SyncEngine syncEngine;
   final TimeOffController timeOffController;
   final NotificationsController notificationsController;
+  final MobileSelfServiceRepository mobileSelfServiceRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +51,7 @@ class AuthGate extends StatelessWidget {
               syncEngine: syncEngine,
               timeOffController: timeOffController,
               notificationsController: notificationsController,
+              mobileSelfServiceRepository: mobileSelfServiceRepository,
             );
           case AuthStatus.unauthenticated:
             return LoginPage(authController: authController);

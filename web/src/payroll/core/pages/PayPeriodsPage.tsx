@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { payrollCoreApi }  from '../api/api'
+import { payrollCoreApi } from '../api/api'
 
 export function PayPeriodsPage() {
   const queryClient = useQueryClient()

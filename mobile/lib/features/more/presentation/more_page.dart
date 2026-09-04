@@ -10,6 +10,13 @@ import '../../time_off/presentation/time_off_page.dart';
 import '../../time_off/state/time_off_controller.dart';
 import '../../notifications/presentation/notifications_page.dart';
 import '../../notifications/state/notifications_controller.dart';
+import '../../availability/presentation/availability_page.dart';
+import '../../credentials/presentation/credentials_page.dart';
+import '../../hours/presentation/hours_preview_page.dart';
+import '../../open_shifts/presentation/open_shifts_page.dart';
+import '../../schedule/state/schedule_controller.dart';
+import '../../self_service/data/mobile_self_service_repository.dart';
+import '../../shift_swaps/presentation/shift_swaps_page.dart';
 
 /// Secondary application navigation.
 ///
@@ -20,12 +27,16 @@ class MorePage extends StatelessWidget {
     required this.authController,
     required this.timeOffController,
     required this.notificationsController,
+    required this.scheduleController,
+    required this.mobileSelfServiceRepository,
     super.key,
   });
 
   final AuthController authController;
   final TimeOffController timeOffController;
   final NotificationsController notificationsController;
+  final ScheduleController scheduleController;
+  final MobileSelfServiceRepository mobileSelfServiceRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -53,12 +64,62 @@ class MorePage extends StatelessWidget {
                 _MenuItem(
                   icon: Icons.work_outline,
                   title: 'Open Shifts',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => OpenShiftsPage(
+                        repository: mobileSelfServiceRepository,
+                      ),
+                    ),
+                  ),
                 ),
                 Divider(),
-                const _MenuItem(
-                  icon:
-                      Icons.event_available_outlined,
+                _MenuItem(
+                  icon: Icons.event_available_outlined,
                   title: 'Availability',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AvailabilityPage(
+                        repository: mobileSelfServiceRepository,
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(),
+                _MenuItem(
+                  icon: Icons.swap_horiz,
+                  title: 'Shift Swaps',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ShiftSwapsPage(
+                        repository: mobileSelfServiceRepository,
+                        scheduleController: scheduleController,
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(),
+                _MenuItem(
+                  icon: Icons.schedule_outlined,
+                  title: 'Hours Preview',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => HoursPreviewPage(
+                        repository: mobileSelfServiceRepository,
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(),
+                _MenuItem(
+                  icon: Icons.badge_outlined,
+                  title: 'Credentials',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CredentialsPage(
+                        repository: mobileSelfServiceRepository,
+                      ),
+                    ),
+                  ),
                 ),
                 const Divider(),
                 _MenuItem(
