@@ -33,14 +33,32 @@ class MobileSelfServiceRepository {
         .toList();
   }
 
+  /// Returns employees who are currently eligible to replace the requester
+  /// on the selected Shift. The backend uses the shared Eligibility Engine.
+  Future<List<ShiftSwapCandidateItem>> getShiftSwapCandidates(
+    String shiftId,
+  ) async {
+    final rows = await _apiClient.getList(
+      '/api/v1/mobile/me/shift-swaps/candidates?shiftId=$shiftId',
+    );
+
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(ShiftSwapCandidateItem.fromJson)
+        .toList();
+  }
+
   Future<void> createShiftSwap({
     required String shiftId,
+    String? proposedEmployeeId,
     String? note,
   }) async {
     await _apiClient.post(
       '/api/v1/mobile/me/shift-swaps',
       body: {
         'shiftId': shiftId,
+        if (proposedEmployeeId != null && proposedEmployeeId.isNotEmpty)
+          'proposedEmployeeId': proposedEmployeeId,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       },
     );

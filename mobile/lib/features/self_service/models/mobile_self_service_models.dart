@@ -86,45 +86,159 @@ class OpenShiftItem {
   }
 }
 
+class EligibilityReasonItem {
+  const EligibilityReasonItem({
+    required this.code,
+    required this.message,
+    required this.blocking,
+  });
+
+  final String code;
+  final String message;
+  final bool blocking;
+
+  factory EligibilityReasonItem.fromJson(Map<String, dynamic> json) {
+    return EligibilityReasonItem(
+      code: json['code'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+      blocking: json['blocking'] as bool? ?? true,
+    );
+  }
+}
+
+class ShiftEligibilityItem {
+  const ShiftEligibilityItem({
+    required this.eligible,
+    required this.reasons,
+    this.projectedWeeklyHours,
+  });
+
+  final bool eligible;
+  final List<EligibilityReasonItem> reasons;
+  final String? projectedWeeklyHours;
+
+  factory ShiftEligibilityItem.fromJson(Map<String, dynamic> json) {
+    final reasons = json['reasons'] as List<dynamic>? ?? const [];
+
+    return ShiftEligibilityItem(
+      eligible: json['eligible'] as bool? ?? false,
+      reasons: reasons
+          .whereType<Map<String, dynamic>>()
+          .map(EligibilityReasonItem.fromJson)
+          .toList(),
+      projectedWeeklyHours: json['projectedWeeklyHours'] as String?,
+    );
+  }
+}
+
+class ShiftSwapCandidateItem {
+  const ShiftSwapCandidateItem({
+    required this.employeeId,
+    required this.employeeName,
+    required this.eligibility,
+  });
+
+  final String employeeId;
+  final String employeeName;
+  final ShiftEligibilityItem eligibility;
+
+  factory ShiftSwapCandidateItem.fromJson(Map<String, dynamic> json) {
+    return ShiftSwapCandidateItem(
+      employeeId: json['employeeId'] as String? ?? '',
+      employeeName: json['employeeName'] as String? ?? '',
+      eligibility: ShiftEligibilityItem.fromJson(
+        json['eligibility'] as Map<String, dynamic>? ?? const {},
+      ),
+    );
+  }
+}
+
 class ShiftSwapItem {
   const ShiftSwapItem({
     required this.id,
     required this.shiftId,
+    required this.requestedByEmployeeId,
     required this.requestedByEmployeeName,
+    required this.clientName,
+    required this.locationName,
+    required this.startLocalDateTime,
+    required this.endLocalDateTime,
     required this.status,
     required this.createdAt,
     this.proposedEmployeeId,
+    this.proposedEmployeeName,
     this.acceptedByEmployeeId,
+    this.acceptedByEmployeeName,
+    this.siteName,
+    this.locationTimezone,
     this.employeeNote,
     this.supervisorNote,
+    this.decidedAt,
+    this.decidedByEmployeeName,
+    this.replacementEligibility,
     this.canAccept = false,
     this.canCancel = false,
   });
 
   final String id;
   final String shiftId;
+
+  final String requestedByEmployeeId;
   final String requestedByEmployeeName;
+
   final String? proposedEmployeeId;
+  final String? proposedEmployeeName;
+
   final String? acceptedByEmployeeId;
+  final String? acceptedByEmployeeName;
+
+  final String clientName;
+  final String locationName;
+  final String? siteName;
+  final String? locationTimezone;
+  final String startLocalDateTime;
+  final String endLocalDateTime;
+
   final String status;
   final String? employeeNote;
   final String? supervisorNote;
   final String createdAt;
+  final String? decidedAt;
+  final String? decidedByEmployeeName;
+
+  final ShiftEligibilityItem? replacementEligibility;
+
   final bool canAccept;
   final bool canCancel;
 
   factory ShiftSwapItem.fromJson(Map<String, dynamic> json) {
+    final eligibility = json['replacementEligibility'];
+
     return ShiftSwapItem(
       id: json['id'] as String? ?? '',
       shiftId: json['shiftId'] as String? ?? '',
+      requestedByEmployeeId: json['requestedByEmployeeId'] as String? ?? '',
       requestedByEmployeeName:
           json['requestedByEmployeeName'] as String? ?? '',
       proposedEmployeeId: json['proposedEmployeeId'] as String?,
+      proposedEmployeeName: json['proposedEmployeeName'] as String?,
       acceptedByEmployeeId: json['acceptedByEmployeeId'] as String?,
+      acceptedByEmployeeName: json['acceptedByEmployeeName'] as String?,
+      clientName: json['clientName'] as String? ?? '',
+      locationName: json['locationName'] as String? ?? '',
+      siteName: json['siteName'] as String?,
+      locationTimezone: json['locationTimezone'] as String?,
+      startLocalDateTime: json['startLocalDateTime'] as String? ?? '',
+      endLocalDateTime: json['endLocalDateTime'] as String? ?? '',
       status: json['status'] as String? ?? '',
       employeeNote: json['employeeNote'] as String?,
       supervisorNote: json['supervisorNote'] as String?,
       createdAt: json['createdAt'] as String? ?? '',
+      decidedAt: json['decidedAt'] as String?,
+      decidedByEmployeeName: json['decidedByEmployeeName'] as String?,
+      replacementEligibility: eligibility is Map<String, dynamic>
+          ? ShiftEligibilityItem.fromJson(eligibility)
+          : null,
       canAccept: json['canAccept'] as bool? ?? false,
       canCancel: json['canCancel'] as bool? ?? false,
     );

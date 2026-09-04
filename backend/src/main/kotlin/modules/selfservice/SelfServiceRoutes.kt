@@ -34,6 +34,11 @@ fun Route.selfServiceRoutes(service: SelfServiceService, authorizationService: A
                 val user = call.authenticatedUser()
                 call.respond(HttpStatusCode.Created, service.createSwap(user.companyId, user.employeeId, call.receive<CreateShiftSwapRequest>()))
             }
+            get("/shift-swaps/candidates") {
+                val user = call.authenticatedUser()
+                val shiftId = call.request.queryParameters["shiftId"].uuid("shiftId")
+                call.respond(service.swapCandidates(user.companyId, user.employeeId, shiftId))
+            }
             post("/shift-swaps/{swapId}/accept") {
                 val user = call.authenticatedUser()
                 call.respond(service.acceptSwap(user.companyId, call.parameters["swapId"].uuid("swapId"), user.employeeId))

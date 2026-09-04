@@ -114,6 +114,109 @@ class SelfServiceRepository {
         findOpenShiftRequest(connection, companyId, requestId)
     }
 
+
+    suspend fun expireStaleSwaps(
+        companyId: UUID,
+    ) = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            UPDATE shift_swap_requests s
+            SET status = 'EXPIRED',
+                updated_at = NOW()
+            FROM shifts sh
+            JOIN locations l ON l.id = sh.location_id
+            WHERE s.company_id = ?
+              AND s.shift_id = sh.id
+              AND s.status IN ('REQUESTED', 'ACCEPTED')
+              AND sh.start_local_datetime <=
+                  (NOW() AT TIME ZONE COALESCE(NULLIF(l.timezone, ''), 'UTC'))
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.executeUpdate()
+        }
+    }
+
+    suspend fun isShiftStartInFuture(
+        companyId: UUID,
+        shiftId: UUID,
+    ): Boolean = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            SELECT
+                sh.start_local_datetime >
+                (NOW() AT TIME ZONE COALESCE(NULLIF(l.timezone, ''), 'UTC'))
+                AS is_future
+            FROM shifts sh
+            JOIN locations l ON l.id = sh.location_id
+            WHERE sh.company_id = ?
+              AND sh.id = ?
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, shiftId)
+            statement.executeQuery().use { result ->
+                result.next() &&
+                        result.getBoolean("is_future")
+            }
+        }
+    }
+
+    suspend fun listSwapCandidateRows(
+        companyId: UUID,
+        requesterEmployeeId: UUID,
+    ): List<ShiftSwapCandidateRow> = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            SELECT e.id,
+                   CONCAT(e.first_name, ' ', e.last_name) AS employee_name
+            FROM employees e
+            WHERE e.company_id = ?
+              AND e.id <> ?
+              AND e.status = 'ACTIVE'
+              AND e.is_deleted = FALSE
+            ORDER BY e.first_name, e.last_name, e.id
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, requesterEmployeeId)
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) {
+                        add(
+                            ShiftSwapCandidateRow(
+                                employeeId = result.getObject("id", UUID::class.java),
+                                employeeName = result.getString("employee_name"),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun hasActiveSwapForShift(
+        companyId: UUID,
+        shiftId: UUID,
+    ): Boolean = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            SELECT 1
+            FROM shift_swap_requests
+            WHERE company_id = ?
+              AND shift_id = ?
+              AND status IN ('REQUESTED', 'ACCEPTED')
+            LIMIT 1
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, shiftId)
+            statement.executeQuery().use { result ->
+                result.next()
+            }
+        }
+    }
+
     suspend fun createSwap(companyId: UUID, shiftId: UUID, requester: UUID, proposed: UUID?, note: String?): ShiftSwapResponse = dbQuery {
         val connection = currentConnection()
         val id = UUID.randomUUID()
@@ -231,12 +334,48 @@ class SelfServiceRepository {
 
     private fun swapSql(where: String) =
         """
-        SELECT s.id, s.shift_id, s.requested_by_employee_id,
-               CONCAT(e.first_name,' ',e.last_name) AS requested_by_employee_name,
-               s.proposed_employee_id, s.accepted_by_employee_id, s.status,
-               s.employee_note, s.supervisor_note, s.created_at
+        SELECT
+            s.id,
+            s.shift_id,
+            s.requested_by_employee_id,
+            CONCAT(requester.first_name, ' ', requester.last_name) AS requested_by_employee_name,
+            s.proposed_employee_id,
+            CASE
+                WHEN proposed.id IS NULL THEN NULL
+                ELSE CONCAT(proposed.first_name, ' ', proposed.last_name)
+            END AS proposed_employee_name,
+            s.accepted_by_employee_id,
+            CASE
+                WHEN accepted.id IS NULL THEN NULL
+                ELSE CONCAT(accepted.first_name, ' ', accepted.last_name)
+            END AS accepted_by_employee_name,
+            sh.client_id,
+            c.name AS client_name,
+            sh.location_id,
+            l.name AS location_name,
+            l.timezone AS location_timezone,
+            sh.site_id,
+            si.name AS site_name,
+            sh.start_local_datetime,
+            sh.end_local_datetime,
+            s.status,
+            s.employee_note,
+            s.supervisor_note,
+            s.created_at,
+            s.decided_at,
+            CASE
+                WHEN decided_by.id IS NULL THEN NULL
+                ELSE CONCAT(decided_by.first_name, ' ', decided_by.last_name)
+            END AS decided_by_employee_name
         FROM shift_swap_requests s
-        JOIN employees e ON e.id=s.requested_by_employee_id
+        JOIN shifts sh ON sh.id = s.shift_id AND sh.company_id = s.company_id
+        JOIN employees requester ON requester.id = s.requested_by_employee_id
+        LEFT JOIN employees proposed ON proposed.id = s.proposed_employee_id
+        LEFT JOIN employees accepted ON accepted.id = s.accepted_by_employee_id
+        LEFT JOIN employees decided_by ON decided_by.id = s.decided_by_employee_id
+        JOIN clients c ON c.id = sh.client_id
+        JOIN locations l ON l.id = sh.location_id
+        LEFT JOIN sites si ON si.id = sh.site_id
         $where
         """.trimIndent()
 
@@ -271,11 +410,24 @@ class SelfServiceRepository {
         requestedByEmployeeId = getObject("requested_by_employee_id", UUID::class.java).toString(),
         requestedByEmployeeName = getString("requested_by_employee_name"),
         proposedEmployeeId = getObject("proposed_employee_id", UUID::class.java)?.toString(),
+        proposedEmployeeName = getString("proposed_employee_name"),
         acceptedByEmployeeId = getObject("accepted_by_employee_id", UUID::class.java)?.toString(),
+        acceptedByEmployeeName = getString("accepted_by_employee_name"),
+        clientId = getObject("client_id", UUID::class.java).toString(),
+        clientName = getString("client_name"),
+        locationId = getObject("location_id", UUID::class.java).toString(),
+        locationName = getString("location_name"),
+        locationTimezone = getString("location_timezone"),
+        siteId = getObject("site_id", UUID::class.java)?.toString(),
+        siteName = getString("site_name"),
+        startLocalDateTime = getObject("start_local_datetime", LocalDateTime::class.java).toString(),
+        endLocalDateTime = getObject("end_local_datetime", LocalDateTime::class.java).toString(),
         status = getString("status"),
         employeeNote = getString("employee_note"),
         supervisorNote = getString("supervisor_note"),
         createdAt = getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
+        decidedAt = getObject("decided_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+        decidedByEmployeeName = getString("decided_by_employee_name"),
     )
 
     private fun currentConnection(): Connection = TransactionManager.current().connection.connection as Connection
@@ -294,4 +446,10 @@ data class OpenShiftRow(
     val end: LocalDateTime,
     val durationHours: BigDecimal,
     val requestStatus: String?,
+)
+
+
+data class ShiftSwapCandidateRow(
+    val employeeId: UUID,
+    val employeeName: String,
 )
