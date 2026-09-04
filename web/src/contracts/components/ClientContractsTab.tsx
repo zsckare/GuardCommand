@@ -32,6 +32,11 @@ export function ClientContractsTab({
             clientId,
         )
 
+    const versionsQuery =
+        useContractVersions(
+            contractQuery.data?.id ?? '',
+        )
+
     const activateVersion =
         useActivateContractVersion()
 
@@ -151,10 +156,6 @@ export function ClientContractsTab({
         )
     }
 
-    const versionsQuery =
-        useContractVersions(
-            contract.id,
-        )
 
     const activeVersion =
         contract.activeVersion

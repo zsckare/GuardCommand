@@ -25,6 +25,7 @@ export function Sidebar() {
     setPayrollOpen,
   ] = useState(false)
   const [operationsOpen, setOperationsOpen] = useState(true)
+  const [billingOpen, setBillingOpen] = useState(true)
   const [companySettingsOpen, setCompanySettingsOpen] = useState(false)
 
   async function handleLogout() {
@@ -203,6 +204,44 @@ export function Sidebar() {
             />
           </SidebarGroup>)}
 
+
+          {(hasPermission(
+            'billing.invoice.view',
+          ) ||
+            hasPermission(
+              'billing.invoice.generate',
+            )) && (
+            <SidebarGroup
+              label="Billing"
+              icon={
+                <Wallet03 className="size-5" />
+              }
+              open={billingOpen}
+              onToggle={() =>
+                setBillingOpen(
+                  (current) => !current,
+                )
+              }
+            >
+              {hasPermission(
+                'billing.invoice.view',
+              ) && (
+                <SidebarSubLink
+                  to="/billing/invoices"
+                  label="Invoices"
+                />
+              )}
+
+              {hasPermission(
+                'billing.invoice.generate',
+              ) && (
+                <SidebarSubLink
+                  to="/billing/invoices/generate"
+                  label="Generate Invoices"
+                />
+              )}
+            </SidebarGroup>
+          )}
 
           <SidebarGroup
             label="Company Settings"

@@ -26,6 +26,9 @@ import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.SystemRoleService
 import com.modules.authorization.roleRoutes
+import com.modules.billing.invoice.InvoicePdfService
+import com.modules.billing.invoice.InvoiceService
+import com.modules.billing.invoice.invoiceRoutes
 import com.modules.branch.BranchRepository
 import com.modules.branch.BranchScopeService
 import com.modules.branch.BranchService
@@ -634,6 +637,9 @@ fun Application.configureRouting() {
 
             contractAdditionalItemRepository =
                 contractAdditionalItemRepository,
+
+            locationRepository =
+                locationRepository,
 
             branchScopeService =
                 branchScopeService,
@@ -1342,6 +1348,14 @@ fun Application.configureRouting() {
  *
  * Read-only composition over Live Operations and Coverage.
  */
+    val invoiceService =
+        InvoiceService()
+
+    val invoicePdfService =
+        InvoicePdfService(
+            invoiceService = invoiceService,
+        )
+
     val dashboardOverviewService =
         DashboardOverviewService(
             liveOperationsService =
@@ -1522,6 +1536,17 @@ fun Application.configureRouting() {
         contractRoutes(
             service =
                 contractService,
+
+            authorizationService =
+                authorizationService,
+        )
+
+        invoiceRoutes(
+            service =
+                invoiceService,
+
+            pdfService =
+                invoicePdfService,
 
             authorizationService =
                 authorizationService,

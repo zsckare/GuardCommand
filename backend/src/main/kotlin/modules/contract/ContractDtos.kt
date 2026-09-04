@@ -66,6 +66,7 @@ data class ContractHolidayResponse(
 
 @Serializable
 data class ContractAdditionalItemRequest(
+    val locationId: String,
     val additionalItemId: String,
     val quantity: Int,
     val unitPrice: String,
@@ -74,6 +75,8 @@ data class ContractAdditionalItemRequest(
 @Serializable
 data class ContractAdditionalItemResponse(
     val id: String,
+    val locationId: String?,
+    val locationName: String?,
     val additionalItemId: String,
     val itemName: String,
     val itemDescription: String?,
@@ -175,6 +178,8 @@ fun ContractVersion.toResponse(
             additionalItems.map { item ->
                 ContractAdditionalItemResponse(
                     id = item.id.toString(),
+                    locationId = item.locationId?.toString(),
+                    locationName = item.locationName,
                     additionalItemId = item.additionalItemId.toString(),
                     itemName = item.itemName,
                     itemDescription = item.itemDescription,

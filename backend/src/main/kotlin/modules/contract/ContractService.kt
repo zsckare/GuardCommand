@@ -6,6 +6,7 @@ import com.common.ValidationException
 import com.modules.additionalitem.AdditionalItemRepository
 import com.modules.branch.BranchScopeService
 import com.modules.client.ClientRepository
+import com.modules.location.LocationRepository
 import com.modules.payroll.holiday.HolidayRepository
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -18,6 +19,7 @@ class ContractService(
     private val holidayRepository: HolidayRepository,
     private val additionalItemRepository: AdditionalItemRepository,
     private val contractAdditionalItemRepository: ContractAdditionalItemRepository,
+    private val locationRepository: LocationRepository,
     private val branchScopeService: BranchScopeService,
 ) {
 
@@ -144,6 +146,7 @@ class ContractService(
         val additionalItems =
             validateAdditionalItems(
                 companyId = companyId,
+                clientId = clientId,
                 requests = request.additionalItems,
             )
 
@@ -544,6 +547,8 @@ class ContractService(
             versionId = draft.id,
             items = activeAdditionalItems.map { item ->
                 ContractAdditionalItemWrite(
+                    locationId = item.locationId,
+                    locationName = item.locationName,
                     additionalItemId = item.additionalItemId,
                     itemName = item.itemName,
                     itemDescription = item.itemDescription,
@@ -713,9 +718,16 @@ class ContractService(
         }
 
         if (request.additionalItems != null) {
+            val contract =
+                repository.findContractByIdAndCompany(
+                    id = current.contractId,
+                    companyId = companyId,
+                ) ?: throw versionNotFound()
+
             val additionalItems =
                 validateAdditionalItems(
                     companyId = companyId,
+                    clientId = contract.clientId,
                     requests = request.additionalItems,
                 )
 
@@ -1081,17 +1093,42 @@ class ContractService(
 
     private suspend fun validateAdditionalItems(
         companyId: UUID,
+        clientId: UUID,
         requests: List<ContractAdditionalItemRequest>,
     ): List<ContractAdditionalItemWrite> {
-        val seen = mutableSetOf<UUID>()
+        /*
+         * The same catalog item may be configured at multiple Locations, but
+         * it cannot appear twice for the same Location in one Contract Version.
+         */
+        val seen = mutableSetOf<Pair<UUID, UUID>>()
 
         return requests.map { request ->
+            val locationId =
+                request.locationId.toUUIDOrThrow("locationId")
+
             val additionalItemId =
                 request.additionalItemId.toUUIDOrThrow("additionalItemId")
 
-            if (!seen.add(additionalItemId)) {
+            if (!seen.add(locationId to additionalItemId)) {
                 throw ValidationException(
-                    message = "The same Additional Item cannot be added more than once.",
+                    message =
+                        "The same Additional Item cannot be added more than once to the same Location.",
+                )
+            }
+
+            val location =
+                locationRepository.findByIdAndCompany(
+                    id = locationId,
+                    companyId = companyId,
+                ) ?: throw NotFoundException(
+                    code = "LOCATION_NOT_FOUND",
+                    message = "The requested Location does not exist.",
+                )
+
+            if (location.clientId != clientId) {
+                throw ValidationException(
+                    message =
+                        "The selected Location does not belong to this contract's client.",
                 )
             }
 
@@ -1137,6 +1174,8 @@ class ContractService(
                 )
 
             ContractAdditionalItemWrite(
+                locationId = location.id,
+                locationName = location.name,
                 additionalItemId = catalogItem.id,
                 itemName = catalogItem.name,
                 itemDescription = catalogItem.description,

@@ -65,6 +65,9 @@ import { AuditLogPage } from '@/audit-log/pages/AuditLogPage'
 import { AdditionalItemsPage } from '@/additional-items/pages/AdditionalItemsPage'
 import { CreateAdditionalItemPage } from '@/additional-items/pages/CreateAdditionalItemPage'
 import { EditAdditionalItemPage } from '@/additional-items/pages/EditAdditionalItemPage'
+import { InvoicesPage } from '@/billing/pages/InvoicesPage'
+import { InvoiceGeneratorPage } from '@/billing/pages/InvoiceGeneratorPage'
+import { InvoiceDetailPage } from '@/billing/pages/InvoiceDetailPage'
 
 export const router =
   createBrowserRouter([
@@ -607,6 +610,45 @@ export const router =
                 {
                   path: '/payroll/holidays/:holidayId/edit',
                   element: <EditHolidayPage />,
+                },
+              ],
+            },
+
+            /*
+             * Billing / Invoices
+             */
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="billing.invoice.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/billing/invoices',
+                  element: <InvoicesPage />,
+                },
+
+                {
+                  path: '/billing/invoices/:invoiceId',
+                  element: <InvoiceDetailPage />,
+                },
+              ],
+            },
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="billing.invoice.generate"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/billing/invoices/generate',
+                  element: <InvoiceGeneratorPage />,
                 },
               ],
             },
