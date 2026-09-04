@@ -156,3 +156,11 @@ export function getInvoicePdf(
         `/api/v1/billing/invoices/${invoiceId}/pdf`,
     )
 }
+
+export function getInvoiceLogo(
+    invoiceId: string,
+): Promise<Blob> {
+    return apiClient.getBlob(
+        `/api/v1/billing/invoices/${invoiceId}/logo`,
+    )
+}
