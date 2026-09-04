@@ -11,6 +11,7 @@ import com.modules.schedule.breaktype.BreakTypeStatus
 import com.modules.schedule.week.ScheduleWeekStateService
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import com.modules.site.SiteRepository
+import com.modules.selfservice.EmployeeShiftEligibilityService
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
@@ -45,6 +46,9 @@ class ShiftService(
 
     private val shiftHoursCalculationService:
     ShiftHoursCalculationService,
+
+    private val employeeShiftEligibilityService:
+    EmployeeShiftEligibilityService,
 ) {
 
     /*
@@ -322,6 +326,16 @@ class ShiftService(
                 breaks =
                     request.breaks,
             )
+
+        validateEmployeeEligibility(
+            companyId = companyId,
+            employeeId = input.employeeId,
+            locationId = input.locationId,
+            siteId = input.siteId,
+            startLocalDateTime = input.startLocalDateTime,
+            endLocalDateTime = input.endLocalDateTime,
+            excludeShiftId = null,
+        )
 
         /*
          * Determine whether the operational
@@ -634,6 +648,16 @@ class ShiftService(
                 breaks =
                     request.breaks,
             )
+
+        validateEmployeeEligibility(
+            companyId = companyId,
+            employeeId = input.employeeId,
+            locationId = input.locationId,
+            siteId = input.siteId,
+            startLocalDateTime = input.startLocalDateTime,
+            endLocalDateTime = input.endLocalDateTime,
+            excludeShiftId = current.id,
+        )
 
         /*
          * Once PUBLISHED, always PUBLISHED.
@@ -1290,6 +1314,40 @@ class ShiftService(
                                     "not_found",
                         ),
                 )
+        }
+    }
+
+    /**
+     * Applies the shared Eligibility Engine before Schedule assigns an Employee.
+     * Open Shifts skip this check because they have no Employee yet.
+     */
+    private suspend fun validateEmployeeEligibility(
+        companyId: UUID,
+        employeeId: UUID?,
+        locationId: UUID,
+        siteId: UUID?,
+        startLocalDateTime: LocalDateTime,
+        endLocalDateTime: LocalDateTime,
+        excludeShiftId: UUID?,
+    ) {
+        if (employeeId == null) return
+
+        val result = employeeShiftEligibilityService.evaluate(
+            companyId = companyId,
+            employeeId = employeeId,
+            locationId = locationId,
+            siteId = siteId,
+            startLocalDateTime = startLocalDateTime,
+            endLocalDateTime = endLocalDateTime,
+            excludeShiftId = excludeShiftId,
+        )
+
+        val blocking = result.reasons.filter { it.blocking }
+        if (blocking.isNotEmpty()) {
+            throw ValidationException(
+                message = blocking.joinToString(" ") { it.message },
+                details = blocking.associate { it.code to "ineligible" },
+            )
         }
     }
 

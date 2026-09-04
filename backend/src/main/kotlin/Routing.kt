@@ -58,6 +58,23 @@ import com.modules.company.CompanyRepository
 import com.modules.company.CompanyService
 import com.modules.company.companyAdministratorRoutes
 import com.modules.company.companyRoutes
+import com.modules.compliance.ComplianceRepository
+import com.modules.compliance.ComplianceService
+import com.modules.compliance.complianceRoutes
+import com.modules.payroll.core.PayrollRepository
+import com.modules.payroll.core.PayrollService
+import com.modules.payroll.core.PayrollRegisterPdfService
+import com.modules.payroll.core.payrollCoreRoutes
+import com.modules.selfservice.EligibilityRepository
+import com.modules.selfservice.EmployeeShiftEligibilityService
+import com.modules.selfservice.SelfServiceRepository
+import com.modules.selfservice.SelfServiceService
+import com.modules.selfservice.selfServiceRoutes
+import com.modules.mobile.experience.MobileExperienceRepository
+import com.modules.mobile.experience.mobileExperienceRoutes
+import com.modules.analytics.ProfitabilityRepository
+import com.modules.analytics.ProfitabilityService
+import com.modules.analytics.profitabilityRoutes
 import com.modules.contract.ContractAdditionalItemRepository
 import com.modules.contract.ContractRepository
 import com.modules.contract.ContractService
@@ -704,6 +721,14 @@ fun Application.configureRouting() {
      * behind a disabled gateway so FCM can be connected later without changing
      * the domain integrations.
      */
+    val complianceRepository =
+        ComplianceRepository()
+
+    val complianceService =
+        ComplianceService(
+            repository = complianceRepository,
+        )
+
     val notificationRepository =
         NotificationRepository()
 
@@ -766,6 +791,19 @@ fun Application.configureRouting() {
        */
     val shiftRepository =
         ShiftRepository()
+
+    val eligibilityRepository =
+        EligibilityRepository()
+
+    val employeeShiftEligibilityService =
+        EmployeeShiftEligibilityService(
+            employeeRepository = employeeRepository,
+            shiftRepository = shiftRepository,
+            availabilityService = employeeAvailabilityService,
+            complianceService = complianceService,
+            repository = eligibilityRepository,
+        )
+
 
     /*
      * Operations -> Shift Activity.
@@ -901,10 +939,13 @@ fun Application.configureRouting() {
 
             weekStateService =
                 scheduleWeekStateService,
+
             shiftHoursCalculationService =
                 shiftHoursCalculationService,
 
-            )
+            employeeShiftEligibilityService =
+                employeeShiftEligibilityService,
+        )
 
     /*
      * One realtime hub is shared by admin scheduling routes and mobile
@@ -1409,6 +1450,40 @@ fun Application.configureRouting() {
             shiftHoursCalculationService =
                 shiftHoursCalculationService,
         )
+    val payrollRepository =
+        PayrollRepository()
+
+    val payrollService =
+        PayrollService(
+            repository = payrollRepository,
+        )
+
+    val payrollRegisterPdfService =
+        PayrollRegisterPdfService()
+
+    val mobileExperienceRepository =
+        MobileExperienceRepository()
+
+    val profitabilityRepository =
+        ProfitabilityRepository()
+
+    val profitabilityService =
+        ProfitabilityService(
+            repository = profitabilityRepository,
+        )
+
+    val selfServiceRepository =
+        SelfServiceRepository()
+
+    val selfServiceService =
+        SelfServiceService(
+            repository = selfServiceRepository,
+            shiftRepository = shiftRepository,
+            eligibilityService = employeeShiftEligibilityService,
+            coverageService = coverageService,
+            shiftHoursCalculationService = shiftHoursCalculationService,
+        )
+
     /*
      * Routes.
      */
@@ -1432,6 +1507,33 @@ fun Application.configureRouting() {
 
         auditRoutes(
             service = auditService,
+            authorizationService = authorizationService,
+        )
+
+        payrollCoreRoutes(
+            service = payrollService,
+            authorizationService = authorizationService,
+            pdfService = payrollRegisterPdfService,
+        )
+
+        complianceRoutes(
+            service = complianceService,
+            authorizationService = authorizationService,
+        )
+
+        selfServiceRoutes(
+            service = selfServiceService,
+            authorizationService = authorizationService,
+        )
+
+        mobileExperienceRoutes(
+            repository = mobileExperienceRepository,
+            complianceService = complianceService,
+            availabilityManagementService = employeeAvailabilityManagementService,
+        )
+
+        profitabilityRoutes(
+            service = profitabilityService,
             authorizationService = authorizationService,
         )
 

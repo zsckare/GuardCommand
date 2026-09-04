@@ -149,6 +149,18 @@ export function Sidebar() {
                   to="/operations/shift-activity"
                   label="Shift Activity"
                 />
+                {hasPermission('schedule.open_shift.view') && (
+                  <SidebarSubLink
+                    to="/operations/open-shift-requests"
+                    label="Open Shift Requests"
+                  />
+                )}
+                {hasPermission('schedule.shift_swap.view') && (
+                  <SidebarSubLink
+                    to="/operations/shift-swaps"
+                    label="Shift Swaps"
+                  />
+                )}
               </SidebarGroup>
             )}
 
@@ -162,6 +174,12 @@ export function Sidebar() {
             ) ||
             hasPermission(
               'payroll.timekeeping.view',
+            ) ||
+            hasPermission(
+              'payroll.period.view',
+            ) ||
+            hasPermission(
+              'payroll.run.view',
             )
           ) && (<SidebarGroup
             label="Payroll"
@@ -186,9 +204,12 @@ export function Sidebar() {
               label="Overtime Settings"
             />
 
-            <SidebarSubItem
-              label="Pay Periods"
-            />
+            {hasPermission('payroll.period.view') && (
+              <SidebarSubLink
+                to="/payroll/periods"
+                label="Pay Periods"
+              />
+            )}
 
             {hasPermission(
               'payroll.timekeeping.view',
@@ -199,9 +220,12 @@ export function Sidebar() {
                 />
               )}
 
-            <SidebarSubItem
-              label="Payroll Runs"
-            />
+            {hasPermission('payroll.run.view') && (
+              <SidebarSubLink
+                to="/payroll/runs"
+                label="Payroll Runs"
+              />
+            )}
           </SidebarGroup>)}
 
 
@@ -267,6 +291,22 @@ export function Sidebar() {
             </SidebarGroup>
           )}
 
+          {hasPermission('compliance.credential.view') && (
+            <SidebarLink
+              to="/compliance"
+              label="Compliance"
+              icon={<User01 className="size-5" />}
+            />
+          )}
+
+          {hasPermission('analytics.profitability.view') && (
+            <SidebarLink
+              to="/analytics/profitability"
+              label="Profitability"
+              icon={<Wallet03 className="size-5" />}
+            />
+          )}
+
           <SidebarGroup
             label="Company Settings"
             icon={
@@ -314,6 +354,12 @@ export function Sidebar() {
                   label="Schedule Settings"
                 />
               )}
+            {hasPermission('compliance.credential.view') && (
+              <>
+                <SidebarSubLink to="/compliance/credential-types" label="Credential Types" />
+                <SidebarSubLink to="/compliance/requirements" label="Compliance Requirements" />
+              </>
+            )}
             {hasPermission(
               'role.view',
             ) && (

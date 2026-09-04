@@ -71,6 +71,17 @@ import { InvoiceDetailPage } from '@/billing/pages/InvoiceDetailPage'
 import { AccountsReceivablePage } from '@/billing/pages/AccountsReceivablePage'
 import { BillingSettingsPage } from '@/billing/pages/BillingSettingsPage'
 import { InvoiceRunDetailPage } from '@/billing/pages/InvoiceRunDetailPage'
+import { PayPeriodsPage } from '@/payroll/core/pages/PayPeriodsPage'
+import { PayrollRunsPage } from '@/payroll/core/pages/PayrollRunsPage'
+import { PayrollRunDetailPage } from '@/payroll/core/pages/PayrollRunDetailPage'
+import { EmployeePayRatesPage } from '@/payroll/core/pages/EmployeePayRatesPage'
+import { ComplianceDashboardPage } from '@/compliance/pages/ComplianceDashboardPage'
+import { CredentialTypesPage } from '@/compliance/pages/CredentialTypesPage'
+import { EmployeeCredentialsPage } from '@/compliance/pages/EmployeeCredentialsPage'
+import { ComplianceRequirementsPage } from '@/compliance/pages/ComplianceRequirementsPage'
+import { OpenShiftRequestsPage } from '@/self-service/pages/OpenShiftRequestsPage'
+import { ShiftSwapsPage } from '@/self-service/pages/ShiftSwapsPage'
+import { ProfitabilityPage } from '@/analytics/pages/ProfitabilityPage'
 
 export const router =
   createBrowserRouter([
@@ -875,6 +886,61 @@ export const router =
                 },
               ],
             },
+
+            /* Payroll Core */
+            {
+              element: <PermissionRoute permission="payroll.period.view" />,
+              children: [
+                { path: '/payroll/periods', element: <PayPeriodsPage /> },
+              ],
+            },
+            {
+              element: <PermissionRoute permission="payroll.run.view" />,
+              children: [
+                { path: '/payroll/runs', element: <PayrollRunsPage /> },
+                { path: '/payroll/runs/:runId', element: <PayrollRunDetailPage /> },
+              ],
+            },
+            {
+              element: <PermissionRoute permission="payroll.rate.view" />,
+              children: [
+                { path: '/employees/:employeeId/pay-rates', element: <EmployeePayRatesPage /> },
+              ],
+            },
+
+            /* Compliance */
+            {
+              element: <PermissionRoute permission="compliance.credential.view" />,
+              children: [
+                { path: '/compliance', element: <ComplianceDashboardPage /> },
+                { path: '/compliance/credential-types', element: <CredentialTypesPage /> },
+                { path: '/compliance/requirements', element: <ComplianceRequirementsPage /> },
+                { path: '/employees/:employeeId/credentials', element: <EmployeeCredentialsPage /> },
+              ],
+            },
+
+            /* Employee self-service administration */
+            {
+              element: <PermissionRoute permission="schedule.open_shift.view" />,
+              children: [
+                { path: '/operations/open-shift-requests', element: <OpenShiftRequestsPage /> },
+              ],
+            },
+            {
+              element: <PermissionRoute permission="schedule.shift_swap.view" />,
+              children: [
+                { path: '/operations/shift-swaps', element: <ShiftSwapsPage /> },
+              ],
+            },
+
+            /* Profitability */
+            {
+              element: <PermissionRoute permission="analytics.profitability.view" />,
+              children: [
+                { path: '/analytics/profitability', element: <ProfitabilityPage /> },
+              ],
+            },
+
             /**
  * Schedule 
  */

@@ -1,0 +1,141 @@
+package com.modules.payroll.core
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class PayRateResponse(
+    val id: String,
+    val employeeId: String,
+    val effectiveFrom: String,
+    val effectiveTo: String?,
+    val payType: String,
+    val hourlyRate: String?,
+    val salaryAmount: String?,
+    val payFrequency: String?,
+)
+
+@Serializable
+data class CreatePayRateRequest(
+    val employeeId: String,
+    val effectiveFrom: String,
+    val effectiveTo: String? = null,
+    val payType: String,
+    val hourlyRate: String? = null,
+    val salaryAmount: String? = null,
+    val payFrequency: String? = null,
+)
+
+@Serializable
+data class PayrollSettingsResponse(
+    val frequency: String,
+    val payDateOffsetDays: Int,
+    val active: Boolean,
+)
+
+@Serializable
+data class UpdatePayrollSettingsRequest(
+    val frequency: String,
+    val payDateOffsetDays: Int,
+    val active: Boolean = true,
+)
+
+@Serializable
+data class PayrollPeriodResponse(
+    val id: String,
+    val startDate: String,
+    val endDate: String,
+    val payDate: String,
+    val frequency: String,
+    val status: String,
+)
+
+@Serializable
+data class CreatePayrollPeriodRequest(
+    val startDate: String,
+    val endDate: String,
+    val payDate: String,
+    val frequency: String,
+)
+
+@Serializable
+data class GeneratePayrollRunRequest(
+    val payrollPeriodId: String,
+)
+
+@Serializable
+data class PayrollRunSummaryResponse(
+    val id: String,
+    val payrollPeriodId: String,
+    val startDate: String,
+    val endDate: String,
+    val payDate: String,
+    val status: String,
+    val employeeCount: Int,
+    val regularHours: String,
+    val overtimeHours: String,
+    val doubleTimeHours: String,
+    val holidayHours: String,
+    val grossPay: String,
+    val createdAt: String,
+    val finalizedAt: String? = null,
+)
+
+@Serializable
+data class PayrollAdjustmentResponse(
+    val id: String,
+    val type: String,
+    val description: String,
+    val amount: String,
+    val createdAt: String,
+)
+
+@Serializable
+data class CreatePayrollAdjustmentRequest(
+    val type: String,
+    val description: String,
+    val amount: String,
+)
+
+@Serializable
+data class PayrollHourSourceResponse(
+    val shiftId: String,
+    val periodId: String,
+    val periodStartUtc: String,
+    val periodEndUtc: String,
+    val hourlyRate: String,
+    val regularHours: String,
+    val overtimeHours: String,
+    val doubleTimeHours: String,
+    val holidayHours: String,
+)
+
+@Serializable
+data class PayrollEmployeeDetailResponse(
+    val id: String,
+    val employeeId: String,
+    val employeeNumber: String,
+    val employeeName: String,
+    val payType: String,
+    val hourlyRate: String?,
+    val salaryAmount: String?,
+    val payFrequency: String?,
+    val regularHours: String,
+    val overtimeHours: String,
+    val doubleTimeHours: String,
+    val holidayHours: String,
+    val ptoHours: String,
+    val regularAmount: String,
+    val overtimeAmount: String,
+    val doubleTimeAmount: String,
+    val holidayAmount: String,
+    val otherEarnings: String,
+    val grossPay: String,
+    val adjustments: List<PayrollAdjustmentResponse>,
+    val sources: List<PayrollHourSourceResponse>,
+)
+
+@Serializable
+data class PayrollRunDetailResponse(
+    val run: PayrollRunSummaryResponse,
+    val employees: List<PayrollEmployeeDetailResponse>,
+)
