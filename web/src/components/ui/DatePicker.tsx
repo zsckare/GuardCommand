@@ -16,6 +16,9 @@ type DatePickerProps = {
     onChange: (value: string) => void
     disabled?: boolean
     placeholder?: string
+    min?: string
+    max?: string
+    ariaLabel?: string
 }
 
 const weekdayLabels = [
@@ -33,6 +36,9 @@ export function DatePicker({
     onChange,
     disabled = false,
     placeholder = 'Select date',
+    min,
+    max,
+    ariaLabel,
 }: DatePickerProps) {
     const [open, setOpen] = useState(false)
     const rootRef = useRef<HTMLDivElement>(null)
@@ -107,6 +113,7 @@ export function DatePicker({
             <button
                 type="button"
                 disabled={disabled}
+                aria-label={ariaLabel}
                 onClick={() =>
                     setOpen(
                         (current) =>
@@ -215,13 +222,22 @@ export function DatePicker({
                                     day.getMonth() ===
                                     visibleMonth.getMonth()
 
+                                const selectable =
+                                    (!min || dayValue >= min) &&
+                                    (!max || dayValue <= max)
+
                                 return (
                                     <button
                                         key={
                                             dayValue
                                         }
                                         type="button"
+                                        disabled={!selectable}
                                         onClick={() => {
+                                            if (!selectable) {
+                                                return
+                                            }
+
                                             onChange(
                                                 dayValue,
                                             )
@@ -240,6 +256,9 @@ export function DatePicker({
                                             !selected
                                                 ? 'font-semibold ring-1 ring-inset ring-brand-600'
                                                 : '',
+                                            !selectable
+                                                ? 'cursor-not-allowed opacity-35 hover:bg-transparent'
+                                                : '',
                                         ].join(
                                             ' ',
                                         )}
@@ -254,22 +273,34 @@ export function DatePicker({
                     <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
                         <button
                             type="button"
+                            disabled={
+                                (min != null && formatDateValue(new Date()) < min) ||
+                                (max != null && formatDateValue(new Date()) > max)
+                            }
                             onClick={() => {
                                 const today =
                                     new Date()
+                                const todayValue =
+                                    formatDateValue(today)
+
+                                if (
+                                    (min && todayValue < min) ||
+                                    (max && todayValue > max)
+                                ) {
+                                    return
+                                }
+
                                 setVisibleMonth(
                                     startOfMonth(
                                         today,
                                     ),
                                 )
                                 onChange(
-                                    formatDateValue(
-                                        today,
-                                    ),
+                                    todayValue,
                                 )
                                 setOpen(false)
                             }}
-                            className="rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50"
+                            className="rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             Today
                         </button>

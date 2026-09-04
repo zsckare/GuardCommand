@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useAuth } from '@/auth/hooks/useAuth'
 import { useBranches } from '@/branches/hooks/useBranches'
 import {
@@ -144,19 +145,10 @@ export function HomePage() {
                             Operational Date
                         </span>
 
-                        <input
-                            type="date"
-                            value={
-                                selectedDate
-                            }
-                            onChange={(
-                                event,
-                            ) => {
-                                setSelectedDate(
-                                    event.target.value,
-                                )
-                            }}
-                            className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-xs outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
+                        <DatePicker
+                            value={selectedDate}
+                            onChange={setSelectedDate}
+                            ariaLabel="Operational date"
                         />
                     </label>
                 </div>

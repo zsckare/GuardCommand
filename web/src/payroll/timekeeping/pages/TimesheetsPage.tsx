@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
     useMemo,
     useState,
@@ -279,40 +280,20 @@ function FiltersCard({
                 <FilterField
                     label="From"
                 >
-                    <input
-                        type="date"
+                    <DatePicker
                         value={from}
                         max={to}
-                        onChange={(
-                            event,
-                        ) =>
-                            onFromChange(
-                                event.target.value,
-                            )
-                        }
-                        className={
-                            inputClasses
-                        }
+                        onChange={onFromChange}
                     />
                 </FilterField>
 
                 <FilterField
                     label="To"
                 >
-                    <input
-                        type="date"
+                    <DatePicker
                         value={to}
                         min={from}
-                        onChange={(
-                            event,
-                        ) =>
-                            onToChange(
-                                event.target.value,
-                            )
-                        }
-                        className={
-                            inputClasses
-                        }
+                        onChange={onToChange}
                     />
                 </FilterField>
 

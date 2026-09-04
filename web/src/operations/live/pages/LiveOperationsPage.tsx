@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
     useMemo,
     useState,
@@ -473,18 +474,13 @@ export function LiveOperationsPage() {
                     <label className="text-sm font-medium text-gray-700">
                         Operational date
 
-                        <input
-                            type="date"
-                            value={date}
-                            onChange={(
-                                event,
-                            ) => {
-                                setDate(
-                                    event.target.value,
-                                )
-                            }}
-                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
-                        />
+                        <div className="mt-1">
+                            <DatePicker
+                                value={date}
+                                onChange={setDate}
+                                ariaLabel="Operational date"
+                            />
+                        </div>
                     </label>
 
                     <label className="text-sm font-medium text-gray-700">

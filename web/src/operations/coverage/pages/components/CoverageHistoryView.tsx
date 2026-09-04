@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
     useMemo,
     useState,
@@ -439,29 +440,21 @@ function HistoryFilters({
                 </option>
             </select>
 
-            <input
-                type="date"
-                value={fromDate}
-                onChange={event =>
-                    onFromDateChange(
-                        event.target.value,
-                    )
-                }
-                aria-label="Coverage History from date"
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none"
-            />
+            <div className="min-w-44">
+                <DatePicker
+                    value={fromDate}
+                    onChange={onFromDateChange}
+                    ariaLabel="Coverage History from date"
+                />
+            </div>
 
-            <input
-                type="date"
-                value={toDate}
-                onChange={event =>
-                    onToDateChange(
-                        event.target.value,
-                    )
-                }
-                aria-label="Coverage History to date"
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none"
-            />
+            <div className="min-w-44">
+                <DatePicker
+                    value={toDate}
+                    onChange={onToDateChange}
+                    ariaLabel="Coverage History to date"
+                />
+            </div>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto]">

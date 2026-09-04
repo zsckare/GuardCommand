@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useClients } from '../../../clients/hooks/useClients'
@@ -268,10 +269,26 @@ export function ShiftActivityPage() {
             <div className="rounded-xl border border-gray-200 bg-white p-4">
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                     <label className="text-sm font-medium text-gray-700">From
-                        <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); resetPage() }} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
+                        <div className="mt-1">
+                            <DatePicker
+                                value={from}
+                                onChange={(value) => {
+                                    setFrom(value)
+                                    resetPage()
+                                }}
+                            />
+                        </div>
                     </label>
                     <label className="text-sm font-medium text-gray-700">To
-                        <input type="date" value={to} onChange={(e) => { setTo(e.target.value); resetPage() }} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
+                        <div className="mt-1">
+                            <DatePicker
+                                value={to}
+                                onChange={(value) => {
+                                    setTo(value)
+                                    resetPage()
+                                }}
+                            />
+                        </div>
                     </label>
                     <label className="text-sm font-medium text-gray-700">Client
                         <select value={clientId} onChange={(e) => { setClientId(e.target.value); setLocationId(''); resetPage() }} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal">

@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
     Calendar,
     Plus,
@@ -653,18 +654,16 @@ export function EmployeeAvailabilityEditor({
                             <span className="text-sm font-medium text-gray-700">
                                 Date
                             </span>
-                            <input
-                                type="date"
-                                min={range.from}
-                                value={exceptionDate}
-                                onChange={(event) => {
-                                    setExceptionDate(
-                                        event.target.value,
-                                    )
-                                    setExceptionError(null)
-                                }}
-                                className={inputClasses}
-                            />
+                            <div className="mt-1">
+                                <DatePicker
+                                    value={exceptionDate}
+                                    min={range.from}
+                                    onChange={(value) => {
+                                        setExceptionDate(value)
+                                        setExceptionError(null)
+                                    }}
+                                />
+                            </div>
                         </label>
 
                         <label className="block">

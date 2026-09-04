@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
     ArrowLeft,
     Calendar,
@@ -183,24 +184,14 @@ export function CreateHolidayPage() {
                         label="Date"
                         description={`The holiday date must be within ${currentYear}.`}
                     >
-                        <input
-                            type="date"
+                        <DatePicker
                             value={date}
                             min={minDate}
                             max={maxDate}
-                            onChange={(event) => {
-                                setDate(
-                                    event.target.value,
-                                )
-
-                                setValidationError(
-                                    null,
-                                )
+                            onChange={(value) => {
+                                setDate(value)
+                                setValidationError(null)
                             }}
-                            required
-                            className={
-                                inputClasses
-                            }
                         />
                     </FormField>
                 </FormCard>

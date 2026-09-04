@@ -117,8 +117,10 @@ export function Sidebar() {
             )}
 
 
-          {hasPermission(
-            'schedule.view',
+          {(
+            hasPermission('schedule.view') ||
+            hasPermission('schedule.open_shift.view') ||
+            hasPermission('schedule.shift_swap.view')
           ) && (
               <SidebarGroup
                 label="Operations"
@@ -132,23 +134,26 @@ export function Sidebar() {
                   )
                 }
               >
-                <SidebarSubLink
-                  to="/operations/live"
-                  label="Live Operations"
-                />
-                <SidebarSubLink
-                  to="/operations/coverage"
-                  label="Dispatch / Coverage"
-                />
-                <SidebarSubLink
-                  to="/schedule"
-                  label="Schedule"
-                />
-
-                <SidebarSubLink
-                  to="/operations/shift-activity"
-                  label="Shift Activity"
-                />
+                {hasPermission('schedule.view') && (
+                  <>
+                    <SidebarSubLink
+                      to="/operations/live"
+                      label="Live Operations"
+                    />
+                    <SidebarSubLink
+                      to="/operations/coverage"
+                      label="Dispatch / Coverage"
+                    />
+                    <SidebarSubLink
+                      to="/schedule"
+                      label="Schedule"
+                    />
+                    <SidebarSubLink
+                      to="/operations/shift-activity"
+                      label="Shift Activity"
+                    />
+                  </>
+                )}
                 {hasPermission('schedule.open_shift.view') && (
                   <SidebarSubLink
                     to="/operations/open-shift-requests"
@@ -193,16 +198,19 @@ export function Sidebar() {
               )
             }
           >
-            <SidebarSubLink
-              to="/payroll/holidays"
-              label="Holidays"
-            />
+            {hasPermission('payroll.holiday.view') && (
+              <SidebarSubLink
+                to="/payroll/holidays"
+                label="Holidays"
+              />
+            )}
 
-
-            <SidebarSubLink
-              to="/payroll/overtime-settings"
-              label="Overtime Settings"
-            />
+            {hasPermission('payroll.overtime.view') && (
+              <SidebarSubLink
+                to="/payroll/overtime-settings"
+                label="Overtime Settings"
+              />
+            )}
 
             {hasPermission('payroll.period.view') && (
               <SidebarSubLink

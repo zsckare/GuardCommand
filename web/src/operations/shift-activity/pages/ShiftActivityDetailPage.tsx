@@ -957,17 +957,7 @@ function ReportTabHeader({
     )
 }
 
-function TabHeader({ title, description, count, singular, plural }: { title: string; description: string; count: number; singular: string; plural: string }) {
-    return (
-        <div className="flex items-center justify-between gap-4">
-            <div>
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">{title}</h2>
-                <p className="mt-1 text-sm text-gray-500">{description}</p>
-            </div>
-            <span className="text-sm font-semibold text-gray-900">{count} {count === 1 ? singular : plural}</span>
-        </div>
-    )
-}
+
 
 function TabLoading({ label }: { label: string }) {
     return <div className="rounded-xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-500 shadow-xs">Loading {label}...</div>

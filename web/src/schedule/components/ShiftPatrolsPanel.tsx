@@ -142,7 +142,7 @@ export function ShiftPatrolsPanel({
             )
 
             notify({
-                type: 'success',
+                tone: 'success',
                 title:
                     'Patrol assigned',
                 message:
@@ -172,7 +172,7 @@ export function ShiftPatrolsPanel({
             await confirm({
                 title:
                     'Remove Patrol?',
-                message:
+                description:
                     `Remove "${patrol.name}" from this shift?`,
                 confirmLabel:
                     'Remove Patrol',
@@ -195,7 +195,7 @@ export function ShiftPatrolsPanel({
                 )
 
             notify({
-                type: 'success',
+                tone: 'success',
                 title:
                     'Patrol removed',
                 message:

@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { payrollCoreApi } from '../api/api'
@@ -18,9 +19,9 @@ export function PayPeriodsPage() {
     <header><h1 className="text-2xl font-semibold text-gray-900">Pay Periods</h1><p className="mt-1 text-sm text-gray-500">Define auditable Payroll periods before generating Payroll Runs.</p></header>
     <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
       <div className="grid gap-4 md:grid-cols-4">
-        <Field label="Start date" value={form.startDate} type="date" onChange={(value) => setForm({ ...form, startDate: value })} />
-        <Field label="End date" value={form.endDate} type="date" onChange={(value) => setForm({ ...form, endDate: value })} />
-        <Field label="Pay date" value={form.payDate} type="date" onChange={(value) => setForm({ ...form, payDate: value })} />
+        <DateField label="Start date" value={form.startDate} onChange={(value) => setForm({ ...form, startDate: value })} />
+        <DateField label="End date" value={form.endDate} onChange={(value) => setForm({ ...form, endDate: value })} />
+        <DateField label="Pay date" value={form.payDate} onChange={(value) => setForm({ ...form, payDate: value })} />
         <label className="text-sm font-medium text-gray-700">Frequency<select className="mt-1 h-10 w-full rounded-lg border border-gray-300 px-3" value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}><option>WEEKLY</option><option>BIWEEKLY</option><option>SEMIMONTHLY</option><option>MONTHLY</option></select></label>
       </div>
       <button disabled={!form.startDate || !form.endDate || !form.payDate || create.isPending} onClick={() => create.mutate()} className="mt-4 rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Create period</button>
@@ -30,6 +31,21 @@ export function PayPeriodsPage() {
   </section>
 }
 
-function Field({ label, value, type, onChange }: { label: string; value: string; type: string; onChange: (value: string) => void }) {
-  return <label className="text-sm font-medium text-gray-700">{label}<input className="mt-1 h-10 w-full rounded-lg border border-gray-300 px-3" type={type} value={value} onChange={(e) => onChange(e.target.value)} /></label>
+function DateField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="text-sm font-medium text-gray-700">
+      {label}
+      <div className="mt-1">
+        <DatePicker value={value} onChange={onChange} />
+      </div>
+    </label>
+  )
 }

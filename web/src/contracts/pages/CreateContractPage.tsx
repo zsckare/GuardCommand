@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
     ArrowLeft,
     File06,
@@ -456,23 +457,9 @@ export function CreateContractPage() {
                         label="Effective date"
                         description="Optional date when this version should become effective."
                     >
-                        <input
-                            type="date"
-                            value={
-                                effectiveDate
-                            }
-                            onChange={(
-                                event,
-                            ) =>
-                                setEffectiveDate(
-                                    event
-                                        .target
-                                        .value,
-                                )
-                            }
-                            className={
-                                inputClasses
-                            }
+                        <DatePicker
+                            value={effectiveDate}
+                            onChange={setEffectiveDate}
                         />
                     </FormField>
                 </FormCard>

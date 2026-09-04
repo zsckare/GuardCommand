@@ -34,7 +34,7 @@ import { ForbiddenPage } from './ForbiddenPage'
 import { HomePage } from '@/dashboard/pages/HomePage'
 import { SiteDetailPage } from '@/sites/pages/SiteDetailPage'
 import { EditSitePage } from '@/sites/pages/EditSitePage'
-import { CreateSitePage } from '@/sites/pages/ CreateSitePage'
+import { CreateSitePage } from '@/sites/pages/CreateSitePage'
 import { HolidaysPage } from '../payroll/holidays/pages/HolidaysPage'
 import { CreateHolidayPage } from '@/payroll/holidays/pages/CreateHolidayPage'
 import { EditHolidayPage } from '@/payroll/holidays/pages/EditHolidayPage'
@@ -413,120 +413,6 @@ export const router =
                 },
               ],
             },
-            /*
-            * Locations - View
-            */
-
-            {
-              element: (
-                <PermissionRoute
-                  permission="location.view"
-                />
-              ),
-
-              children: [
-                {
-                  path: '/locations/:locationId',
-                  element: <LocationDetailPage />,
-                },
-              ],
-            },
-
-            /*
-             * Locations - Create
-             */
-
-            {
-              element: (
-                <PermissionRoute
-                  permission="location.create"
-                />
-              ),
-
-              children: [
-                {
-                  path: '/clients/:clientId/locations/new',
-                  element: <CreateLocationPage />,
-                },
-              ],
-            },
-
-            /*
-             * Locations - Update
-             */
-
-            {
-              element: (
-                <PermissionRoute
-                  permission="location.update"
-                />
-              ),
-
-              children: [
-                {
-                  path: '/locations/:locationId/edit',
-                  element: <EditLocationPage />,
-                },
-              ],
-            },
-
-            /*
-            * Locations - View
-            */
-
-            {
-              element: (
-                <PermissionRoute
-                  permission="location.view"
-                />
-              ),
-
-              children: [
-                {
-                  path: '/locations/:locationId',
-                  element: <LocationDetailPage />,
-                },
-              ],
-            },
-
-            /*
-             * Locations - Create
-             */
-
-            {
-              element: (
-                <PermissionRoute
-                  permission="location.create"
-                />
-              ),
-
-              children: [
-                {
-                  path: '/clients/:clientId/locations/new',
-                  element: <CreateLocationPage />,
-                },
-              ],
-            },
-
-            /*
-             * Locations - Update
-             */
-
-            {
-              element: (
-                <PermissionRoute
-                  permission="location.update"
-                />
-              ),
-
-              children: [
-                {
-                  path: '/locations/:locationId/edit',
-                  element: <EditLocationPage />,
-                },
-              ],
-            },
-
             /*
              * Sites - View
              */
