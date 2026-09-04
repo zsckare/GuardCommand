@@ -166,7 +166,7 @@ class ComplianceRepository {
                   AND ar.requirement_level = 'REQUIRED'
                   AND (
                     (ar.site_id IS NULL AND ar.location_id = ?)
-                    OR (? IS NOT NULL AND ar.site_id = ?)
+                    OR ar.site_id = ?
                   )
             )
             SELECT r.credential_type_id, ct.name,
@@ -196,12 +196,11 @@ class ComplianceRepository {
             statement.setObject(1, companyId)
             statement.setObject(2, locationId)
             statement.setObject(3, siteId)
-            statement.setObject(4, siteId)
-            statement.setObject(5, companyId)
-            statement.setObject(6, employeeId)
-            statement.setObject(7, companyId)
-            statement.setObject(8, employeeId)
-            statement.setObject(9, shiftDate)
+            statement.setObject(4, companyId)
+            statement.setObject(5, employeeId)
+            statement.setObject(6, companyId)
+            statement.setObject(7, employeeId)
+            statement.setObject(8, shiftDate)
             statement.executeQuery().use { result ->
                 buildList {
                     while (result.next()) {
