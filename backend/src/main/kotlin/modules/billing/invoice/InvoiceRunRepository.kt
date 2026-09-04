@@ -59,6 +59,7 @@ class InvoiceRunRepository {
             subtotal = BigDecimal.ZERO,
             salesTaxTotal = BigDecimal.ZERO,
             total = BigDecimal.ZERO,
+            failureMessage = null,
             createdByEmployeeId = createdByEmployeeId,
             createdAt = now.toInstant(),
             updatedAt = now.toInstant(),
@@ -116,6 +117,7 @@ class InvoiceRunRepository {
     suspend fun fail(
         id: UUID,
         companyId: UUID,
+        failureMessage: String? = null,
     ): InvoiceRun? = dbQuery {
         val now = OffsetDateTime.now(ZoneOffset.UTC)
 
@@ -126,6 +128,7 @@ class InvoiceRunRepository {
             }
         ) {
             it[status] = InvoiceRunStatus.FAILED.name
+            it[InvoiceRunsTable.failureMessage] = failureMessage?.take(1000)
             it[updatedAt] = now
         }
 
@@ -154,6 +157,7 @@ class InvoiceRunRepository {
             subtotal = this[InvoiceRunsTable.subtotal],
             salesTaxTotal = this[InvoiceRunsTable.salesTaxTotal],
             total = this[InvoiceRunsTable.total],
+            failureMessage = this[InvoiceRunsTable.failureMessage],
             createdByEmployeeId =
                 this[InvoiceRunsTable.createdByEmployeeId],
             createdAt =

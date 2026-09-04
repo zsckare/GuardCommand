@@ -3,7 +3,6 @@ package com.modules.billing.invoice
 import com.database.dbQuery
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.sql.Connection
 import java.sql.ResultSet
 import java.time.LocalDate
@@ -103,42 +102,61 @@ class BillingFinanceRepository {
         }
     }
 
-    suspend fun accountsReceivable(companyId: UUID): AccountsReceivableResponse = dbQuery {
+    suspend fun accountsReceivable(companyId: UUID, filter: AccountsReceivableFilter = AccountsReceivableFilter()): AccountsReceivableResponse = dbQuery {
         val connection = currentConnection()
         val today = LocalDate.now(ZoneOffset.UTC)
         val items = mutableListOf<AccountsReceivableInvoiceResponse>()
 
-        connection.prepareStatement(
-            """
-            SELECT
-                i.id,
-                i.invoice_number,
-                i.client_id,
-                c.name AS client_name,
-                i.invoice_date,
-                i.due_date,
-                i.total,
-                COALESCE(cm.credited_total, 0) AS credited_total,
-                COALESCE(p.paid_total, 0) AS paid_total
-            FROM invoices i
-            JOIN clients c ON c.id = i.client_id
-            LEFT JOIN (
-                SELECT invoice_id, SUM(total) AS credited_total
-                FROM credit_memos
-                WHERE status = 'FINALIZED'
-                GROUP BY invoice_id
-            ) cm ON cm.invoice_id = i.id
-            LEFT JOIN (
-                SELECT invoice_id, SUM(amount) AS paid_total
-                FROM invoice_payments
-                GROUP BY invoice_id
-            ) p ON p.invoice_id = i.id
-            WHERE i.company_id = ?
-              AND i.status = 'FINALIZED'
-            ORDER BY COALESCE(i.due_date, i.invoice_date), i.invoice_number
-            """.trimIndent()
-        ).use { statement ->
-            statement.setObject(1, companyId)
+        val sql = buildString {
+            append(
+                """
+                SELECT
+                    i.id,
+                    i.invoice_number,
+                    i.client_id,
+                    c.name AS client_name,
+                    i.invoice_date,
+                    i.due_date,
+                    i.total,
+                    COALESCE(cm.credited_total, 0) AS credited_total,
+                    COALESCE(p.paid_total, 0) AS paid_total
+                FROM invoices i
+                JOIN clients c ON c.id = i.client_id
+                LEFT JOIN (
+                    SELECT invoice_id, SUM(total) AS credited_total
+                    FROM credit_memos
+                    WHERE status = 'FINALIZED'
+                    GROUP BY invoice_id
+                ) cm ON cm.invoice_id = i.id
+                LEFT JOIN (
+                    SELECT invoice_id, SUM(amount) AS paid_total
+                    FROM invoice_payments
+                    GROUP BY invoice_id
+                ) p ON p.invoice_id = i.id
+                WHERE i.company_id = ?
+                  AND i.status = 'FINALIZED'
+                """.trimIndent()
+            )
+            if (filter.clientId != null) append("\n AND i.client_id = ?")
+            if (filter.periodFrom != null) append("\n AND i.invoice_date >= ?")
+            if (filter.periodTo != null) append("\n AND i.invoice_date <= ?")
+            if (!filter.search.isNullOrBlank()) {
+                append("\n AND (LOWER(COALESCE(i.invoice_number, '')) LIKE ? OR LOWER(c.name) LIKE ?)")
+            }
+            append("\n ORDER BY COALESCE(i.due_date, i.invoice_date), i.invoice_number")
+        }
+
+        connection.prepareStatement(sql).use { statement ->
+            var parameter = 1
+            statement.setObject(parameter++, companyId)
+            filter.clientId?.let { statement.setObject(parameter++, it) }
+            filter.periodFrom?.let { statement.setObject(parameter++, it) }
+            filter.periodTo?.let { statement.setObject(parameter++, it) }
+            filter.search?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.let {
+                val pattern = "%$it%"
+                statement.setString(parameter++, pattern)
+                statement.setString(parameter++, pattern)
+            }
             statement.executeQuery().use { result ->
                 while (result.next()) {
                     val total = result.getBigDecimal("total").money()
@@ -159,6 +177,8 @@ class BillingFinanceRepository {
                         overdueDays <= 90 -> "61_90"
                         else -> "90_PLUS"
                     }
+
+                    if (filter.agingBucket != null && filter.agingBucket != bucket) continue
 
                     items += AccountsReceivableInvoiceResponse(
                         invoiceId = result.getObject("id", UUID::class.java).toString(),
@@ -427,9 +447,56 @@ class BillingFinanceRepository {
                     salesTaxTotal = result.getBigDecimal("sales_tax_total").money().text(),
                     total = result.getBigDecimal("total").money().text(),
                     createdByName = result.getString("created_by_name")?.takeIf { it.isNotBlank() },
+                    failureMessage = result.getString("failure_message")?.takeIf { it.isNotBlank() },
                     createdAt = result.getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
                     invoices = invoices,
                 )
+            }
+        }
+    }
+
+
+    suspend fun findPaymentDocumentSource(
+        companyId: UUID,
+        paymentId: UUID,
+    ): InvoicePaymentDocumentSource? = dbQuery {
+        val connection = currentConnection()
+        connection.prepareStatement(
+            """
+            SELECT invoice_id, id, payment_date, amount, method, reference, notes, created_at
+            FROM invoice_payments
+            WHERE company_id = ? AND id = ?
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, paymentId)
+            statement.executeQuery().use { result ->
+                if (!result.next()) null
+                else InvoicePaymentDocumentSource(
+                    invoiceId = result.getObject("invoice_id", UUID::class.java),
+                    payment = result.toPayment(),
+                )
+            }
+        }
+    }
+
+    suspend fun findCreditMemo(
+        companyId: UUID,
+        creditMemoId: UUID,
+    ): CreditMemoResponse? = dbQuery {
+        val connection = currentConnection()
+        connection.prepareStatement(
+            "SELECT invoice_id FROM credit_memos WHERE company_id = ? AND id = ?"
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, creditMemoId)
+            statement.executeQuery().use { result ->
+                if (!result.next()) null
+                else {
+                    val invoiceId = result.getObject("invoice_id", UUID::class.java)
+                    listCreditMemosInTransaction(connection, companyId, invoiceId)
+                        .firstOrNull { it.id == creditMemoId.toString() }
+                }
             }
         }
     }
@@ -576,6 +643,11 @@ class BillingFinanceRepository {
         TransactionManager.current().connection.connection as Connection
 }
 
-
 private fun BigDecimal.text(): String = money().toPlainString()
 private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotBlank() }
+
+
+data class InvoicePaymentDocumentSource(
+    val invoiceId: UUID,
+    val payment: InvoicePaymentResponse,
+)

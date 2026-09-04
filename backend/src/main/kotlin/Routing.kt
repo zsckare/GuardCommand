@@ -26,6 +26,8 @@ import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.SystemRoleService
 import com.modules.authorization.roleRoutes
+import com.modules.billing.invoice.BillingFinancePdfService
+import com.modules.billing.invoice.BillingFinanceRepository
 import com.modules.billing.invoice.BillingFinanceService
 import com.modules.billing.invoice.InvoicePdfService
 import com.modules.billing.invoice.InvoiceService
@@ -645,7 +647,7 @@ fun Application.configureRouting() {
 
             branchScopeService =
                 branchScopeService,
-            locationRepository = locationRepository,
+            locationRepository = locationRepository
         )
 
     val usStateRepository =
@@ -1372,9 +1374,20 @@ fun Application.configureRouting() {
             logoFileStorage = companyBillingLogoFileStorage,
         )
 
+    val billingFinanceRepository =
+        BillingFinanceRepository()
+
     val billingFinanceService =
         BillingFinanceService(
+            repository = billingFinanceRepository,
             invoiceService = invoiceService,
+        )
+
+    val billingFinancePdfService =
+        BillingFinancePdfService(
+            repository = billingFinanceRepository,
+            invoiceService = invoiceService,
+            logoFileStorage = companyBillingLogoFileStorage,
         )
 
     val dashboardOverviewService =
@@ -1576,6 +1589,9 @@ fun Application.configureRouting() {
         billingFinanceRoutes(
             service =
                 billingFinanceService,
+
+            pdfService =
+                billingFinancePdfService,
 
             authorizationService =
                 authorizationService,

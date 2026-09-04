@@ -111,6 +111,15 @@ data class InvoiceRunDetailResponse(
     val salesTaxTotal: String,
     val total: String,
     val createdByName: String?,
+    val failureMessage: String?,
     val createdAt: String,
     val invoices: List<InvoiceListItemResponse>,
+)
+
+data class AccountsReceivableFilter(
+    val clientId: java.util.UUID? = null,
+    val periodFrom: java.time.LocalDate? = null,
+    val periodTo: java.time.LocalDate? = null,
+    val agingBucket: String? = null,
+    val search: String? = null,
 )

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+ name="payment_receipt" pageWidth="612" pageHeight="792" columnWidth="516"
+ leftMargin="48" rightMargin="48" topMargin="42" bottomMargin="42">
+    <parameter name="COMPANY_NAME" class="java.lang.String"/>
+    <parameter name="COMPANY_LOGO" class="java.awt.Image"/>
+    <parameter name="SELLER_ADDRESS" class="java.lang.String"/>
+    <parameter name="SELLER_CONTACT" class="java.lang.String"/>
+    <parameter name="DOCUMENT_TITLE" class="java.lang.String"/>
+    <parameter name="DOCUMENT_NUMBER" class="java.lang.String"/>
+    <parameter name="INVOICE_NUMBER" class="java.lang.String"/>
+    <parameter name="CLIENT_NAME" class="java.lang.String"/>
+    <parameter name="PAYMENT_DATE" class="java.lang.String"/>
+    <parameter name="PAYMENT_METHOD" class="java.lang.String"/>
+    <parameter name="REFERENCE" class="java.lang.String"/>
+    <parameter name="NOTES" class="java.lang.String"/>
+    <parameter name="AMOUNT" class="java.math.BigDecimal"/>
+    <parameter name="BALANCE_DUE" class="java.math.BigDecimal"/>
+    <parameter name="FOOTER" class="java.lang.String"/>
+
+    <title>
+        <band height="150">
+            <image scaleImage="RetainShape" onErrorType="Blank">
+                <reportElement x="0" y="0" width="130" height="55"/>
+                <imageExpression><![CDATA[$P{COMPANY_LOGO}]]></imageExpression>
+            </image>
+            <textField>
+                <reportElement x="150" y="0" width="366" height="22"/>
+                <textElement textAlignment="Right"><font size="16" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$P{COMPANY_NAME}]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement x="150" y="25" width="366" height="32"/>
+                <textElement textAlignment="Right"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$P{SELLER_ADDRESS}]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement x="150" y="59" width="366" height="15"/>
+                <textElement textAlignment="Right"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$P{SELLER_CONTACT}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="0" y="94" width="300" height="30"/>
+                <textElement><font size="22" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$P{DOCUMENT_TITLE}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="316" y="99" width="200" height="20"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$P{DOCUMENT_NUMBER}]]></textFieldExpression>
+            </textField>
+            <line><reportElement x="0" y="137" width="516" height="1"/></line>
+        </band>
+    </title>
+
+    <detail>
+        <band height="300">
+            <staticText><reportElement x="0" y="5" width="110" height="18"/><textElement><font isBold="true"/></textElement><text><![CDATA[Invoice]]></text></staticText>
+            <textField><reportElement x="120" y="5" width="396" height="18"/><textFieldExpression><![CDATA[$P{INVOICE_NUMBER}]]></textFieldExpression></textField>
+            <staticText><reportElement x="0" y="31" width="110" height="18"/><textElement><font isBold="true"/></textElement><text><![CDATA[Received from]]></text></staticText>
+            <textField><reportElement x="120" y="31" width="396" height="18"/><textFieldExpression><![CDATA[$P{CLIENT_NAME}]]></textFieldExpression></textField>
+            <staticText><reportElement x="0" y="57" width="110" height="18"/><textElement><font isBold="true"/></textElement><text><![CDATA[Payment date]]></text></staticText>
+            <textField><reportElement x="120" y="57" width="396" height="18"/><textFieldExpression><![CDATA[$P{PAYMENT_DATE}]]></textFieldExpression></textField>
+            <staticText><reportElement x="0" y="83" width="110" height="18"/><textElement><font isBold="true"/></textElement><text><![CDATA[Method]]></text></staticText>
+            <textField><reportElement x="120" y="83" width="396" height="18"/><textFieldExpression><![CDATA[$P{PAYMENT_METHOD}]]></textFieldExpression></textField>
+            <staticText><reportElement x="0" y="109" width="110" height="18"/><textElement><font isBold="true"/></textElement><text><![CDATA[Reference]]></text></staticText>
+            <textField><reportElement x="120" y="109" width="396" height="18"/><textFieldExpression><![CDATA[$P{REFERENCE}]]></textFieldExpression></textField>
+
+            <rectangle><reportElement x="0" y="150" width="516" height="76"/></rectangle>
+            <staticText><reportElement x="18" y="165" width="180" height="18"/><textElement><font size="11" isBold="true"/></textElement><text><![CDATA[Payment received]]></text></staticText>
+            <textField pattern="$#,##0.00">
+                <reportElement x="296" y="159" width="200" height="30"/>
+                <textElement textAlignment="Right"><font size="18" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$P{AMOUNT}]]></textFieldExpression>
+            </textField>
+            <staticText><reportElement x="18" y="196" width="180" height="16"/><text><![CDATA[Current invoice balance]]></text></staticText>
+            <textField pattern="$#,##0.00">
+                <reportElement x="296" y="196" width="200" height="16"/>
+                <textElement textAlignment="Right"/>
+                <textFieldExpression><![CDATA[$P{BALANCE_DUE}]]></textFieldExpression>
+            </textField>
+
+            <staticText><reportElement x="0" y="246" width="80" height="18"/><textElement><font isBold="true"/></textElement><text><![CDATA[Notes]]></text></staticText>
+            <textField isBlankWhenNull="true" isStretchWithOverflow="true">
+                <reportElement x="80" y="246" width="436" height="42"/>
+                <textFieldExpression><![CDATA[$P{NOTES}]]></textFieldExpression>
+            </textField>
+        </band>
+    </detail>
+
+    <pageFooter>
+        <band height="28">
+            <textField isBlankWhenNull="true">
+                <reportElement x="0" y="5" width="516" height="18"/>
+                <textElement textAlignment="Center"><font size="8"/></textElement>
+                <textFieldExpression><![CDATA[$P{FOOTER}]]></textFieldExpression>
+            </textField>
+        </band>
+    </pageFooter>
+</jasperReport>

@@ -18,6 +18,7 @@ data class InvoiceRun(
     val subtotal: BigDecimal,
     val salesTaxTotal: BigDecimal,
     val total: BigDecimal,
+    val failureMessage: String? = null,
     val createdByEmployeeId: UUID,
     val createdAt: Instant,
     val updatedAt: Instant,

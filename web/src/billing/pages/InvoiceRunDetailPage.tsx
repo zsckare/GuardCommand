@@ -36,6 +36,12 @@ export function InvoiceRunDetailPage() {
                     <Metric label="Original total" value={money(run.total)} />
                 </div>
                 <p className="mt-4 text-xs text-gray-500">Run totals are the historical result of generation. Draft edits or deleted invoices do not rewrite these batch metrics.</p>
+                {run.status === 'FAILED' && run.failureMessage && (
+                    <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-red-700">Generation error</p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-red-800">{run.failureMessage}</p>
+                    </div>
+                )}
             </div>
 
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">

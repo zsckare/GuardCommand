@@ -10,6 +10,10 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { DatePicker } from '../../components/ui/DatePicker'
 import { useFeedback } from '../../components/ui/FeedbackProvider'
 import {
+    downloadCreditMemoPdf,
+    downloadPaymentReceipt,
+} from '../api/billingFinanceApi'
+import {
     useCreateCreditMemo,
     useCreateInvoicePayment,
     useCreditMemos,
@@ -50,6 +54,8 @@ export function InvoiceFinancePanel({ invoice }: { invoice: InvoiceDetail }) {
     const [showPaymentForm, setShowPaymentForm] = useState(false)
     const [showCreditForm, setShowCreditForm] = useState(false)
     const [editingCredit, setEditingCredit] = useState<CreditMemo | null>(null)
+    const [documentError, setDocumentError] = useState<string | null>(null)
+    const [downloadingId, setDownloadingId] = useState<string | null>(null)
 
     const [paymentDate, setPaymentDate] = useState(today())
     const [paymentAmount, setPaymentAmount] = useState('')
@@ -170,21 +176,44 @@ export function InvoiceFinancePanel({ invoice }: { invoice: InvoiceDetail }) {
                             {paymentsQuery.data.map((payment) => (
                                 <div key={payment.id} className="flex items-start justify-between gap-4 px-5 py-4">
                                     <div><p className="text-sm font-semibold text-gray-900">{money(payment.amount)}</p><p className="mt-1 text-xs text-gray-500">{date(payment.paymentDate)} • {payment.method.replace('_', ' ')}{payment.reference ? ` • ${payment.reference}` : ''}</p>{payment.notes && <p className="mt-1 text-xs text-gray-500">{payment.notes}</p>}</div>
-                                    {hasPermission('billing.payment.delete') && invoice.status === 'FINALIZED' && (
+                                    <div className="flex items-center gap-3">
                                         <button
                                             type="button"
-                                            className="text-xs font-semibold text-red-600 hover:text-red-700"
+                                            className="text-xs font-semibold text-blue-700 hover:text-blue-800 disabled:opacity-50"
+                                            disabled={downloadingId === payment.id}
                                             onClick={async () => {
-                                                const ok = await confirm({ title: 'Delete payment?', description: 'This payment entry will be permanently removed and the invoice balance will increase.', confirmLabel: 'Delete Payment', tone: 'danger' })
-                                                if (ok) await deletePayment.mutateAsync(payment.id)
+                                                setDocumentError(null)
+                                                setDownloadingId(payment.id)
+                                                try {
+                                                    const blob = await downloadPaymentReceipt(payment.id)
+                                                    saveBlob(blob, `payment-receipt-${invoice.invoiceNumber ?? invoice.id}-${payment.id.slice(0, 8)}.pdf`)
+                                                } catch (error) {
+                                                    setDocumentError(error instanceof ApiError ? error.message : 'Unable to download payment receipt.')
+                                                } finally {
+                                                    setDownloadingId(null)
+                                                }
                                             }}
-                                        >Delete</button>
-                                    )}
+                                        >{downloadingId === payment.id ? 'Preparing...' : 'Receipt PDF'}</button>
+                                        {hasPermission('billing.payment.delete') && invoice.status === 'FINALIZED' && (
+                                            <button
+                                                type="button"
+                                                className="text-xs font-semibold text-red-600 hover:text-red-700"
+                                                onClick={async () => {
+                                                    const ok = await confirm({ title: 'Delete payment?', description: 'This payment entry will be permanently removed and the invoice balance will increase.', confirmLabel: 'Delete Payment', tone: 'danger' })
+                                                    if (ok) await deletePayment.mutateAsync(payment.id)
+                                                }}
+                                            >Delete</button>
+                                        )}
+                                    </div>
                                 </div>
                             ))}
                         </div>
                     ) : <div className="px-5 py-8 text-center text-sm text-gray-500">No payments recorded.</div>}
                 </div>
+            )}
+
+            {documentError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">{documentError}</div>
             )}
 
             {hasPermission('billing.credit.view') && (
@@ -232,6 +261,23 @@ export function InvoiceFinancePanel({ invoice }: { invoice: InvoiceDetail }) {
                                         <p className="text-sm font-semibold text-gray-900">{money(memo.total)}</p>
                                     </div>
                                     <div className="mt-3 flex flex-wrap justify-end gap-3 text-xs font-semibold">
+                                        <button
+                                            type="button"
+                                            className="text-blue-700 hover:text-blue-800 disabled:opacity-50"
+                                            disabled={downloadingId === memo.id}
+                                            onClick={async () => {
+                                                setDocumentError(null)
+                                                setDownloadingId(memo.id)
+                                                try {
+                                                    const blob = await downloadCreditMemoPdf(memo.id)
+                                                    saveBlob(blob, `${memo.creditNumber ?? `draft-credit-${memo.id.slice(0, 8)}`}.pdf`)
+                                                } catch (error) {
+                                                    setDocumentError(error instanceof ApiError ? error.message : 'Unable to download Credit Memo PDF.')
+                                                } finally {
+                                                    setDownloadingId(null)
+                                                }
+                                            }}
+                                        >{downloadingId === memo.id ? 'Preparing...' : 'PDF'}</button>
                                         {memo.status === 'DRAFT' && hasPermission('billing.credit.update') && <button type="button" className="text-blue-700 hover:text-blue-800" onClick={() => setEditingCredit(memo)}>Edit</button>}
                                         {memo.status === 'DRAFT' && hasPermission('billing.credit.finalize') && <button type="button" className="text-blue-700 hover:text-blue-800" onClick={async () => { const ok = await confirm({ title: 'Finalize Credit Memo?', description: 'This will assign a Credit Memo number and apply the credit to Accounts Receivable.', confirmLabel: 'Finalize Credit Memo' }); if (ok) await finalizeCredit.mutateAsync(memo.id) }}>Finalize</button>}
                                         {memo.status !== 'VOID' && hasPermission('billing.credit.void') && <button type="button" className="text-red-600 hover:text-red-700" onClick={async () => { const ok = await confirm({ title: 'Void Credit Memo?', description: memo.status === 'FINALIZED' ? 'The finalized credit will stop reducing the invoice balance.' : 'This Draft Credit Memo will be marked Void.', confirmLabel: 'Void Credit Memo', tone: 'danger' }); if (ok) await voidCredit.mutateAsync(memo.id) }}>Void</button>}
@@ -266,3 +312,15 @@ const today = () => {
 }
 const money = (value: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value))
 const date = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`))
+
+
+function saveBlob(blob: Blob, fileName: string) {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+}

@@ -1,6 +1,7 @@
 import { apiClient } from '../../api/apiClient'
 import type {
     AccountsReceivable,
+    AccountsReceivableFilters,
     CreateCreditMemoRequest,
     CreateInvoicePaymentRequest,
     CreditMemo,
@@ -10,10 +11,23 @@ import type {
     UpdateCreditMemoRequest,
 } from '../types'
 
-export const getAccountsReceivable = () =>
-    apiClient.get<AccountsReceivable>(
-        '/api/v1/billing/accounts-receivable',
+export const getAccountsReceivable = (
+    filters: AccountsReceivableFilters = {},
+) => {
+    const params = new URLSearchParams()
+
+    if (filters.search?.trim()) params.set('search', filters.search.trim())
+    if (filters.periodFrom) params.set('periodFrom', filters.periodFrom)
+    if (filters.periodTo) params.set('periodTo', filters.periodTo)
+    if (filters.agingBucket) params.set('agingBucket', filters.agingBucket)
+    if (filters.clientId) params.set('clientId', filters.clientId)
+
+    const query = params.toString()
+
+    return apiClient.get<AccountsReceivable>(
+        `/api/v1/billing/accounts-receivable${query ? `?${query}` : ''}`,
     )
+}
 
 export const getInvoiceRun = (runId: string) =>
     apiClient.get<InvoiceRunDetail>(
@@ -80,4 +94,15 @@ export const voidCreditMemo = (creditMemoId: string) =>
 export const deleteCreditMemo = (creditMemoId: string) =>
     apiClient.delete<{ deleted: boolean }>(
         `/api/v1/billing/credit-memos/${creditMemoId}`,
+    )
+
+
+export const downloadPaymentReceipt = (paymentId: string) =>
+    apiClient.getBlob(
+        `/api/v1/billing/payments/${paymentId}/receipt.pdf`,
+    )
+
+export const downloadCreditMemoPdf = (creditMemoId: string) =>
+    apiClient.getBlob(
+        `/api/v1/billing/credit-memos/${creditMemoId}/pdf`,
     )

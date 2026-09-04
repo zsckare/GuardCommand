@@ -148,6 +148,7 @@ class InvoiceGenerationService(
             invoiceRunRepository.fail(
                 id = run.id,
                 companyId = companyId,
+                failureMessage = error.message ?: error::class.simpleName,
             )
 
             throw error

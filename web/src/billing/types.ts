@@ -297,6 +297,14 @@ export type AccountsReceivableInvoice = {
     agingBucket: 'CURRENT' | '1_30' | '31_60' | '61_90' | '90_PLUS'
 }
 
+export type AccountsReceivableFilters = {
+    search?: string
+    periodFrom?: string
+    periodTo?: string
+    agingBucket?: '' | 'CURRENT' | '1_30' | '31_60' | '61_90' | '90_PLUS'
+    clientId?: string
+}
+
 export type AccountsReceivable = {
     current: string
     days1To30: string
@@ -355,6 +363,7 @@ export type InvoiceRunDetail = {
     salesTaxTotal: string
     total: string
     createdByName: string | null
+    failureMessage: string | null
     createdAt: string
     invoices: InvoiceListItem[]
 }

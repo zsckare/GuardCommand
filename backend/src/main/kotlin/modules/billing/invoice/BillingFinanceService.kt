@@ -50,8 +50,42 @@ class BillingFinanceService(
         }
     }
 
-    suspend fun accountsReceivable(companyId: UUID): AccountsReceivableResponse =
-        repository.accountsReceivable(companyId)
+    suspend fun accountsReceivable(
+        companyId: UUID,
+        clientId: String?,
+        periodFrom: String?,
+        periodTo: String?,
+        agingBucket: String?,
+        search: String?,
+    ): AccountsReceivableResponse {
+        val bucket = agingBucket?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        if (bucket != null && bucket !in setOf("CURRENT", "1_30", "31_60", "61_90", "90_PLUS")) {
+            throw ValidationException(message = "Invalid agingBucket.")
+        }
+
+        val parsedClientId = clientId?.trim()?.takeIf { it.isNotBlank() }?.let {
+            try { UUID.fromString(it) } catch (_: IllegalArgumentException) {
+                throw ValidationException(message = "Invalid clientId.")
+            }
+        }
+
+        val from = periodFrom?.trim()?.takeIf { it.isNotBlank() }?.let { parseDate(it, "periodFrom") }
+        val to = periodTo?.trim()?.takeIf { it.isNotBlank() }?.let { parseDate(it, "periodTo") }
+        if (from != null && to != null && to.isBefore(from)) {
+            throw ValidationException(message = "periodTo cannot be before periodFrom.")
+        }
+
+        return repository.accountsReceivable(
+            companyId,
+            AccountsReceivableFilter(
+                clientId = parsedClientId,
+                periodFrom = from,
+                periodTo = to,
+                agingBucket = bucket,
+                search = search?.trim()?.takeIf { it.isNotBlank() },
+            ),
+        )
+    }
 
     suspend fun creditMemos(companyId: UUID, invoiceId: UUID): List<CreditMemoResponse> {
         invoiceService.findDetail(companyId, invoiceId)

@@ -25,6 +25,8 @@ object InvoiceRunsTable : Table("invoice_runs") {
     val salesTaxTotal = decimal("sales_tax_total", precision = 14, scale = 2)
     val total = decimal("total", precision = 14, scale = 2)
 
+    val failureMessage = varchar("failure_message", 1000).nullable()
+
     val createdByEmployeeId =
         javaUUID("created_by_employee_id")
             .references(EmployeesTable.id)

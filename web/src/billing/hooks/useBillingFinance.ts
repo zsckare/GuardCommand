@@ -21,23 +21,26 @@ import {
 import type {
     CreateCreditMemoRequest,
     CreateInvoicePaymentRequest,
+    AccountsReceivableFilters,
     UpdateCreditMemoRequest,
 } from '../types'
 import { invoiceKeys } from './useInvoices'
 
 export const financeKeys = {
     all: ['billing', 'finance'] as const,
-    ar: () => [...financeKeys.all, 'accounts-receivable'] as const,
+    ar: (filters: AccountsReceivableFilters = {}) => [...financeKeys.all, 'accounts-receivable', filters] as const,
     run: (runId: string) => [...financeKeys.all, 'run', runId] as const,
     payments: (invoiceId: string) => [...financeKeys.all, 'payments', invoiceId] as const,
     summary: (invoiceId: string) => [...financeKeys.all, 'summary', invoiceId] as const,
     credits: (invoiceId: string) => [...financeKeys.all, 'credits', invoiceId] as const,
 }
 
-export const useAccountsReceivable = () =>
+export const useAccountsReceivable = (
+    filters: AccountsReceivableFilters = {},
+) =>
     useQuery({
-        queryKey: financeKeys.ar(),
-        queryFn: getAccountsReceivable,
+        queryKey: financeKeys.ar(filters),
+        queryFn: () => getAccountsReceivable(filters),
     })
 
 export const useInvoiceRun = (runId: string) =>
@@ -75,7 +78,7 @@ function useRefreshInvoiceFinance(invoiceId: string) {
             queryClient.invalidateQueries({ queryKey: financeKeys.payments(invoiceId) }),
             queryClient.invalidateQueries({ queryKey: financeKeys.summary(invoiceId) }),
             queryClient.invalidateQueries({ queryKey: financeKeys.credits(invoiceId) }),
-            queryClient.invalidateQueries({ queryKey: financeKeys.ar() }),
+            queryClient.invalidateQueries({ queryKey: [...financeKeys.all, 'accounts-receivable'] }),
             queryClient.invalidateQueries({ queryKey: invoiceKeys.lists() }),
         ])
     }
