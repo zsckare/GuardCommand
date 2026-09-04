@@ -82,6 +82,18 @@ class InvoiceGenerationWriterRepository {
                 billing_state,
                 billing_postal_code,
                 billing_country,
+                seller_name,
+                seller_address_line_1,
+                seller_address_line_2,
+                seller_city,
+                seller_state,
+                seller_postal_code,
+                seller_country,
+                seller_phone,
+                seller_billing_email,
+                seller_logo_url,
+                invoice_footer,
+                payment_instructions,
                 notes,
                 subtotal,
                 sales_tax_total,
@@ -113,6 +125,7 @@ class InvoiceGenerationWriterRepository {
                 ?,
                 ?,
                 ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 NULL,
                 ?,
                 ?,
@@ -150,6 +163,19 @@ class InvoiceGenerationWriterRepository {
             statement.setString(index++, invoice.billingState)
             statement.setString(index++, invoice.billingPostalCode)
             statement.setString(index++, invoice.billingCountry)
+
+            statement.setString(index++, invoice.sellerName)
+            statement.setString(index++, invoice.sellerAddressLine1)
+            statement.setString(index++, invoice.sellerAddressLine2)
+            statement.setString(index++, invoice.sellerCity)
+            statement.setString(index++, invoice.sellerState)
+            statement.setString(index++, invoice.sellerPostalCode)
+            statement.setString(index++, invoice.sellerCountry)
+            statement.setString(index++, invoice.sellerPhone)
+            statement.setString(index++, invoice.sellerBillingEmail)
+            statement.setString(index++, invoice.sellerLogoUrl)
+            statement.setString(index++, invoice.invoiceFooter)
+            statement.setString(index++, invoice.paymentInstructions)
 
             statement.setBigDecimal(index++, invoice.subtotal)
             statement.setBigDecimal(index++, invoice.salesTaxTotal)

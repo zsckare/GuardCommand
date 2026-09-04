@@ -26,9 +26,13 @@ import com.modules.authorization.RoleRepository
 import com.modules.authorization.RoleService
 import com.modules.authorization.SystemRoleService
 import com.modules.authorization.roleRoutes
+import com.modules.billing.invoice.BillingFinanceService
 import com.modules.billing.invoice.InvoicePdfService
 import com.modules.billing.invoice.InvoiceService
+import com.modules.billing.invoice.billingFinanceRoutes
 import com.modules.billing.invoice.invoiceRoutes
+import com.modules.billing.settings.CompanyBillingSettingsService
+import com.modules.billing.settings.companyBillingSettingsRoutes
 import com.modules.branch.BranchRepository
 import com.modules.branch.BranchScopeService
 import com.modules.branch.BranchService
@@ -638,11 +642,9 @@ fun Application.configureRouting() {
             contractAdditionalItemRepository =
                 contractAdditionalItemRepository,
 
-            locationRepository =
-                locationRepository,
-
             branchScopeService =
                 branchScopeService,
+            locationRepository = locationRepository
         )
 
     val usStateRepository =
@@ -1356,6 +1358,14 @@ fun Application.configureRouting() {
             invoiceService = invoiceService,
         )
 
+    val companyBillingSettingsService =
+        CompanyBillingSettingsService()
+
+    val billingFinanceService =
+        BillingFinanceService(
+            invoiceService = invoiceService,
+        )
+
     val dashboardOverviewService =
         DashboardOverviewService(
             liveOperationsService =
@@ -1547,6 +1557,22 @@ fun Application.configureRouting() {
 
             pdfService =
                 invoicePdfService,
+
+            authorizationService =
+                authorizationService,
+        )
+
+        billingFinanceRoutes(
+            service =
+                billingFinanceService,
+
+            authorizationService =
+                authorizationService,
+        )
+
+        companyBillingSettingsRoutes(
+            service =
+                companyBillingSettingsService,
 
             authorizationService =
                 authorizationService,

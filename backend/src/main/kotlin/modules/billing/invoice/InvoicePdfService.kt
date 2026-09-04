@@ -43,6 +43,7 @@ class InvoicePdfService(
                                         .joinToString(" / "),
                                 purchaseOrderNumber =
                                     location.purchaseOrderNumber ?: "",
+                                locationAddress = locationAddress(location),
                                 description =
                                     "${shift.shiftDate} • ${shift.employeeName ?: "Unassigned"} • ${line.description}",
                                 quantity =
@@ -66,6 +67,7 @@ class InvoicePdfService(
                                     .joinToString(" / "),
                             purchaseOrderNumber =
                                 location.purchaseOrderNumber ?: "",
+                            locationAddress = locationAddress(location),
                             description =
                                 line.description,
                             quantity =
@@ -88,6 +90,7 @@ class InvoicePdfService(
                                     .joinToString(" / "),
                             purchaseOrderNumber =
                                 location.purchaseOrderNumber ?: "",
+                            locationAddress = locationAddress(location),
                             description =
                                 line.description,
                             quantity =
@@ -126,7 +129,13 @@ class InvoicePdfService(
 
         val params =
             mapOf<String, Any?>(
-                "COMPANY_NAME" to invoice.companyName,
+                "COMPANY_NAME" to (invoice.sellerName ?: invoice.companyName),
+                "COMPANY_LOGO_URL" to (invoice.sellerLogoUrl ?: ""),
+                "SELLER_ADDRESS" to sellerAddress(invoice),
+                "SELLER_CONTACT" to sellerContact(invoice),
+                "CONTRACT" to "${invoice.contractNumber} • v${invoice.contractVersion}",
+                "PAYMENT_INSTRUCTIONS" to (invoice.paymentInstructions ?: ""),
+                "INVOICE_FOOTER" to (invoice.invoiceFooter ?: ""),
                 "INVOICE_NUMBER" to (invoice.invoiceNumber ?: "DRAFT"),
                 "INVOICE_STATUS" to invoice.status,
                 "BILL_TO_NAME" to invoice.billingName,
@@ -137,7 +146,12 @@ class InvoicePdfService(
                 "SUBTOTAL" to invoice.subtotal.toBigDecimal(),
                 "SALES_TAX_TOTAL" to invoice.salesTaxTotal.toBigDecimal(),
                 "TOTAL" to invoice.total.toBigDecimal(),
-                "NOTES" to (invoice.notes ?: ""),
+                "NOTES" to listOfNotNull(
+                    invoice.notes?.takeIf { it.isNotBlank() },
+                    invoice.paymentInstructions
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { "Payment instructions: $it" },
+                ).joinToString("\n\n"),
             )
 
         val print =
@@ -163,6 +177,50 @@ class InvoicePdfService(
             bytes = bytes,
         )
     }
+
+    private fun locationAddress(
+        location: InvoiceLocationDetailResponse,
+    ): String =
+        listOfNotNull(
+            location.addressLine1,
+            location.addressLine2,
+            listOfNotNull(
+                location.city,
+                location.state,
+                location.postalCode,
+            )
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString(", "),
+            location.country,
+        )
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+
+    private fun sellerAddress(
+        invoice: InvoiceDetailResponse,
+    ): String =
+        listOfNotNull(
+            invoice.sellerAddressLine1,
+            invoice.sellerAddressLine2,
+            listOfNotNull(
+                invoice.sellerCity,
+                invoice.sellerState,
+                invoice.sellerPostalCode,
+            )
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString(", "),
+            invoice.sellerCountry,
+        )
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+
+    private fun sellerContact(
+        invoice: InvoiceDetailResponse,
+    ): String =
+        listOfNotNull(
+            invoice.sellerPhone?.takeIf { it.isNotBlank() },
+            invoice.sellerBillingEmail?.takeIf { it.isNotBlank() },
+        ).joinToString(" • ")
 
     private fun billingAddress(
         invoice: InvoiceDetailResponse,
@@ -191,6 +249,7 @@ data class InvoicePdfDocument(
 data class InvoicePdfRow(
     val locationLabel: String,
     val purchaseOrderNumber: String,
+    val locationAddress: String,
     val description: String,
     val quantity: BigDecimal,
     val unitPrice: BigDecimal,

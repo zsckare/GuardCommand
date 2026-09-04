@@ -61,6 +61,15 @@ class InvoiceService(
     ): List<InvoiceRunListItemResponse> =
         adminRepository.listRuns(companyId)
 
+    suspend fun listByRun(
+        companyId: UUID,
+        runId: UUID,
+    ): List<InvoiceListItemResponse> =
+        adminRepository.listInvoicesByRun(
+            companyId = companyId,
+            runId = runId,
+        )
+
     suspend fun findDetail(
         companyId: UUID,
         invoiceId: UUID,

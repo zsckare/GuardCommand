@@ -118,6 +118,80 @@ class InvoiceAdminRepository {
         }
     }
 
+    suspend fun listInvoicesByRun(
+        companyId: UUID,
+        runId: UUID,
+    ): List<InvoiceListItemResponse> = dbQuery {
+        val connection = currentConnection()
+
+        connection.prepareStatement(
+            """
+            SELECT
+                i.id,
+                i.invoice_number,
+                i.status,
+                i.client_id,
+                c.name AS client_name,
+                ct.contract_number,
+                NULLIF(
+                    STRING_AGG(
+                        DISTINCT COALESCE(il.site_name, il.location_name),
+                        ', '
+                    ),
+                    ''
+                ) AS scope_label,
+                i.period_from,
+                i.period_to,
+                i.invoice_date,
+                i.due_date,
+                i.subtotal,
+                i.sales_tax_total,
+                i.total,
+                i.created_at
+            FROM invoices i
+            INNER JOIN clients c ON c.id = i.client_id
+            INNER JOIN contracts ct ON ct.id = i.contract_id
+            LEFT JOIN invoice_locations il ON il.invoice_id = i.id
+            WHERE i.company_id = ?
+              AND i.invoice_run_id = ?
+            GROUP BY
+                i.id, i.invoice_number, i.status, i.client_id, c.name,
+                ct.contract_number, i.period_from, i.period_to,
+                i.invoice_date, i.due_date, i.subtotal,
+                i.sales_tax_total, i.total, i.created_at
+            ORDER BY i.created_at, c.name
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, runId)
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) {
+                        add(
+                            InvoiceListItemResponse(
+                                id = result.uuid("id").toString(),
+                                invoiceNumber = result.getString("invoice_number"),
+                                status = result.getString("status"),
+                                clientId = result.uuid("client_id").toString(),
+                                clientName = result.getString("client_name"),
+                                contractNumber = result.getString("contract_number"),
+                                scopeLabel = result.getString("scope_label"),
+                                periodFrom = result.localDate("period_from").toString(),
+                                periodTo = result.localDate("period_to").toString(),
+                                invoiceDate = result.localDate("invoice_date").toString(),
+                                dueDate = result.nullableLocalDate("due_date")?.toString(),
+                                subtotal = result.moneyString("subtotal"),
+                                salesTaxTotal = result.moneyString("sales_tax_total"),
+                                total = result.moneyString("total"),
+                                createdAt = result.offsetDateTime("created_at").toInstant().toString(),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun listRuns(
         companyId: UUID,
     ): List<InvoiceRunListItemResponse> = dbQuery {
@@ -741,6 +815,46 @@ class InvoiceAdminRepository {
                 }
             } ?: return@dbQuery false
 
+        if (status == "FINALIZED") {
+            val hasFinancialActivity =
+                connection.prepareStatement(
+                    """
+                    SELECT
+                        EXISTS(
+                            SELECT 1
+                            FROM invoice_payments p
+                            WHERE p.company_id = ?
+                              AND p.invoice_id = ?
+                        )
+                        OR EXISTS(
+                            SELECT 1
+                            FROM credit_memos cm
+                            WHERE cm.company_id = ?
+                              AND cm.invoice_id = ?
+                              AND cm.status <> 'VOID'
+                        ) AS has_financial_activity
+                    """.trimIndent()
+                ).use { statement ->
+                    statement.setObject(1, companyId)
+                    statement.setObject(2, invoiceId)
+                    statement.setObject(3, companyId)
+                    statement.setObject(4, invoiceId)
+                    statement.executeQuery().use { result ->
+                        result.next()
+                        result.getBoolean("has_financial_activity")
+                    }
+                }
+
+            if (hasFinancialActivity) {
+                throw ValidationException(
+                    message = "Invoice cannot be voided while it has payments or active Credit Memos.",
+                    details = mapOf(
+                        "invoice" to "has_financial_activity"
+                    ),
+                )
+            }
+        }
+
         if (status == "DRAFT") {
             /*
              * Processed Shift Hours periods are normally immutable at the
@@ -1257,7 +1371,27 @@ class InvoiceAdminRepository {
             statement.executeUpdate()
         }
 
-        return "INV-$invoiceYear-${sequence.toString().padStart(6, '0')}"
+        val prefix =
+            connection.prepareStatement(
+                """
+                SELECT COALESCE(
+                    (
+                        SELECT invoice_prefix
+                        FROM company_billing_settings
+                        WHERE company_id = ?
+                    ),
+                    'INV'
+                )
+                """.trimIndent()
+            ).use { statement ->
+                statement.setObject(1, companyId)
+                statement.executeQuery().use { result ->
+                    result.next()
+                    result.getString(1)
+                }
+            }
+
+        return "$prefix-$invoiceYear-${sequence.toString().padStart(6, '0')}"
     }
 
     private fun recalculateLocation(
@@ -1349,6 +1483,18 @@ class InvoiceAdminRepository {
             billingState = getString("billing_state"),
             billingPostalCode = getString("billing_postal_code"),
             billingCountry = getString("billing_country"),
+            sellerName = getString("seller_name"),
+            sellerAddressLine1 = getString("seller_address_line_1"),
+            sellerAddressLine2 = getString("seller_address_line_2"),
+            sellerCity = getString("seller_city"),
+            sellerState = getString("seller_state"),
+            sellerPostalCode = getString("seller_postal_code"),
+            sellerCountry = getString("seller_country"),
+            sellerPhone = getString("seller_phone"),
+            sellerBillingEmail = getString("seller_billing_email"),
+            sellerLogoUrl = getString("seller_logo_url"),
+            invoiceFooter = getString("invoice_footer"),
+            paymentInstructions = getString("payment_instructions"),
             notes = getString("notes"),
             subtotal = moneyString("subtotal"),
             salesTaxTotal = moneyString("sales_tax_total"),

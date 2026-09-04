@@ -53,6 +53,19 @@ object InvoicesTable : Table("invoices") {
     val billingPostalCode = varchar("billing_postal_code", 30).nullable()
     val billingCountry = varchar("billing_country", 100).nullable()
 
+    val sellerName = varchar("seller_name", 255).nullable()
+    val sellerAddressLine1 = varchar("seller_address_line_1", 300).nullable()
+    val sellerAddressLine2 = varchar("seller_address_line_2", 300).nullable()
+    val sellerCity = varchar("seller_city", 150).nullable()
+    val sellerState = varchar("seller_state", 150).nullable()
+    val sellerPostalCode = varchar("seller_postal_code", 30).nullable()
+    val sellerCountry = varchar("seller_country", 100).nullable()
+    val sellerPhone = varchar("seller_phone", 50).nullable()
+    val sellerBillingEmail = varchar("seller_billing_email", 320).nullable()
+    val sellerLogoUrl = varchar("seller_logo_url", 1000).nullable()
+    val invoiceFooter = text("invoice_footer").nullable()
+    val paymentInstructions = text("payment_instructions").nullable()
+
     val notes = text("notes").nullable()
 
     val subtotal = decimal("subtotal", precision = 14, scale = 2)

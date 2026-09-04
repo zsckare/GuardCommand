@@ -181,6 +181,19 @@ export type InvoiceDetail = {
     billingPostalCode: string | null
     billingCountry: string | null
 
+    sellerName: string | null
+    sellerAddressLine1: string | null
+    sellerAddressLine2: string | null
+    sellerCity: string | null
+    sellerState: string | null
+    sellerPostalCode: string | null
+    sellerCountry: string | null
+    sellerPhone: string | null
+    sellerBillingEmail: string | null
+    sellerLogoUrl: string | null
+    invoiceFooter: string | null
+    paymentInstructions: string | null
+
     notes: string | null
 
     subtotal: string
@@ -193,4 +206,137 @@ export type InvoiceDetail = {
     updatedAt: string
 
     locations: InvoiceLocation[]
+}
+
+export type CompanyBillingSettings = {
+    id: string
+    companyId: string
+    legalName: string | null
+    addressLine1: string | null
+    addressLine2: string | null
+    city: string | null
+    state: string | null
+    postalCode: string | null
+    country: string | null
+    phone: string | null
+    billingEmail: string | null
+    logoUrl: string | null
+    invoicePrefix: string
+    defaultDueDays: number
+    invoiceFooter: string | null
+    paymentInstructions: string | null
+}
+
+export type UpdateCompanyBillingSettingsRequest =
+    Omit<CompanyBillingSettings, 'id' | 'companyId'>
+
+export type InvoicePaymentMethod =
+    | 'CASH'
+    | 'CHECK'
+    | 'ACH'
+    | 'WIRE'
+    | 'CREDIT_CARD'
+    | 'OTHER'
+
+export type InvoicePayment = {
+    id: string
+    paymentDate: string
+    amount: string
+    method: InvoicePaymentMethod
+    reference: string | null
+    notes: string | null
+    createdAt: string
+}
+
+export type CreateInvoicePaymentRequest = {
+    paymentDate: string
+    amount: string
+    method: InvoicePaymentMethod
+    reference?: string | null
+    notes?: string | null
+}
+
+export type InvoicePaymentSummary = {
+    paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID'
+    invoiceTotal: string
+    creditedTotal: string
+    paidTotal: string
+    balanceDue: string
+}
+
+export type AccountsReceivableInvoice = {
+    invoiceId: string
+    invoiceNumber: string
+    clientId: string
+    clientName: string
+    invoiceDate: string
+    dueDate: string | null
+    originalTotal: string
+    creditedTotal: string
+    paidTotal: string
+    balanceDue: string
+    daysOverdue: number
+    agingBucket: 'CURRENT' | '1_30' | '31_60' | '61_90' | '90_PLUS'
+}
+
+export type AccountsReceivable = {
+    current: string
+    days1To30: string
+    days31To60: string
+    days61To90: string
+    days90Plus: string
+    outstandingTotal: string
+    overdueTotal: string
+    outstandingInvoiceCount: number
+    invoices: AccountsReceivableInvoice[]
+}
+
+export type CreditMemoStatus =
+    | 'DRAFT'
+    | 'FINALIZED'
+    | 'VOID'
+
+export type CreditMemo = {
+    id: string
+    invoiceId: string
+    creditNumber: string | null
+    status: CreditMemoStatus
+    creditDate: string
+    reason: string
+    description: string
+    quantity: string
+    unitPrice: string
+    salesTaxRate: string
+    subtotal: string
+    salesTaxTotal: string
+    total: string
+    finalizedAt: string | null
+    voidedAt: string | null
+    createdAt: string
+}
+
+export type CreateCreditMemoRequest = {
+    creditDate: string
+    reason: string
+    description: string
+    quantity: string
+    unitPrice: string
+    salesTaxRate: string
+}
+
+export type UpdateCreditMemoRequest =
+    CreateCreditMemoRequest
+
+export type InvoiceRunDetail = {
+    id: string
+    periodFrom: string
+    periodTo: string
+    status: InvoiceRunStatus
+    generatedInvoiceCount: number
+    subtotal: string
+    salesTaxTotal: string
+    total: string
+    createdByName: string | null
+    createdAt: string
+    invoices: InvoiceListItem[]
 }

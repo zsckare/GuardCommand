@@ -268,9 +268,10 @@ export function InvoiceGeneratorPage() {
                         {(runsQuery.data ?? [])
                             .slice(0, 10)
                             .map((run) => (
-                                <div
+                                <Link
                                     key={run.id}
-                                    className="px-5 py-4"
+                                    to={`/billing/invoice-runs/${run.id}`}
+                                    className="block px-5 py-4 hover:bg-gray-50"
                                 >
                                     <div className="flex items-center justify-between gap-3">
                                         <span className="text-sm font-semibold text-gray-900">
@@ -305,7 +306,7 @@ export function InvoiceGeneratorPage() {
                                             strong
                                         />
                                     </div>
-                                </div>
+                                </Link>
                             ))}
                     </div>
                 </aside>

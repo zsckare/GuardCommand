@@ -17,6 +17,7 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { DatePicker } from '../../components/ui/DatePicker'
 import { useFeedback } from '../../components/ui/FeedbackProvider'
 import { getInvoicePdf } from '../api/invoicesApi'
+import { InvoiceFinancePanel } from '../components/InvoiceFinancePanel'
 import {
     useCreateManualInvoiceLine,
     useDeleteInvoice,
@@ -402,6 +403,8 @@ export function InvoiceDetailPage() {
                     />
 
                     <SnapshotCard invoice={invoice} />
+
+                    <InvoiceFinancePanel invoice={invoice} />
                 </aside>
             </div>
         </section>

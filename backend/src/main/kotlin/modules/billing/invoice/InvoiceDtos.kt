@@ -112,6 +112,20 @@ data class InvoiceDetailResponse(
     val billingPostalCode: String?,
     val billingCountry: String?,
 
+    // Seller snapshot copied from Company Billing Settings when generated.
+    val sellerName: String?,
+    val sellerAddressLine1: String?,
+    val sellerAddressLine2: String?,
+    val sellerCity: String?,
+    val sellerState: String?,
+    val sellerPostalCode: String?,
+    val sellerCountry: String?,
+    val sellerPhone: String?,
+    val sellerBillingEmail: String?,
+    val sellerLogoUrl: String?,
+    val invoiceFooter: String?,
+    val paymentInstructions: String?,
+
     val notes: String?,
 
     val subtotal: String,

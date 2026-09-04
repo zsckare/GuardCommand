@@ -68,6 +68,9 @@ import { EditAdditionalItemPage } from '@/additional-items/pages/EditAdditionalI
 import { InvoicesPage } from '@/billing/pages/InvoicesPage'
 import { InvoiceGeneratorPage } from '@/billing/pages/InvoiceGeneratorPage'
 import { InvoiceDetailPage } from '@/billing/pages/InvoiceDetailPage'
+import { AccountsReceivablePage } from '@/billing/pages/AccountsReceivablePage'
+import { BillingSettingsPage } from '@/billing/pages/BillingSettingsPage'
+import { InvoiceRunDetailPage } from '@/billing/pages/InvoiceRunDetailPage'
 
 export const router =
   createBrowserRouter([
@@ -634,6 +637,41 @@ export const router =
                 {
                   path: '/billing/invoices/:invoiceId',
                   element: <InvoiceDetailPage />,
+                },
+
+                {
+                  path: '/billing/invoice-runs/:runId',
+                  element: <InvoiceRunDetailPage />,
+                },
+              ],
+            },
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="billing.payment.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/billing/accounts-receivable',
+                  element: <AccountsReceivablePage />,
+                },
+              ],
+            },
+
+            {
+              element: (
+                <PermissionRoute
+                  permission="billing.settings.view"
+                />
+              ),
+
+              children: [
+                {
+                  path: '/billing/settings',
+                  element: <BillingSettingsPage />,
                 },
               ],
             },

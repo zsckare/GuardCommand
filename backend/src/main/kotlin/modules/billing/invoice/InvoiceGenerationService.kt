@@ -1,6 +1,8 @@
 package com.modules.billing.invoice
 
 import com.modules.client.ClientRepository
+import com.modules.billing.settings.CompanyBillingSettingsRepository
+import com.modules.billing.settings.CompanyBillingSettingsSnapshot
 import com.modules.contract.InvoiceGenerationFrequency
 import com.modules.contract.InvoiceGenerationMode
 import java.math.BigDecimal
@@ -40,6 +42,10 @@ class InvoiceGenerationService(
     private val clientRepository:
     ClientRepository =
         ClientRepository(),
+
+    private val billingSettingsRepository:
+    CompanyBillingSettingsRepository =
+        CompanyBillingSettingsRepository(),
 ) {
 
     suspend fun generate(
@@ -53,6 +59,9 @@ class InvoiceGenerationService(
         require(!periodTo.isBefore(periodFrom)) {
             "periodTo cannot be before periodFrom."
         }
+
+        val billingSettings =
+            billingSettingsRepository.getOrCreate(companyId)
 
         val run =
             invoiceRunRepository.create(
@@ -82,6 +91,7 @@ class InvoiceGenerationService(
                                 periodFrom = periodFrom,
                                 periodTo = periodTo,
                                 invoiceDate = invoiceDate,
+                                billingSettings = billingSettings,
                             )
                         )
                     }
@@ -151,6 +161,7 @@ class InvoiceGenerationService(
         periodFrom: LocalDate,
         periodTo: LocalDate,
         invoiceDate: LocalDate,
+        billingSettings: CompanyBillingSettingsSnapshot,
     ): List<PlannedInvoice> {
         val client =
             clientRepository
@@ -215,6 +226,7 @@ class InvoiceGenerationService(
                         shifts = shifts,
                         additionalItems =
                             additionalItems,
+                        billingSettings = billingSettings,
                     )
                 )
 
@@ -237,6 +249,7 @@ class InvoiceGenerationService(
                     shifts = shifts,
                     additionalItems =
                         additionalItems,
+                    billingSettings = billingSettings,
                 )
         }
     }
@@ -261,6 +274,7 @@ class InvoiceGenerationService(
         shifts: List<InvoiceGenerationShift>,
         additionalItems:
         List<InvoiceGenerationAdditionalItem>,
+        billingSettings: CompanyBillingSettingsSnapshot,
     ): PlannedInvoice {
         val invoiceId =
             UUID.randomUUID()
@@ -361,7 +375,7 @@ class InvoiceGenerationService(
             periodFrom = periodFrom,
             periodTo = periodTo,
             invoiceDate = invoiceDate,
-            dueDate = null,
+            dueDate = invoiceDate.plusDays(billingSettings.defaultDueDays.toLong()),
             billingName = billingName,
             billingAddressLine1 =
                 billingAddressLine1,
@@ -371,6 +385,18 @@ class InvoiceGenerationService(
             billingState = null,
             billingPostalCode = null,
             billingCountry = null,
+            sellerName = billingSettings.legalName,
+            sellerAddressLine1 = billingSettings.addressLine1,
+            sellerAddressLine2 = billingSettings.addressLine2,
+            sellerCity = billingSettings.city,
+            sellerState = billingSettings.state,
+            sellerPostalCode = billingSettings.postalCode,
+            sellerCountry = billingSettings.country,
+            sellerPhone = billingSettings.phone,
+            sellerBillingEmail = billingSettings.billingEmail,
+            sellerLogoUrl = billingSettings.logoUrl,
+            invoiceFooter = billingSettings.invoiceFooter,
+            paymentInstructions = billingSettings.paymentInstructions,
             locations =
                 mergeCombinedLocationBlocks(
                     shiftBlocks = shiftBlocks,
@@ -397,6 +423,7 @@ class InvoiceGenerationService(
         shifts: List<InvoiceGenerationShift>,
         additionalItems:
         List<InvoiceGenerationAdditionalItem>,
+        billingSettings: CompanyBillingSettingsSnapshot,
     ): List<PlannedInvoice> {
         val itemLocationIds =
             additionalItems
@@ -484,7 +511,7 @@ class InvoiceGenerationService(
                 periodFrom = periodFrom,
                 periodTo = periodTo,
                 invoiceDate = invoiceDate,
-                dueDate = null,
+                dueDate = invoiceDate.plusDays(billingSettings.defaultDueDays.toLong()),
                 billingName =
                     billingName,
                 billingAddressLine1 =
@@ -495,6 +522,18 @@ class InvoiceGenerationService(
                 billingState = null,
                 billingPostalCode = null,
                 billingCountry = null,
+                sellerName = billingSettings.legalName,
+                sellerAddressLine1 = billingSettings.addressLine1,
+                sellerAddressLine2 = billingSettings.addressLine2,
+                sellerCity = billingSettings.city,
+                sellerState = billingSettings.state,
+                sellerPostalCode = billingSettings.postalCode,
+                sellerCountry = billingSettings.country,
+                sellerPhone = billingSettings.phone,
+                sellerBillingEmail = billingSettings.billingEmail,
+                sellerLogoUrl = billingSettings.logoUrl,
+                invoiceFooter = billingSettings.invoiceFooter,
+                paymentInstructions = billingSettings.paymentInstructions,
                 locations =
                     listOf(block),
             )

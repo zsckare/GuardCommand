@@ -210,6 +210,12 @@ export function Sidebar() {
           ) ||
             hasPermission(
               'billing.invoice.generate',
+            ) ||
+            hasPermission(
+              'billing.payment.view',
+            ) ||
+            hasPermission(
+              'billing.settings.view',
             )) && (
             <SidebarGroup
               label="Billing"
@@ -238,6 +244,24 @@ export function Sidebar() {
                 <SidebarSubLink
                   to="/billing/invoices/generate"
                   label="Generate Invoices"
+                />
+              )}
+
+              {hasPermission(
+                'billing.payment.view',
+              ) && (
+                <SidebarSubLink
+                  to="/billing/accounts-receivable"
+                  label="Accounts Receivable"
+                />
+              )}
+
+              {hasPermission(
+                'billing.settings.view',
+              ) && (
+                <SidebarSubLink
+                  to="/billing/settings"
+                  label="Billing Settings"
                 />
               )}
             </SidebarGroup>
