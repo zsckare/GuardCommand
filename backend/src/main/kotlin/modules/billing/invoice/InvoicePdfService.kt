@@ -1,11 +1,14 @@
 package com.modules.billing.invoice
 
+import com.modules.billing.settings.CompanyBillingLogoFileStorage
 import net.sf.jasperreports.engine.JRException
 import net.sf.jasperreports.engine.JasperCompileManager
 import net.sf.jasperreports.engine.JasperExportManager
 import net.sf.jasperreports.engine.JasperFillManager
 import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource
+import java.io.ByteArrayInputStream
 import java.math.BigDecimal
+import javax.imageio.ImageIO
 import java.util.UUID
 
 /**
@@ -17,6 +20,7 @@ import java.util.UUID
  */
 class InvoicePdfService(
     private val invoiceService: InvoiceService,
+    private val logoFileStorage: CompanyBillingLogoFileStorage,
 ) {
 
     suspend fun render(
@@ -127,10 +131,12 @@ class InvoicePdfService(
                 )
             }
 
+        val logoImage = loadLogoImage(invoice)
+
         val params =
             mapOf<String, Any?>(
                 "COMPANY_NAME" to (invoice.sellerName ?: invoice.companyName),
-                "COMPANY_LOGO_URL" to (invoice.sellerLogoUrl ?: ""),
+                "COMPANY_LOGO" to logoImage,
                 "SELLER_ADDRESS" to sellerAddress(invoice),
                 "SELLER_CONTACT" to sellerContact(invoice),
                 "CONTRACT" to "${invoice.contractNumber} • v${invoice.contractVersion}",
@@ -196,6 +202,35 @@ class InvoicePdfService(
             .filter { it.isNotBlank() }
             .joinToString(" • ")
 
+    /**
+     * Returns the immutable logo snapshot stored on this invoice.
+     * Used both by Jasper and by the authenticated Invoice Detail preview.
+     */
+    suspend fun readLogo(
+        companyId: UUID,
+        invoiceId: UUID,
+    ): InvoiceLogoDocument? {
+        val invoice = invoiceService.findDetail(companyId, invoiceId)
+        val storageKey = invoice.sellerLogoStorageKey ?: return null
+        val bytes = logoFileStorage.read(storageKey)
+
+        return InvoiceLogoDocument(
+            bytes = bytes,
+            fileName = invoice.sellerLogoFileName ?: "invoice-logo",
+            mimeType = invoice.sellerLogoMimeType ?: "application/octet-stream",
+        )
+    }
+
+    private fun loadLogoImage(invoice: InvoiceDetailResponse): java.awt.Image? {
+        val storageKey = invoice.sellerLogoStorageKey ?: return null
+        val bytes = logoFileStorage.read(storageKey)
+
+        return ImageIO.read(ByteArrayInputStream(bytes))
+            ?: throw IllegalStateException(
+                "Invoice logo '${invoice.sellerLogoFileName ?: storageKey}' could not be decoded by Java ImageIO. Use a PNG or JPEG logo.",
+            )
+    }
+
     private fun sellerAddress(
         invoice: InvoiceDetailResponse,
     ): String =
@@ -240,6 +275,12 @@ class InvoicePdfService(
             .filter { it.isNotBlank() }
             .joinToString("\n")
 }
+
+data class InvoiceLogoDocument(
+    val bytes: ByteArray,
+    val fileName: String,
+    val mimeType: String,
+)
 
 data class InvoicePdfDocument(
     val fileName: String,

@@ -274,6 +274,47 @@ fun Route.invoiceRoutes(
                 )
             }
 
+            get("/invoices/{invoiceId}/logo") {
+                val user = call.authenticatedUser()
+
+                authorizationService.requirePermission(
+                    user.employeeId,
+                    "billing.invoice.view",
+                )
+
+                val invoiceId =
+                    call.parameters["invoiceId"]
+                        .toUuidOrThrow("invoiceId")
+
+                val logo = pdfService.readLogo(
+                    companyId = user.companyId,
+                    invoiceId = invoiceId,
+                )
+
+                if (logo == null) {
+                    call.respond(
+                        HttpStatusCode.NotFound,
+                        mapOf("message" to "Invoice logo was not found."),
+                    )
+                    return@get
+                }
+
+                val safeName = logo.fileName
+                    .replace("\"", "")
+                    .replace("\r", "")
+                    .replace("\n", "")
+
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    "inline; filename=\"$safeName\"",
+                )
+                call.respondBytes(
+                    bytes = logo.bytes,
+                    contentType = ContentType.parse(logo.mimeType),
+                    status = HttpStatusCode.OK,
+                )
+            }
+
             get("/invoices/{invoiceId}/pdf") {
                 val user = call.authenticatedUser()
 

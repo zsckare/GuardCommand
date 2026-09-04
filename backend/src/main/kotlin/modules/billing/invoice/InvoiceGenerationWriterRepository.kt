@@ -92,6 +92,9 @@ class InvoiceGenerationWriterRepository {
                 seller_phone,
                 seller_billing_email,
                 seller_logo_url,
+                seller_logo_storage_key,
+                seller_logo_file_name,
+                seller_logo_mime_type,
                 invoice_footer,
                 payment_instructions,
                 notes,
@@ -125,7 +128,7 @@ class InvoiceGenerationWriterRepository {
                 ?,
                 ?,
                 ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?,
                 NULL,
                 ?,
                 ?,
@@ -173,7 +176,9 @@ class InvoiceGenerationWriterRepository {
             statement.setString(index++, invoice.sellerCountry)
             statement.setString(index++, invoice.sellerPhone)
             statement.setString(index++, invoice.sellerBillingEmail)
-            statement.setString(index++, invoice.sellerLogoUrl)
+            statement.setString(index++, invoice.sellerLogoStorageKey)
+            statement.setString(index++, invoice.sellerLogoFileName)
+            statement.setString(index++, invoice.sellerLogoMimeType)
             statement.setString(index++, invoice.invoiceFooter)
             statement.setString(index++, invoice.paymentInstructions)
 

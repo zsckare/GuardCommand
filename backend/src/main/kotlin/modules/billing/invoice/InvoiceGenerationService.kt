@@ -394,7 +394,9 @@ class InvoiceGenerationService(
             sellerCountry = billingSettings.country,
             sellerPhone = billingSettings.phone,
             sellerBillingEmail = billingSettings.billingEmail,
-            sellerLogoUrl = billingSettings.logoUrl,
+            sellerLogoStorageKey = billingSettings.logoStorageKey,
+            sellerLogoFileName = billingSettings.logoFileName,
+            sellerLogoMimeType = billingSettings.logoMimeType,
             invoiceFooter = billingSettings.invoiceFooter,
             paymentInstructions = billingSettings.paymentInstructions,
             locations =
@@ -531,7 +533,9 @@ class InvoiceGenerationService(
                 sellerCountry = billingSettings.country,
                 sellerPhone = billingSettings.phone,
                 sellerBillingEmail = billingSettings.billingEmail,
-                sellerLogoUrl = billingSettings.logoUrl,
+                sellerLogoStorageKey = billingSettings.logoStorageKey,
+                sellerLogoFileName = billingSettings.logoFileName,
+                sellerLogoMimeType = billingSettings.logoMimeType,
                 invoiceFooter = billingSettings.invoiceFooter,
                 paymentInstructions = billingSettings.paymentInstructions,
                 locations =

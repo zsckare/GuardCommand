@@ -15,7 +15,10 @@ data class CompanyBillingSettingsResponse(
     val country: String?,
     val phone: String?,
     val billingEmail: String?,
-    val logoUrl: String?,
+    val hasLogo: Boolean,
+    val logoFileName: String?,
+    val logoMimeType: String?,
+    val logoFileSizeBytes: Long?,
     val invoicePrefix: String,
     val defaultDueDays: Int,
     val invoiceFooter: String?,
@@ -33,9 +36,14 @@ data class UpdateCompanyBillingSettingsRequest(
     val country: String? = null,
     val phone: String? = null,
     val billingEmail: String? = null,
-    val logoUrl: String? = null,
     val invoicePrefix: String,
     val defaultDueDays: Int,
     val invoiceFooter: String? = null,
     val paymentInstructions: String? = null,
+)
+
+data class CompanyBillingLogoDocument(
+    val fileName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
 )

@@ -122,7 +122,9 @@ data class InvoiceDetailResponse(
     val sellerCountry: String?,
     val sellerPhone: String?,
     val sellerBillingEmail: String?,
-    val sellerLogoUrl: String?,
+    val sellerLogoStorageKey: String?,
+    val sellerLogoFileName: String?,
+    val sellerLogoMimeType: String?,
     val invoiceFooter: String?,
     val paymentInstructions: String?,
 

@@ -16,8 +16,7 @@ import { ApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { DatePicker } from '../../components/ui/DatePicker'
 import { useFeedback } from '../../components/ui/FeedbackProvider'
-import { getInvoicePdf } from '../api/invoicesApi'
-import { InvoiceFinancePanel } from '../components/InvoiceFinancePanel'
+import { getInvoiceLogo, getInvoicePdf } from '../api/invoicesApi' 
 import {
     useCreateManualInvoiceLine,
     useDeleteInvoice,
@@ -35,6 +34,7 @@ import type {
     InvoiceLocation,
     InvoiceStatus,
 } from '../types'
+import { InvoiceFinancePanel } from '../components/InvoiceFinancePanel'
 
 export function InvoiceDetailPage() {
     const { invoiceId = '' } =
@@ -85,6 +85,9 @@ export function InvoiceDetailPage() {
     const [isDownloading, setIsDownloading] =
         useState(false)
 
+    const [logoUrl, setLogoUrl] =
+        useState<string | null>(null)
+
     useEffect(
         () => {
             if (!invoiceQuery.data) {
@@ -100,6 +103,34 @@ export function InvoiceDetailPage() {
             )
         },
         [invoiceQuery.data],
+    )
+
+    useEffect(
+        () => {
+            if (!invoiceQuery.data?.sellerLogoStorageKey) {
+                setLogoUrl(null)
+                return
+            }
+
+            let disposed = false
+            let objectUrl: string | null = null
+
+            getInvoiceLogo(invoiceId)
+                .then((blob) => {
+                    if (disposed) return
+                    objectUrl = URL.createObjectURL(blob)
+                    setLogoUrl(objectUrl)
+                })
+                .catch(() => {
+                    if (!disposed) setLogoUrl(null)
+                })
+
+            return () => {
+                disposed = true
+                if (objectUrl) URL.revokeObjectURL(objectUrl)
+            }
+        },
+        [invoiceId, invoiceQuery.data?.sellerLogoStorageKey],
     )
 
     if (invoiceQuery.isLoading) {
@@ -248,6 +279,7 @@ export function InvoiceDetailPage() {
 
             <InvoiceHeader
                 invoice={invoice}
+                logoUrl={logoUrl}
                 isDownloading={isDownloading}
                 canFinalize={canFinalize}
                 canVoid={canVoid}
@@ -413,6 +445,7 @@ export function InvoiceDetailPage() {
 
 function InvoiceHeader({
     invoice,
+    logoUrl,
     isDownloading,
     canFinalize,
     canVoid,
@@ -426,6 +459,7 @@ function InvoiceHeader({
     onDelete,
 }: {
     invoice: InvoiceDetail
+    logoUrl: string | null
     isDownloading: boolean
     canFinalize: boolean
     canVoid: boolean
@@ -442,8 +476,31 @@ function InvoiceHeader({
         <header className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs">
             <div className="border-b border-gray-200 px-6 py-6 lg:px-8">
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-                    <div>
-                        <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex min-w-0 items-start gap-4">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                            {logoUrl ? (
+                                <img
+                                    src={logoUrl}
+                                    alt={`${invoice.sellerName ?? invoice.companyName} logo`}
+                                    className="h-full w-full object-contain p-1"
+                                />
+                            ) : (
+                                <span className="text-sm font-bold text-gray-500">
+                                    {(invoice.sellerName ?? invoice.companyName ?? 'GC')
+                                        .split(/\s+/)
+                                        .filter(Boolean)
+                                        .slice(0, 2)
+                                        .map((part) => part[0]?.toUpperCase())
+                                        .join('') || 'GC'}
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="min-w-0">
+                            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                {invoice.sellerName ?? invoice.companyName}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-3">
                             <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
                                 {invoice.invoiceNumber ?? 'Draft invoice'}
                             </h1>
@@ -454,13 +511,14 @@ function InvoiceHeader({
                             {invoice.clientName}
                         </p>
 
-                        <p className="mt-1 text-sm text-gray-500">
-                            Contract {invoice.contractNumber}
-                            {' • '}
-                            {invoice.contractName}
-                            {' • Version '}
-                            {invoice.contractVersion}
-                        </p>
+                            <p className="mt-1 text-sm text-gray-500">
+                                Contract {invoice.contractNumber}
+                                {' • '}
+                                {invoice.contractName}
+                                {' • Version '}
+                                {invoice.contractVersion}
+                            </p>
+                        </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2">

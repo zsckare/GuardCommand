@@ -17,7 +17,7 @@
          PARAMETERS - must match InvoicePdfService.kt exactly
          ========================================================= -->
     <parameter name="COMPANY_NAME" class="java.lang.String"/>
-    <parameter name="COMPANY_LOGO_URL" class="java.lang.String"/>
+    <parameter name="COMPANY_LOGO" class="java.awt.Image"/>
     <parameter name="SELLER_ADDRESS" class="java.lang.String"/>
     <parameter name="SELLER_CONTACT" class="java.lang.String"/>
     <parameter name="CONTRACT" class="java.lang.String"/>
@@ -206,7 +206,7 @@
             </staticText>
             <image onErrorType="Blank" scaleImage="RetainShape">
                 <reportElement x="0" y="0" width="42" height="42"/>
-                <imageExpression class="java.lang.String"><![CDATA[$P{COMPANY_LOGO_URL}]]></imageExpression>
+                <imageExpression class="java.awt.Image"><![CDATA[$P{COMPANY_LOGO}]]></imageExpression>
             </image>
 
             <textField isBlankWhenNull="true">

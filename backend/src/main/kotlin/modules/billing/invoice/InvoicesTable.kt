@@ -63,6 +63,9 @@ object InvoicesTable : Table("invoices") {
     val sellerPhone = varchar("seller_phone", 50).nullable()
     val sellerBillingEmail = varchar("seller_billing_email", 320).nullable()
     val sellerLogoUrl = varchar("seller_logo_url", 1000).nullable()
+    val sellerLogoStorageKey = varchar("seller_logo_storage_key", 1000).nullable()
+    val sellerLogoFileName = varchar("seller_logo_file_name", 255).nullable()
+    val sellerLogoMimeType = varchar("seller_logo_mime_type", 100).nullable()
     val invoiceFooter = text("invoice_footer").nullable()
     val paymentInstructions = text("payment_instructions").nullable()
 

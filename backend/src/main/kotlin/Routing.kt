@@ -32,6 +32,7 @@ import com.modules.billing.invoice.InvoiceService
 import com.modules.billing.invoice.billingFinanceRoutes
 import com.modules.billing.invoice.invoiceRoutes
 import com.modules.billing.settings.CompanyBillingSettingsService
+import com.modules.billing.settings.LocalCompanyBillingLogoFileStorage
 import com.modules.billing.settings.companyBillingSettingsRoutes
 import com.modules.branch.BranchRepository
 import com.modules.branch.BranchScopeService
@@ -644,7 +645,7 @@ fun Application.configureRouting() {
 
             branchScopeService =
                 branchScopeService,
-            locationRepository = locationRepository
+            locationRepository = locationRepository,
         )
 
     val usStateRepository =
@@ -1353,13 +1354,23 @@ fun Application.configureRouting() {
     val invoiceService =
         InvoiceService()
 
+    val companyBillingLogoFileStorage =
+        LocalCompanyBillingLogoFileStorage(
+            environment.config
+                .property("billing.logo.storage.localDirectory")
+                .getString()
+        )
+
     val invoicePdfService =
         InvoicePdfService(
             invoiceService = invoiceService,
+            logoFileStorage = companyBillingLogoFileStorage,
         )
 
     val companyBillingSettingsService =
-        CompanyBillingSettingsService()
+        CompanyBillingSettingsService(
+            logoFileStorage = companyBillingLogoFileStorage,
+        )
 
     val billingFinanceService =
         BillingFinanceService(

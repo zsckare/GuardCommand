@@ -18,7 +18,10 @@ data class CompanyBillingSettingsSnapshot(
     val country: String?,
     val phone: String?,
     val billingEmail: String?,
-    val logoUrl: String?,
+    val logoStorageKey: String?,
+    val logoFileName: String?,
+    val logoMimeType: String?,
+    val logoFileSizeBytes: Long?,
     val invoicePrefix: String,
     val defaultDueDays: Int,
     val invoiceFooter: String?,
@@ -36,7 +39,10 @@ data class CompanyBillingSettingsSnapshot(
         country = country,
         phone = phone,
         billingEmail = billingEmail,
-        logoUrl = logoUrl,
+        hasLogo = !logoStorageKey.isNullOrBlank(),
+        logoFileName = logoFileName,
+        logoMimeType = logoMimeType,
+        logoFileSizeBytes = logoFileSizeBytes,
         invoicePrefix = invoicePrefix,
         defaultDueDays = defaultDueDays,
         invoiceFooter = invoiceFooter,
@@ -49,22 +55,7 @@ class CompanyBillingSettingsRepository {
     suspend fun getOrCreate(companyId: UUID): CompanyBillingSettingsSnapshot = dbQuery {
         val connection = currentConnection()
         find(connection, companyId) ?: run {
-            connection.prepareStatement(
-                """
-                INSERT INTO company_billing_settings (
-                    id, company_id, legal_name, invoice_prefix, default_due_days
-                )
-                SELECT ?, c.id, c.name, 'INV', 30
-                FROM companies c
-                WHERE c.id = ?
-                ON CONFLICT (company_id) DO NOTHING
-                """.trimIndent()
-            ).use { statement ->
-                statement.setObject(1, UUID.randomUUID())
-                statement.setObject(2, companyId)
-                statement.executeUpdate()
-            }
-
+            createDefaults(connection, companyId)
             find(connection, companyId)
                 ?: error("Company Billing Settings could not be created.")
         }
@@ -75,24 +66,8 @@ class CompanyBillingSettingsRepository {
         request: UpdateCompanyBillingSettingsRequest,
     ): CompanyBillingSettingsSnapshot = dbQuery {
         val connection = currentConnection()
-
-        // Make sure the row exists for companies provisioned before V100.
-        find(connection, companyId) ?: run {
-            connection.prepareStatement(
-                """
-                INSERT INTO company_billing_settings (
-                    id, company_id, legal_name, invoice_prefix, default_due_days
-                )
-                SELECT ?, c.id, c.name, 'INV', 30
-                FROM companies c
-                WHERE c.id = ?
-                ON CONFLICT (company_id) DO NOTHING
-                """.trimIndent()
-            ).use { statement ->
-                statement.setObject(1, UUID.randomUUID())
-                statement.setObject(2, companyId)
-                statement.executeUpdate()
-            }
+        if (find(connection, companyId) == null) {
+            createDefaults(connection, companyId)
         }
 
         connection.prepareStatement(
@@ -108,7 +83,6 @@ class CompanyBillingSettingsRepository {
                 country = ?,
                 phone = ?,
                 billing_email = ?,
-                logo_url = ?,
                 invoice_prefix = ?,
                 default_due_days = ?,
                 invoice_footer = ?,
@@ -127,7 +101,6 @@ class CompanyBillingSettingsRepository {
             statement.setString(index++, request.country.clean())
             statement.setString(index++, request.phone.clean())
             statement.setString(index++, request.billingEmail.clean())
-            statement.setString(index++, request.logoUrl.clean())
             statement.setString(index++, request.invoicePrefix.trim().uppercase())
             statement.setInt(index++, request.defaultDueDays)
             statement.setString(index++, request.invoiceFooter.clean())
@@ -140,6 +113,92 @@ class CompanyBillingSettingsRepository {
 
         find(connection, companyId)
             ?: error("Company Billing Settings were not found after update.")
+    }
+
+    suspend fun updateLogo(
+        companyId: UUID,
+        storageKey: String,
+        fileName: String,
+        mimeType: String,
+        fileSizeBytes: Long,
+    ): CompanyBillingSettingsSnapshot = dbQuery {
+        val connection = currentConnection()
+        if (find(connection, companyId) == null) {
+            createDefaults(connection, companyId)
+        }
+
+        connection.prepareStatement(
+            """
+            UPDATE company_billing_settings
+            SET
+                logo_storage_key = ?,
+                logo_file_name = ?,
+                logo_mime_type = ?,
+                logo_file_size_bytes = ?,
+                logo_url = NULL,
+                updated_at = NOW()
+            WHERE company_id = ?
+            """.trimIndent()
+        ).use { statement ->
+            statement.setString(1, storageKey)
+            statement.setString(2, fileName)
+            statement.setString(3, mimeType)
+            statement.setLong(4, fileSizeBytes)
+            statement.setObject(5, companyId)
+            check(statement.executeUpdate() == 1) {
+                "Company Billing logo could not be updated."
+            }
+        }
+
+        find(connection, companyId)
+            ?: error("Company Billing Settings were not found after logo update.")
+    }
+
+    suspend fun clearLogo(companyId: UUID): CompanyBillingSettingsSnapshot = dbQuery {
+        val connection = currentConnection()
+        if (find(connection, companyId) == null) {
+            createDefaults(connection, companyId)
+        }
+
+        connection.prepareStatement(
+            """
+            UPDATE company_billing_settings
+            SET
+                logo_storage_key = NULL,
+                logo_file_name = NULL,
+                logo_mime_type = NULL,
+                logo_file_size_bytes = NULL,
+                logo_url = NULL,
+                updated_at = NOW()
+            WHERE company_id = ?
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            check(statement.executeUpdate() == 1) {
+                "Company Billing logo could not be removed."
+            }
+        }
+
+        find(connection, companyId)
+            ?: error("Company Billing Settings were not found after logo removal.")
+    }
+
+    private fun createDefaults(connection: Connection, companyId: UUID) {
+        connection.prepareStatement(
+            """
+            INSERT INTO company_billing_settings (
+                id, company_id, legal_name, invoice_prefix, default_due_days
+            )
+            SELECT ?, c.id, c.name, 'INV', 30
+            FROM companies c
+            WHERE c.id = ?
+            ON CONFLICT (company_id) DO NOTHING
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, UUID.randomUUID())
+            statement.setObject(2, companyId)
+            statement.executeUpdate()
+        }
     }
 
     private fun find(
@@ -174,7 +233,10 @@ class CompanyBillingSettingsRepository {
         country = getString("country"),
         phone = getString("phone"),
         billingEmail = getString("billing_email"),
-        logoUrl = getString("logo_url"),
+        logoStorageKey = getString("logo_storage_key"),
+        logoFileName = getString("logo_file_name"),
+        logoMimeType = getString("logo_mime_type"),
+        logoFileSizeBytes = getObject("logo_file_size_bytes", java.lang.Long::class.java)?.toLong(),
         invoicePrefix = getString("invoice_prefix"),
         defaultDueDays = getInt("default_due_days"),
         invoiceFooter = getString("invoice_footer"),

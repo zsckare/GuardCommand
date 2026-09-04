@@ -19,3 +19,28 @@ export function updateCompanyBillingSettings(
         request,
     )
 }
+
+export function getCompanyBillingLogo(): Promise<Blob> {
+    return apiClient.getBlob(
+        '/api/v1/billing/settings/logo',
+    )
+}
+
+export function uploadCompanyBillingLogo(
+    file: File,
+): Promise<CompanyBillingSettings> {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    return apiClient.postForm<CompanyBillingSettings>(
+        '/api/v1/billing/settings/logo',
+        formData,
+    )
+}
+
+export function removeCompanyBillingLogo():
+    Promise<CompanyBillingSettings> {
+    return apiClient.delete<CompanyBillingSettings>(
+        '/api/v1/billing/settings/logo',
+    )
+}

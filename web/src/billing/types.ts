@@ -190,7 +190,9 @@ export type InvoiceDetail = {
     sellerCountry: string | null
     sellerPhone: string | null
     sellerBillingEmail: string | null
-    sellerLogoUrl: string | null
+    sellerLogoStorageKey: string | null
+    sellerLogoFileName: string | null
+    sellerLogoMimeType: string | null
     invoiceFooter: string | null
     paymentInstructions: string | null
 
@@ -220,15 +222,31 @@ export type CompanyBillingSettings = {
     country: string | null
     phone: string | null
     billingEmail: string | null
-    logoUrl: string | null
+    hasLogo: boolean
+    logoFileName: string | null
+    logoMimeType: string | null
+    logoFileSizeBytes: number | null
     invoicePrefix: string
     defaultDueDays: number
     invoiceFooter: string | null
     paymentInstructions: string | null
 }
 
-export type UpdateCompanyBillingSettingsRequest =
-    Omit<CompanyBillingSettings, 'id' | 'companyId'>
+export type UpdateCompanyBillingSettingsRequest = {
+    legalName: string | null
+    addressLine1: string | null
+    addressLine2: string | null
+    city: string | null
+    state: string | null
+    postalCode: string | null
+    country: string | null
+    phone: string | null
+    billingEmail: string | null
+    invoicePrefix: string
+    defaultDueDays: number
+    invoiceFooter: string | null
+    paymentInstructions: string | null
+}
 
 export type InvoicePaymentMethod =
     | 'CASH'

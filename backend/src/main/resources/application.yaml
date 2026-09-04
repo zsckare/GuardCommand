@@ -54,6 +54,13 @@ executionEvidence:
     # Valor por defecto para desarrollo. Producción puede usar S3/R2.
     localDirectory: "./data/execution-evidence"
 
+billing:
+  logo:
+    storage:
+      # Same local-storage adapter pattern used by Post Orders/DAR.
+      # Production can later swap this adapter for S3/R2.
+      localDirectory: "./data/billing-logos"
+
 notifications:
   push:
     # Push is intentionally disabled in V1. FCM can later replace the disabled

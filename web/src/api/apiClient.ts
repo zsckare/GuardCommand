@@ -101,6 +101,7 @@ async function request<T>(
 
   if (
     fetchOptions.body &&
+    !(fetchOptions.body instanceof FormData) &&
     !headers.has('Content-Type')
   ) {
     headers.set(
@@ -254,6 +255,21 @@ export const apiClient = {
       {
         ...options,
         method: 'GET',
+      },
+    )
+  },
+
+  postForm<T>(
+    path: string,
+    formData: FormData,
+    options?: RequestOptions,
+  ): Promise<T> {
+    return request<T>(
+      path,
+      {
+        ...options,
+        method: 'POST',
+        body: formData,
       },
     )
   },
