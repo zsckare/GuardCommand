@@ -1,11 +1,13 @@
 import { apiClient } from '../../api/apiClient'
 
 import type {
+    CreateManualInvoiceLineRequest,
     GenerateInvoicesRequest,
     GenerateInvoicesResponse,
     InvoiceDetail,
     InvoiceListItem,
     InvoiceRunListItem,
+    UpdateInvoiceLineRequest,
     UpdateInvoiceRequest,
 } from '../types'
 
@@ -81,12 +83,53 @@ export function updateInvoice(
     )
 }
 
+
+export function restoreInvoiceAdditionalItem(
+    invoiceId: string,
+    invoiceLocationId: string,
+    sourceId: string,
+): Promise<InvoiceDetail> {
+    return apiClient.post<InvoiceDetail>(
+        `/api/v1/billing/invoices/${invoiceId}/locations/${invoiceLocationId}/additional-items/${sourceId}/restore`,
+    )
+}
+
+export function createManualInvoiceLine(
+    invoiceId: string,
+    invoiceLocationId: string,
+    request: CreateManualInvoiceLineRequest,
+): Promise<InvoiceDetail> {
+    return apiClient.post<InvoiceDetail>(
+        `/api/v1/billing/invoices/${invoiceId}/locations/${invoiceLocationId}/manual-lines`,
+        request,
+    )
+}
+
+export function updateInvoiceLine(
+    invoiceId: string,
+    lineId: string,
+    request: UpdateInvoiceLineRequest,
+): Promise<InvoiceDetail> {
+    return apiClient.patch<InvoiceDetail>(
+        `/api/v1/billing/invoices/${invoiceId}/lines/${lineId}`,
+        request,
+    )
+}
+
 export function deleteInvoiceLine(
     invoiceId: string,
     lineId: string,
 ): Promise<InvoiceDetail> {
     return apiClient.delete<InvoiceDetail>(
         `/api/v1/billing/invoices/${invoiceId}/lines/${lineId}`,
+    )
+}
+
+export function deleteInvoice(
+    invoiceId: string,
+): Promise<{ deleted: boolean }> {
+    return apiClient.delete<{ deleted: boolean }>(
+        `/api/v1/billing/invoices/${invoiceId}`,
     )
 }
 

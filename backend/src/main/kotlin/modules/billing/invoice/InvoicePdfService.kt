@@ -77,7 +77,29 @@ class InvoicePdfService(
                         )
                     }
 
-                labor + additional
+                val manual =
+                    location.manualItems.map { line ->
+                        InvoicePdfRow(
+                            locationLabel =
+                                listOfNotNull(
+                                    location.locationName,
+                                    location.siteName,
+                                )
+                                    .joinToString(" / "),
+                            purchaseOrderNumber =
+                                location.purchaseOrderNumber ?: "",
+                            description =
+                                line.description,
+                            quantity =
+                                line.quantity.toBigDecimal(),
+                            unitPrice =
+                                line.unitPrice.toBigDecimal(),
+                            amount =
+                                line.amount.toBigDecimal(),
+                        )
+                    }
+
+                labor + additional + manual
             }
 
         val resource =

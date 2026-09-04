@@ -34,6 +34,18 @@ export type UpdateInvoiceRequest = {
     notes?: string | null
 }
 
+export type CreateManualInvoiceLineRequest = {
+    description: string
+    quantity: string
+    unitPrice: string
+}
+
+export type UpdateInvoiceLineRequest = {
+    description?: string | null
+    quantity: string
+    unitPrice: string
+}
+
 export type InvoiceRunListItem = {
     id: string
     periodFrom: string
@@ -80,6 +92,14 @@ export type InvoiceLine = {
     taxable: boolean
     sourceType: string | null
     sourceId: string | null
+}
+
+export type AvailableContractAdditionalItem = {
+    sourceId: string
+    itemName: string
+    itemDescription: string | null
+    quantity: string
+    unitPrice: string
 }
 
 export type InvoiceShift = {
@@ -129,6 +149,8 @@ export type InvoiceLocation = {
 
     shifts: InvoiceShift[]
     additionalItems: InvoiceLine[]
+    manualItems: InvoiceLine[]
+    availableAdditionalItems: AvailableContractAdditionalItem[]
 }
 
 export type InvoiceDetail = {

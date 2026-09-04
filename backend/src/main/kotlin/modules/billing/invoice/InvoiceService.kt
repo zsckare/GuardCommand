@@ -3,6 +3,7 @@ package com.modules.billing.invoice
 import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.contract.InvoiceGenerationFrequency
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -67,7 +68,7 @@ class InvoiceService(
         adminRepository.findDetail(
             companyId = companyId,
             invoiceId = invoiceId,
-        ) ?: throw NotFoundException("Invoice not found.")
+        ) ?: throw NotFoundException(message = "Invoice not found.")
 
     suspend fun generate(
         companyId: UUID,
@@ -219,32 +220,163 @@ class InvoiceService(
         )
     }
 
-    suspend fun deleteAdditionalItemLine(
+    suspend fun restoreAdditionalItem(
+        companyId: UUID,
+        invoiceId: UUID,
+        invoiceLocationId: UUID,
+        sourceId: UUID,
+    ): InvoiceDetailResponse {
+        val current = findDetail(companyId, invoiceId)
+        requireDraft(current)
+
+        val restored =
+            adminRepository.restoreDraftAdditionalItem(
+                companyId = companyId,
+                invoiceId = invoiceId,
+                invoiceLocationId = invoiceLocationId,
+                sourceId = sourceId,
+            )
+
+        if (!restored) {
+            throw ValidationException(
+                message = "Additional Item cannot be restored to this Draft invoice block.",
+                details = mapOf("sourceId" to "not_restorable"),
+            )
+        }
+
+        return findDetail(companyId, invoiceId)
+    }
+
+    suspend fun createManualLine(
+        companyId: UUID,
+        invoiceId: UUID,
+        invoiceLocationId: UUID,
+        request: CreateManualInvoiceLineRequest,
+    ): InvoiceDetailResponse {
+        val current = findDetail(companyId, invoiceId)
+        requireDraft(current)
+
+        val description =
+            request.description
+                .trim()
+                .takeIf { it.isNotBlank() }
+                ?: throw ValidationException(
+                    message = "Manual line description is required.",
+                    details = mapOf("description" to "required"),
+                )
+
+        if (description.length > 500) {
+            throw ValidationException(
+                message = "Manual line description is too long.",
+                details = mapOf("description" to "max_500"),
+            )
+        }
+
+        val quantity =
+            parsePositiveDecimal(
+                request.quantity,
+                "quantity",
+            )
+
+        val unitPrice =
+            parseNonNegativeDecimal(
+                request.unitPrice,
+                "unitPrice",
+            )
+
+        val created =
+            adminRepository.createDraftManualLine(
+                companyId = companyId,
+                invoiceId = invoiceId,
+                invoiceLocationId = invoiceLocationId,
+                description = description,
+                quantity = quantity,
+                unitPrice = unitPrice,
+            )
+
+        if (!created) {
+            throw ValidationException(
+                message = "Manual line could not be added to this Draft invoice block.",
+                details = mapOf("invoiceLocationId" to "not_editable"),
+            )
+        }
+
+        return findDetail(companyId, invoiceId)
+    }
+
+    suspend fun updateEditableLine(
+        companyId: UUID,
+        invoiceId: UUID,
+        lineId: UUID,
+        request: UpdateInvoiceLineRequest,
+    ): InvoiceDetailResponse {
+        val current = findDetail(companyId, invoiceId)
+        requireDraft(current)
+
+        val description =
+            request.description
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+
+        if (description != null && description.length > 500) {
+            throw ValidationException(
+                message = "Invoice line description is too long.",
+                details = mapOf("description" to "max_500"),
+            )
+        }
+
+        val quantity =
+            parsePositiveDecimal(
+                request.quantity,
+                "quantity",
+            )
+
+        val unitPrice =
+            parseNonNegativeDecimal(
+                request.unitPrice,
+                "unitPrice",
+            )
+
+        val updated =
+            adminRepository.updateDraftEditableLine(
+                companyId = companyId,
+                invoiceId = invoiceId,
+                lineId = lineId,
+                description = description,
+                quantity = quantity,
+                unitPrice = unitPrice,
+            )
+
+        if (!updated) {
+            throw ValidationException(
+                message = "Only Additional Item or Manual lines on Draft invoices can be edited.",
+                details = mapOf("lineId" to "not_editable"),
+            )
+        }
+
+        return findDetail(companyId, invoiceId)
+    }
+
+    suspend fun deleteEditableLine(
         companyId: UUID,
         invoiceId: UUID,
         lineId: UUID,
     ): InvoiceDetailResponse {
         val deleted =
-            adminRepository
-                .deleteDraftAdditionalItemLine(
-                    companyId = companyId,
-                    invoiceId = invoiceId,
-                    lineId = lineId,
-                )
+            adminRepository.deleteDraftEditableLine(
+                companyId = companyId,
+                invoiceId = invoiceId,
+                lineId = lineId,
+            )
 
         if (!deleted) {
             throw ValidationException(
-                message = "Only Additional Item lines on Draft invoices can be removed.",
-                details = mapOf(
-                    "lineId" to "not_removable"
-                ),
+                message = "Only Additional Item or Manual lines on Draft invoices can be removed.",
+                details = mapOf("lineId" to "not_removable"),
             )
         }
 
-        return findDetail(
-            companyId = companyId,
-            invoiceId = invoiceId,
-        )
+        return findDetail(companyId, invoiceId)
     }
 
     suspend fun finalize(
@@ -298,6 +430,80 @@ class InvoiceService(
             invoiceId = invoiceId,
         )
     }
+
+    suspend fun deleteInvoice(
+        companyId: UUID,
+        invoiceId: UUID,
+    ) {
+        val deleted =
+            adminRepository.deleteInvoice(
+                companyId = companyId,
+                invoiceId = invoiceId,
+            )
+
+        if (!deleted) {
+            throw ValidationException(
+                message = "Only Draft or Void invoices can be deleted.",
+                details = mapOf(
+                    "invoice" to "not_deletable"
+                ),
+            )
+        }
+    }
+
+    private fun requireDraft(invoice: InvoiceDetailResponse) {
+        if (invoice.status != InvoiceStatus.DRAFT.name) {
+            throw ValidationException(
+                message = "Only Draft invoices can be edited.",
+                details = mapOf("invoice" to "not_draft"),
+            )
+        }
+    }
+
+    private fun parsePositiveDecimal(
+        value: String,
+        field: String,
+    ): BigDecimal {
+        val decimal = parseDecimal(value, field)
+
+        if (decimal <= BigDecimal.ZERO) {
+            throw ValidationException(
+                message = "$field must be greater than zero.",
+                details = mapOf(field to "must_be_positive"),
+            )
+        }
+
+        return decimal
+    }
+
+    private fun parseNonNegativeDecimal(
+        value: String,
+        field: String,
+    ): BigDecimal {
+        val decimal = parseDecimal(value, field)
+
+        if (decimal < BigDecimal.ZERO) {
+            throw ValidationException(
+                message = "$field cannot be negative.",
+                details = mapOf(field to "must_be_non_negative"),
+            )
+        }
+
+        return decimal
+    }
+
+    private fun parseDecimal(
+        value: String,
+        field: String,
+    ): BigDecimal =
+        try {
+            BigDecimal(value.trim())
+        } catch (_: Exception) {
+            throw ValidationException(
+                message = "Invalid $field.",
+                details = mapOf(field to "invalid_decimal"),
+            )
+        }
 
     private fun parseStatus(value: String): InvoiceStatus =
         try {

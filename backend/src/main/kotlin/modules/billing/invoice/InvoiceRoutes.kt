@@ -121,6 +121,77 @@ fun Route.invoiceRoutes(
                 )
             }
 
+            post("/invoices/{invoiceId}/locations/{invoiceLocationId}/additional-items/{sourceId}/restore") {
+                val user = call.authenticatedUser()
+
+                authorizationService.requirePermission(
+                    user.employeeId,
+                    "billing.invoice.update",
+                )
+
+                call.respond(
+                    HttpStatusCode.Created,
+                    service.restoreAdditionalItem(
+                        companyId = user.companyId,
+                        invoiceId =
+                            call.parameters["invoiceId"]
+                                .toUuidOrThrow("invoiceId"),
+                        invoiceLocationId =
+                            call.parameters["invoiceLocationId"]
+                                .toUuidOrThrow("invoiceLocationId"),
+                        sourceId =
+                            call.parameters["sourceId"]
+                                .toUuidOrThrow("sourceId"),
+                    ),
+                )
+            }
+
+            post("/invoices/{invoiceId}/locations/{invoiceLocationId}/manual-lines") {
+                val user = call.authenticatedUser()
+
+                authorizationService.requirePermission(
+                    user.employeeId,
+                    "billing.invoice.update",
+                )
+
+                call.respond(
+                    HttpStatusCode.Created,
+                    service.createManualLine(
+                        companyId = user.companyId,
+                        invoiceId =
+                            call.parameters["invoiceId"]
+                                .toUuidOrThrow("invoiceId"),
+                        invoiceLocationId =
+                            call.parameters["invoiceLocationId"]
+                                .toUuidOrThrow("invoiceLocationId"),
+                        request = call.receive<CreateManualInvoiceLineRequest>(),
+                    ),
+                )
+            }
+
+            patch("/invoices/{invoiceId}/lines/{lineId}") {
+                val user = call.authenticatedUser()
+
+                authorizationService.requirePermission(
+                    user.employeeId,
+                    "billing.invoice.update",
+                )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    service.updateEditableLine(
+                        companyId = user.companyId,
+                        invoiceId =
+                            call.parameters["invoiceId"]
+                                .toUuidOrThrow("invoiceId"),
+                        lineId =
+                            call.parameters["lineId"]
+                                .toUuidOrThrow("lineId"),
+                        request = call.receive<UpdateInvoiceLineRequest>(),
+                    ),
+                )
+            }
+
             delete("/invoices/{invoiceId}/lines/{lineId}") {
                 val user = call.authenticatedUser()
 
@@ -131,7 +202,7 @@ fun Route.invoiceRoutes(
 
                 call.respond(
                     HttpStatusCode.OK,
-                    service.deleteAdditionalItemLine(
+                    service.deleteEditableLine(
                         companyId = user.companyId,
                         invoiceId =
                             call.parameters["invoiceId"]
@@ -160,6 +231,27 @@ fun Route.invoiceRoutes(
                                 .toUuidOrThrow("invoiceId"),
                         employeeId = user.employeeId,
                     ),
+                )
+            }
+
+            delete("/invoices/{invoiceId}") {
+                val user = call.authenticatedUser()
+
+                authorizationService.requirePermission(
+                    user.employeeId,
+                    "billing.invoice.update",
+                )
+
+                service.deleteInvoice(
+                    companyId = user.companyId,
+                    invoiceId =
+                        call.parameters["invoiceId"]
+                            .toUuidOrThrow("invoiceId"),
+                )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    mapOf("deleted" to true),
                 )
             }
 

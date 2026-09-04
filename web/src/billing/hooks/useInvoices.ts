@@ -5,19 +5,25 @@ import {
 } from '@tanstack/react-query'
 
 import {
+    createManualInvoiceLine,
+    deleteInvoice,
     deleteInvoiceLine,
     finalizeInvoice,
     generateInvoices,
     getInvoice,
     getInvoiceRuns,
     getInvoices,
+    restoreInvoiceAdditionalItem,
     updateInvoice,
+    updateInvoiceLine,
     voidInvoice,
     type InvoiceListFilters,
 } from '../api/invoicesApi'
 
 import type {
+    CreateManualInvoiceLineRequest,
     GenerateInvoicesRequest,
+    UpdateInvoiceLineRequest,
     UpdateInvoiceRequest,
 } from '../types'
 
@@ -159,6 +165,105 @@ export function useUpdateInvoice(
     })
 }
 
+export function useRestoreInvoiceAdditionalItem(
+    invoiceId: string,
+) {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            invoiceLocationId,
+            sourceId,
+        }: {
+            invoiceLocationId: string
+            sourceId: string
+        }) =>
+            restoreInvoiceAdditionalItem(
+                invoiceId,
+                invoiceLocationId,
+                sourceId,
+            ),
+
+        onSuccess: (invoice) => {
+            queryClient.setQueryData(
+                invoiceKeys.detail(invoiceId),
+                invoice,
+            )
+
+            queryClient.invalidateQueries({
+                queryKey: invoiceKeys.lists(),
+            })
+        },
+    })
+}
+
+export function useCreateManualInvoiceLine(
+    invoiceId: string,
+) {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            invoiceLocationId,
+            request,
+        }: {
+            invoiceLocationId: string
+            request: CreateManualInvoiceLineRequest
+        }) =>
+            createManualInvoiceLine(
+                invoiceId,
+                invoiceLocationId,
+                request,
+            ),
+
+        onSuccess: (invoice) => {
+            queryClient.setQueryData(
+                invoiceKeys.detail(invoiceId),
+                invoice,
+            )
+
+            queryClient.invalidateQueries({
+                queryKey: invoiceKeys.lists(),
+            })
+        },
+    })
+}
+
+export function useUpdateInvoiceLine(
+    invoiceId: string,
+) {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: ({
+            lineId,
+            request,
+        }: {
+            lineId: string
+            request: UpdateInvoiceLineRequest
+        }) =>
+            updateInvoiceLine(
+                invoiceId,
+                lineId,
+                request,
+            ),
+
+        onSuccess: (invoice) => {
+            queryClient.setQueryData(
+                invoiceKeys.detail(invoiceId),
+                invoice,
+            )
+
+            queryClient.invalidateQueries({
+                queryKey: invoiceKeys.lists(),
+            })
+        },
+    })
+}
+
 export function useDeleteInvoiceLine(
     invoiceId: string,
 ) {
@@ -187,6 +292,29 @@ export function useDeleteInvoiceLine(
             queryClient.invalidateQueries({
                 queryKey:
                     invoiceKeys.lists(),
+            })
+        },
+    })
+}
+
+export function useDeleteInvoice(
+    invoiceId: string,
+) {
+    const queryClient =
+        useQueryClient()
+
+    return useMutation({
+        mutationFn: () =>
+            deleteInvoice(invoiceId),
+
+        onSuccess: async () => {
+            queryClient.removeQueries({
+                queryKey:
+                    invoiceKeys.detail(invoiceId),
+            })
+
+            await queryClient.invalidateQueries({
+                queryKey: invoiceKeys.lists(),
             })
         },
     })

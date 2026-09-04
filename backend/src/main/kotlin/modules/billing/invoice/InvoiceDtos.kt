@@ -26,6 +26,31 @@ data class UpdateInvoiceRequest(
     val notes: String? = null,
 )
 
+/**
+ * Creates an ad-hoc financial line inside one persisted Draft invoice block.
+ * Labor lines are never created through this request.
+ */
+@Serializable
+data class CreateManualInvoiceLineRequest(
+    val description: String,
+    val quantity: String,
+    val unitPrice: String,
+)
+
+/**
+ * Updates an editable Draft line.
+ *
+ * MANUAL lines may change description, quantity and unit price.
+ * ADDITIONAL_ITEM lines keep their snapshotted description/source and may only
+ * change quantity and unit price.
+ */
+@Serializable
+data class UpdateInvoiceLineRequest(
+    val description: String? = null,
+    val quantity: String,
+    val unitPrice: String,
+)
+
 @Serializable
 data class InvoiceRunListItemResponse(
     val id: String,
@@ -125,6 +150,17 @@ data class InvoiceLocationDetailResponse(
 
     val shifts: List<InvoiceShiftDetailResponse>,
     val additionalItems: List<InvoiceLineDetailResponse>,
+    val manualItems: List<InvoiceLineDetailResponse>,
+    val availableAdditionalItems: List<AvailableContractAdditionalItemResponse>,
+)
+
+@Serializable
+data class AvailableContractAdditionalItemResponse(
+    val sourceId: String,
+    val itemName: String,
+    val itemDescription: String?,
+    val quantity: String,
+    val unitPrice: String,
 )
 
 @Serializable

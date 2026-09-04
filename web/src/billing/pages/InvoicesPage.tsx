@@ -6,10 +6,18 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { DatePicker } from '../../components/ui/DatePicker'
+import { useFeedback } from '../../components/ui/FeedbackProvider'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { useClients } from '../../clients/hooks/useClients'
-import { useInvoices } from '../hooks/useInvoices'
-import type { InvoiceStatus } from '../types'
+import {
+    useDeleteInvoice,
+    useInvoices,
+} from '../hooks/useInvoices'
+import type {
+    InvoiceListItem,
+    InvoiceStatus,
+} from '../types'
 
 export function InvoicesPage() {
     const { hasPermission } =
@@ -64,6 +72,11 @@ export function InvoicesPage() {
     const canGenerate =
         hasPermission(
             'billing.invoice.generate',
+        )
+
+    const canDelete =
+        hasPermission(
+            'billing.invoice.update',
         )
 
     const invoices =
@@ -209,39 +222,31 @@ export function InvoicesPage() {
                         </select>
                     </label>
 
-                    <label className="block">
+                    <div>
                         <span className="text-sm font-medium text-gray-700">
                             Period from
                         </span>
+                        <div className="mt-1">
+                            <DatePicker
+                                value={periodFrom}
+                                onChange={setPeriodFrom}
+                                placeholder="Any start date"
+                            />
+                        </div>
+                    </div>
 
-                        <input
-                            type="date"
-                            value={periodFrom}
-                            onChange={(event) =>
-                                setPeriodFrom(
-                                    event.target.value
-                                )
-                            }
-                            className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900"
-                        />
-                    </label>
-
-                    <label className="block">
+                    <div>
                         <span className="text-sm font-medium text-gray-700">
                             Period to
                         </span>
-
-                        <input
-                            type="date"
-                            value={periodTo}
-                            onChange={(event) =>
-                                setPeriodTo(
-                                    event.target.value
-                                )
-                            }
-                            className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900"
-                        />
-                    </label>
+                        <div className="mt-1">
+                            <DatePicker
+                                value={periodTo}
+                                onChange={setPeriodTo}
+                                placeholder="Any end date"
+                            />
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -309,73 +314,20 @@ export function InvoicesPage() {
                                         <Header align="right">
                                             Total
                                         </Header>
+                                        <Header align="right">
+                                            Actions
+                                        </Header>
                                     </tr>
                                 </thead>
 
                                 <tbody className="divide-y divide-gray-200 bg-white">
                                     {invoices.map(
                                         (invoice) => (
-                                            <tr
+                                            <InvoiceRow
                                                 key={invoice.id}
-                                                className="hover:bg-gray-50"
-                                            >
-                                                <Cell>
-                                                    <Link
-                                                        to={`/billing/invoices/${invoice.id}`}
-                                                        className="font-semibold text-gray-900 hover:underline"
-                                                    >
-                                                        {invoice.invoiceNumber ??
-                                                            'Draft'}
-                                                    </Link>
-
-                                                    <div className="mt-1 text-xs text-gray-500">
-                                                        {formatDate(
-                                                            invoice.invoiceDate
-                                                        )}
-                                                    </div>
-                                                </Cell>
-
-                                                <Cell>
-                                                    <div className="font-medium text-gray-900">
-                                                        {invoice.clientName}
-                                                    </div>
-
-                                                    <div className="mt-1 text-xs text-gray-500">
-                                                        {invoice.contractNumber}
-                                                    </div>
-                                                </Cell>
-
-                                                <Cell>
-                                                    {invoice.scopeLabel ??
-                                                        '—'}
-                                                </Cell>
-
-                                                <Cell>
-                                                    {formatDate(
-                                                        invoice.periodFrom
-                                                    )}
-                                                    {' – '}
-                                                    {formatDate(
-                                                        invoice.periodTo
-                                                    )}
-                                                </Cell>
-
-                                                <Cell>
-                                                    <StatusBadge
-                                                        status={invoice.status}
-                                                    />
-                                                </Cell>
-
-                                                <Cell align="right">
-                                                    <span className="font-semibold text-gray-900">
-                                                        {formatCurrency(
-                                                            Number(
-                                                                invoice.total
-                                                            )
-                                                        )}
-                                                    </span>
-                                                </Cell>
-                                            </tr>
+                                                invoice={invoice}
+                                                canDelete={canDelete}
+                                            />
                                         )
                                     )}
                                 </tbody>
@@ -384,6 +336,110 @@ export function InvoicesPage() {
                     )}
             </div>
         </section>
+    )
+}
+
+function InvoiceRow({
+    invoice,
+    canDelete,
+}: {
+    invoice: InvoiceListItem
+    canDelete: boolean
+}) {
+    const deleteMutation =
+        useDeleteInvoice(invoice.id)
+
+    const { confirm } =
+        useFeedback()
+
+    const isDeleteAllowed =
+        canDelete &&
+        (invoice.status === 'DRAFT' ||
+            invoice.status === 'VOID')
+
+    async function deleteInvoice() {
+        const confirmed =
+            await confirm({
+                title: 'Delete invoice?',
+                description:
+                    invoice.status === 'DRAFT'
+                        ? 'This Draft invoice will be permanently deleted. Its consumed Billing periods will be released and the shifts can be invoiced again.'
+                        : 'This Void invoice will be permanently deleted. This action cannot be undone.',
+                confirmLabel: 'Delete Invoice',
+                tone: 'danger',
+            })
+
+        if (!confirmed) {
+            return
+        }
+
+        await deleteMutation.mutateAsync()
+    }
+
+    return (
+        <tr className="hover:bg-gray-50">
+            <Cell>
+                <Link
+                    to={`/billing/invoices/${invoice.id}`}
+                    className="font-semibold text-gray-900 hover:underline"
+                >
+                    {invoice.invoiceNumber ?? 'Draft'}
+                </Link>
+
+                <div className="mt-1 text-xs text-gray-500">
+                    {formatDate(invoice.invoiceDate)}
+                </div>
+            </Cell>
+
+            <Cell>
+                <div className="font-medium text-gray-900">
+                    {invoice.clientName}
+                </div>
+
+                <div className="mt-1 text-xs text-gray-500">
+                    {invoice.contractNumber}
+                </div>
+            </Cell>
+
+            <Cell>
+                {invoice.scopeLabel ?? '—'}
+            </Cell>
+
+            <Cell>
+                {formatDate(invoice.periodFrom)}
+                {' – '}
+                {formatDate(invoice.periodTo)}
+            </Cell>
+
+            <Cell>
+                <StatusBadge status={invoice.status} />
+            </Cell>
+
+            <Cell align="right">
+                <span className="font-semibold text-gray-900">
+                    {formatCurrency(Number(invoice.total))}
+                </span>
+            </Cell>
+
+            <Cell align="right">
+                {isDeleteAllowed ? (
+                    <button
+                        type="button"
+                        onClick={deleteInvoice}
+                        disabled={deleteMutation.isPending}
+                        className="inline-flex h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {deleteMutation.isPending
+                            ? 'Deleting...'
+                            : 'Delete'}
+                    </button>
+                ) : (
+                    <span className="text-xs text-gray-400">
+                        —
+                    </span>
+                )}
+            </Cell>
+        </tr>
     )
 }
 

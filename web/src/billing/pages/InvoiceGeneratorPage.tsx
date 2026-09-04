@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom'
 
 import { ApiError } from '../../api/apiError'
+import { DatePicker } from '../../components/ui/DatePicker'
 import {
     useGenerateInvoices,
     useInvoiceRuns,
@@ -146,64 +147,61 @@ export function InvoiceGeneratorPage() {
                         </label>
 
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <label className="block">
+                            <div>
                                 <span className="text-sm font-medium text-gray-700">
                                     Period from
                                 </span>
 
-                                <input
-                                    required
-                                    type="date"
-                                    value={periodFrom}
-                                    onChange={(event) =>
-                                        setPeriodFrom(
-                                            event.target.value
-                                        )
-                                    }
-                                    className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900"
-                                />
-                            </label>
+                                <div className="mt-1">
+                                    <DatePicker
+                                        value={periodFrom}
+                                        onChange={(value) => {
+                                            setPeriodFrom(value)
 
-                            <label className="block">
+                                            if (
+                                                periodTo &&
+                                                periodTo < value
+                                            ) {
+                                                setPeriodTo(value)
+                                            }
+                                        }}
+                                        placeholder="Select period start"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
                                 <span className="text-sm font-medium text-gray-700">
                                     Period to
                                 </span>
 
-                                <input
-                                    required
-                                    type="date"
-                                    min={periodFrom || undefined}
-                                    value={periodTo}
-                                    onChange={(event) =>
-                                        setPeriodTo(
-                                            event.target.value
-                                        )
-                                    }
-                                    className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900"
-                                />
-                            </label>
+                                <div className="mt-1">
+                                    <DatePicker
+                                        value={periodTo}
+                                        onChange={setPeriodTo}
+                                        placeholder="Select period end"
+                                    />
+                                </div>
+                            </div>
                         </div>
 
-                        <label className="block">
+                        <div>
                             <span className="text-sm font-medium text-gray-700">
                                 Invoice date
                             </span>
 
-                            <input
-                                type="date"
-                                value={invoiceDate}
-                                onChange={(event) =>
-                                    setInvoiceDate(
-                                        event.target.value
-                                    )
-                                }
-                                className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900"
-                            />
+                            <div className="mt-1">
+                                <DatePicker
+                                    value={invoiceDate}
+                                    onChange={setInvoiceDate}
+                                    placeholder="Use period end date"
+                                />
+                            </div>
 
                             <p className="mt-1 text-xs text-gray-500">
                                 If empty, GuardCommand uses the period end date.
                             </p>
-                        </label>
+                        </div>
 
                         {generation.isError && (
                             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -286,22 +284,26 @@ export function InvoiceGeneratorPage() {
                                         </span>
                                     </div>
 
-                                    <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-                                        <span>
-                                            {run.generatedInvoiceCount}{' '}
-                                            invoice
-                                            {run.generatedInvoiceCount === 1
-                                                ? ''
-                                                : 's'}
-                                        </span>
-
-                                        <span>
-                                            {formatCurrency(
-                                                Number(
-                                                    run.total
-                                                )
-                                            )}
-                                        </span>
+                                    <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-gray-50 p-3 text-xs">
+                                        <RunMetric
+                                            label="Invoices"
+                                            value={String(run.generatedInvoiceCount)}
+                                        />
+                                        <RunMetric
+                                            label="Subtotal"
+                                            value={formatCurrency(Number(run.subtotal))}
+                                            align="right"
+                                        />
+                                        <RunMetric
+                                            label="Sales tax"
+                                            value={formatCurrency(Number(run.salesTaxTotal))}
+                                        />
+                                        <RunMetric
+                                            label="Total"
+                                            value={formatCurrency(Number(run.total))}
+                                            align="right"
+                                            strong
+                                        />
                                     </div>
                                 </div>
                             ))}
@@ -309,6 +311,29 @@ export function InvoiceGeneratorPage() {
                 </aside>
             </div>
         </section>
+    )
+}
+
+function RunMetric({
+    label,
+    value,
+    align = 'left',
+    strong = false,
+}: {
+    label: string
+    value: string
+    align?: 'left' | 'right'
+    strong?: boolean
+}) {
+    return (
+        <div className={align === 'right' ? 'text-right' : 'text-left'}>
+            <p className="text-gray-500">
+                {label}
+            </p>
+            <p className={strong ? 'mt-0.5 font-semibold text-gray-900' : 'mt-0.5 font-medium text-gray-700'}>
+                {value}
+            </p>
+        </div>
     )
 }
 
