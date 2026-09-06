@@ -448,8 +448,15 @@ class ProfitabilityRepository {
             """
             WITH source_rows AS (
                 SELECT
-                    src.*,
-                    pre.pay_type_snapshot,
+                    src.shift_id,
+                    src.payroll_run_employee_id,
+                    src.period_start_utc,
+                    src.pay_type_snapshot,
+                    src.hourly_rate_snapshot,
+                    src.regular_hours,
+                    src.overtime_hours,
+                    src.double_time_hours,
+                    src.holiday_hours,
                     pre.regular_amount AS salary_period_amount,
                     (
                         src.regular_hours +
