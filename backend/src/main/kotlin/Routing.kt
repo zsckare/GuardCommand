@@ -59,6 +59,7 @@ import com.modules.company.CompanyService
 import com.modules.company.companyAdministratorRoutes
 import com.modules.company.companyRoutes
 import com.modules.compliance.ComplianceRepository
+import com.modules.compliance.LocalComplianceCredentialFileStorage
 import com.modules.compliance.ComplianceService
 import com.modules.compliance.complianceRoutes
 import com.modules.payroll.core.PayrollRepository
@@ -170,6 +171,9 @@ import com.modules.schedule.settings.CompanyScheduleSettingsService
 import com.modules.schedule.settings.companyScheduleSettingsRoutes
 import com.modules.schedule.shift.ShiftBreakRepository
 import com.modules.schedule.shift.ShiftRepository
+import com.modules.schedule.health.ScheduleHealthRepository
+import com.modules.schedule.health.ScheduleHealthService
+import com.modules.schedule.health.scheduleHealthRoutes
 import com.modules.schedule.shift.ShiftService
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationConsoleLogger
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationEngine
@@ -724,9 +728,21 @@ fun Application.configureRouting() {
     val complianceRepository =
         ComplianceRepository()
 
+    val complianceCredentialFileStorage =
+        LocalComplianceCredentialFileStorage(
+            environment.config
+                .propertyOrNull(
+                    "compliance.storage.localDirectory",
+                )
+                ?.getString()
+                ?: "./data/compliance-credentials",
+        )
+
     val complianceService =
         ComplianceService(
             repository = complianceRepository,
+            fileStorage =
+                complianceCredentialFileStorage,
         )
 
     val notificationRepository =
@@ -802,6 +818,17 @@ fun Application.configureRouting() {
             availabilityService = employeeAvailabilityService,
             complianceService = complianceService,
             repository = eligibilityRepository,
+        )
+
+    val scheduleHealthRepository =
+        ScheduleHealthRepository()
+
+    val scheduleHealthService =
+        ScheduleHealthService(
+            repository =
+                scheduleHealthRepository,
+            eligibilityService =
+                employeeShiftEligibilityService,
         )
 
 
@@ -1482,6 +1509,7 @@ fun Application.configureRouting() {
             eligibilityService = employeeShiftEligibilityService,
             coverageService = coverageService,
             shiftHoursCalculationService = shiftHoursCalculationService,
+            notificationService = notificationService,
         )
 
     /*
@@ -1814,6 +1842,15 @@ fun Application.configureRouting() {
                 attendanceService,
             shiftHoursCalculationRunner = shiftHoursCalculationRunner,
             notificationService = notificationService,
+        )
+
+        scheduleHealthRoutes(
+            service =
+                scheduleHealthService,
+            authorizationService =
+                authorizationService,
+            branchScopeService =
+                branchScopeService,
         )
 
         shiftSeriesRoutes(

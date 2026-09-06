@@ -10,6 +10,7 @@ import {
     deleteInvoiceLine,
     finalizeInvoice,
     generateInvoices,
+    getBillingReadiness,
     getInvoice,
     getInvoiceRuns,
     getInvoices,
@@ -55,6 +56,19 @@ export const invoiceKeys = {
             ...invoiceKeys.all,
             'runs',
         ] as const,
+
+    readiness: (
+        frequency: string,
+        periodFrom: string,
+        periodTo: string,
+    ) =>
+        [
+            ...invoiceKeys.all,
+            'readiness',
+            frequency,
+            periodFrom,
+            periodTo,
+        ] as const,
 }
 
 export function useInvoices(
@@ -97,6 +111,28 @@ export function useInvoiceRuns() {
 
         queryFn:
             getInvoiceRuns,
+    })
+}
+
+export function useBillingReadiness(
+    request: GenerateInvoicesRequest,
+    enabled: boolean,
+) {
+    return useQuery({
+        queryKey:
+            invoiceKeys.readiness(
+                request.frequency,
+                request.periodFrom,
+                request.periodTo,
+            ),
+
+        queryFn:
+            () =>
+                getBillingReadiness(
+                    request,
+                ),
+
+        enabled,
     })
 }
 

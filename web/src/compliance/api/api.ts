@@ -9,6 +9,18 @@ export const complianceApi = {
     credentials: (employeeId: string) => apiClient.get<EmployeeCredential[]>(`/api/v1/compliance/employees/${employeeId}/credentials`),
     createCredential: (body: { employeeId: string; credentialTypeId: string; credentialNumber?: string; issuedDate?: string; expirationDate?: string; issuingAuthority?: string; status?: string; notes?: string }) =>
         apiClient.post<EmployeeCredential>('/api/v1/compliance/employee-credentials', body),
+    uploadCredentialDocument: (credentialId: string, file: File) => {
+        const formData = new FormData()
+        formData.append('file', file)
+        return apiClient.postForm<EmployeeCredential>(
+            `/api/v1/compliance/employee-credentials/${credentialId}/document`,
+            formData,
+        )
+    },
+    credentialDocument: (credentialId: string) =>
+        apiClient.getBlob(`/api/v1/compliance/employee-credentials/${credentialId}/document`),
+    removeCredentialDocument: (credentialId: string) =>
+        apiClient.delete<EmployeeCredential>(`/api/v1/compliance/employee-credentials/${credentialId}/document`),
     requirements: (scope: { locationId?: string; siteId?: string }) => {
         const params = new URLSearchParams()
         if (scope.locationId) params.set('locationId', scope.locationId)

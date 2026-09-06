@@ -61,6 +61,29 @@ fun Route.invoiceRoutes(
                 )
             }
 
+            post("/invoices/readiness") {
+                val user =
+                    call.authenticatedUser()
+
+                authorizationService
+                    .requirePermission(
+                        user.employeeId,
+                        "billing.invoice.view",
+                    )
+
+                call.respond(
+                    HttpStatusCode.OK,
+                    service.readiness(
+                        companyId =
+                            user.companyId,
+                        request =
+                            call.receive<
+                                    GenerateInvoicesRequest
+                                    >(),
+                    ),
+                )
+            }
+
             post("/invoices/generate") {
                 val user = call.authenticatedUser()
 

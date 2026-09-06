@@ -412,6 +412,43 @@ class TimekeepingService(
                 record.billingClockOutUtc,
             )
 
+        val reviewStatus =
+            determinePayrollStatus(
+                record = record,
+                clockInAdjustmentMinutes =
+                    payrollClockInAdjustment,
+                clockOutAdjustmentMinutes =
+                    payrollClockOutAdjustment,
+            )
+
+        val billingStatus =
+            determineBillingStatus(
+                record = record,
+                clockInAdjustmentMinutes =
+                    billingClockInAdjustment,
+                clockOutAdjustmentMinutes =
+                    billingClockOutAdjustment,
+            )
+
+        val exceptions =
+            buildExceptions(
+                record = record,
+                scheduledMinutes = scheduledMinutes,
+                actualMinutes = actualMinutes,
+                payrollMinutes = payrollMinutes,
+                billingMinutes = billingMinutes,
+                payrollVsActualMinutes =
+                    differenceDuration(
+                        actualMinutes,
+                        payrollMinutes,
+                    ),
+                billingVsActualMinutes =
+                    differenceDuration(
+                        actualMinutes,
+                        billingMinutes,
+                    ),
+            )
+
         return TimekeepingShiftRow(
             shiftId =
                 record.shiftId.toString(),
@@ -498,25 +535,150 @@ class TimekeepingService(
                 ),
 
             reviewStatus =
-                determinePayrollStatus(
-                    record =
-                        record,
-                    clockInAdjustmentMinutes =
-                        payrollClockInAdjustment,
-                    clockOutAdjustmentMinutes =
-                        payrollClockOutAdjustment,
-                ),
+                reviewStatus,
             billingStatus =
-                determineBillingStatus(
-                    record =
-                        record,
-                    clockInAdjustmentMinutes =
-                        billingClockInAdjustment,
-                    clockOutAdjustmentMinutes =
-                        billingClockOutAdjustment,
-                ),
+                billingStatus,
+            exceptions =
+                exceptions,
         )
     }
+
+    private fun buildExceptions(
+        record: TimekeepingShiftRecord,
+        scheduledMinutes: Long,
+        actualMinutes: Long?,
+        payrollMinutes: Long?,
+        billingMinutes: Long?,
+        payrollVsActualMinutes: Long?,
+        billingVsActualMinutes: Long?,
+    ): List<TimekeepingException> =
+        buildList {
+            if (record.actualClockInUtc == null) {
+                add(
+                    TimekeepingException(
+                        code = "MISSING_CLOCK_IN",
+                        label = "Missing Clock In",
+                        severity = "CRITICAL",
+                        blocksPayroll = true,
+                        blocksBilling = true,
+                    ),
+                )
+            } else if (record.actualClockOutUtc == null) {
+                add(
+                    TimekeepingException(
+                        code = "MISSING_CLOCK_OUT",
+                        label = "Missing Clock Out",
+                        severity = "CRITICAL",
+                        blocksPayroll = true,
+                        blocksBilling = true,
+                    ),
+                )
+            }
+
+            if (
+                record.actualClockInUtc != null &&
+                record.actualClockOutUtc != null &&
+                (record.payrollClockInUtc == null ||
+                        record.payrollClockOutUtc == null)
+            ) {
+                add(
+                    TimekeepingException(
+                        code = "PAYROLL_TIME_PENDING",
+                        label = "Payroll Time Pending",
+                        severity = "WARNING",
+                        blocksPayroll = true,
+                        blocksBilling = false,
+                    ),
+                )
+            }
+
+            if (
+                record.actualClockInUtc != null &&
+                record.actualClockOutUtc != null &&
+                (record.billingClockInUtc == null ||
+                        record.billingClockOutUtc == null)
+            ) {
+                add(
+                    TimekeepingException(
+                        code = "BILLING_TIME_PENDING",
+                        label = "Billing Time Pending",
+                        severity = "WARNING",
+                        blocksPayroll = false,
+                        blocksBilling = true,
+                    ),
+                )
+            }
+
+            if (
+                actualMinutes != null &&
+                actualMinutes > 16L * 60L
+            ) {
+                add(
+                    TimekeepingException(
+                        code = "UNUSUALLY_LONG_SHIFT",
+                        label = "Unusually Long Shift",
+                        severity = "WARNING",
+                        blocksPayroll = false,
+                        blocksBilling = false,
+                    ),
+                )
+            }
+
+            if (
+                actualMinutes != null &&
+                scheduledMinutes > 0 &&
+                kotlin.math.abs(
+                    actualMinutes -
+                            scheduledMinutes,
+                ) >= 120L
+            ) {
+                add(
+                    TimekeepingException(
+                        code = "LARGE_SCHEDULE_VARIANCE",
+                        label = "Large Schedule Variance",
+                        severity = "INFO",
+                        blocksPayroll = false,
+                        blocksBilling = false,
+                    ),
+                )
+            }
+
+            if (
+                payrollMinutes != null &&
+                payrollVsActualMinutes != null &&
+                kotlin.math.abs(
+                    payrollVsActualMinutes,
+                ) >= 30L
+            ) {
+                add(
+                    TimekeepingException(
+                        code = "LARGE_PAYROLL_ADJUSTMENT",
+                        label = "Large Payroll Adjustment",
+                        severity = "WARNING",
+                        blocksPayroll = false,
+                        blocksBilling = false,
+                    ),
+                )
+            }
+
+            if (
+                billingMinutes != null &&
+                billingVsActualMinutes != null &&
+                kotlin.math.abs(
+                    billingVsActualMinutes,
+                ) >= 30L
+            ) {
+                add(
+                    TimekeepingException(
+                        code = "LARGE_BILLING_ADJUSTMENT",
+                        label = "Large Billing Adjustment",
+                        severity = "WARNING",
+                        blocksPayroll = false,
+                        blocksBilling = false,
+                    ),
+                )
+            }
+        }
 
     private fun determinePayrollStatus(
         record: TimekeepingShiftRecord,
@@ -625,6 +787,25 @@ class TimekeepingService(
                     it.billingStatus ==
                             TimekeepingBillingStatus
                                 .ADJUSTED
+                },
+
+            exceptionShifts =
+                rows.count {
+                    it.exceptions.isNotEmpty()
+                },
+            blockingPayrollExceptions =
+                rows.count {
+                        row ->
+                    row.exceptions.any {
+                        it.blocksPayroll
+                    }
+                },
+            blockingBillingExceptions =
+                rows.count {
+                        row ->
+                    row.exceptions.any {
+                        it.blocksBilling
+                    }
                 },
         )
 

@@ -271,6 +271,64 @@ class AvailabilityRuleItem {
       };
 }
 
+
+/// One date-specific availability exception.
+///
+/// Exceptions override the recurring weekly schedule for [date].
+/// - available=false means the employee is unavailable for the full date.
+/// - available=true means only [windows] are available on that date.
+class AvailabilityExceptionItem {
+  const AvailabilityExceptionItem({
+    required this.employeeId,
+    required this.date,
+    required this.available,
+    required this.windows,
+  });
+
+  final String employeeId;
+  final String date;
+  final bool available;
+  final List<AvailabilityExceptionWindowItem> windows;
+
+  factory AvailabilityExceptionItem.fromJson(Map<String, dynamic> json) {
+    final rawWindows = json['windows'] as List<dynamic>? ?? const [];
+
+    return AvailabilityExceptionItem(
+      employeeId: json['employeeId'] as String? ?? '',
+      date: json['date'] as String? ?? '',
+      available: json['available'] as bool? ?? false,
+      windows: rawWindows
+          .whereType<Map<String, dynamic>>()
+          .map(AvailabilityExceptionWindowItem.fromJson)
+          .toList(growable: false),
+    );
+  }
+}
+
+class AvailabilityExceptionWindowItem {
+  const AvailabilityExceptionWindowItem({
+    required this.startTime,
+    required this.endTime,
+  });
+
+  final String startTime;
+  final String endTime;
+
+  factory AvailabilityExceptionWindowItem.fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return AvailabilityExceptionWindowItem(
+      startTime: json['startTime'] as String? ?? '09:00',
+      endTime: json['endTime'] as String? ?? '17:00',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'startTime': startTime,
+        'endTime': endTime,
+      };
+}
+
 class HoursPreview {
   const HoursPreview({
     required this.from,

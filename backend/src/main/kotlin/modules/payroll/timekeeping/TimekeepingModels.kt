@@ -26,6 +26,15 @@ enum class TimekeepingBillingStatus {
 }
 
 @Serializable
+data class TimekeepingException(
+    val code: String,
+    val label: String,
+    val severity: String,
+    val blocksPayroll: Boolean,
+    val blocksBilling: Boolean,
+)
+
+@Serializable
 data class TimekeepingShiftRow(
     val shiftId: String,
     val version: Long,
@@ -68,6 +77,14 @@ data class TimekeepingShiftRow(
 
     val reviewStatus: TimekeepingReviewStatus,
     val billingStatus: TimekeepingBillingStatus,
+
+    /**
+     * Structured operational exceptions for supervisor review.
+     *
+     * These are derived from Attendance/Payroll/Billing timestamps and are not
+     * persisted independently, so the queue always reflects current Shift data.
+     */
+    val exceptions: List<TimekeepingException> = emptyList(),
 )
 
 @Serializable
@@ -84,6 +101,10 @@ data class TimekeepingSummary(
 
     val billingPending: Int,
     val billingAdjusted: Int,
+
+    val exceptionShifts: Int,
+    val blockingPayrollExceptions: Int,
+    val blockingBillingExceptions: Int,
 )
 
 @Serializable

@@ -1,6 +1,7 @@
 package com.modules.compliance
 
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 @Serializable
 data class CredentialTypeResponse(
@@ -33,6 +34,8 @@ data class EmployeeCredentialResponse(
     val status: String,
     val notes: String?,
     val originalFileName: String? = null,
+    val documentContentType: String? = null,
+    val hasDocument: Boolean = false,
 )
 
 @Serializable
@@ -89,4 +92,18 @@ data class MissingCredentialReason(
     val credentialTypeId: String,
     val credentialTypeName: String,
     val reason: String,
+)
+
+
+data class CredentialDocumentRecord(
+    val credentialId: UUID,
+    val storageKey: String?,
+    val originalFileName: String?,
+    val contentType: String?,
+)
+
+data class CredentialDocumentDownload(
+    val fileName: String,
+    val contentType: String,
+    val bytes: ByteArray,
 )

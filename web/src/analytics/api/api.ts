@@ -1,7 +1,45 @@
+import {
+    apiClient,
+} from '@/api/apiClient'
 
-import { apiClient } from '@/api/apiClient'
-import type { Profitability } from '../types'
+import type {
+    Profitability,
+} from '../types'
 
 export const analyticsApi = {
-    profitability: (from: string, to: string) => apiClient.get<Profitability>(`/api/v1/analytics/profitability?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+    profitability: ({
+        from,
+        to,
+        clientId,
+        locationId,
+    }: {
+        from: string
+        to: string
+        clientId?: string
+        locationId?: string
+    }) => {
+        const params =
+            new URLSearchParams({
+                from,
+                to,
+            })
+
+        if (clientId) {
+            params.set(
+                'clientId',
+                clientId,
+            )
+        }
+
+        if (locationId) {
+            params.set(
+                'locationId',
+                locationId,
+            )
+        }
+
+        return apiClient.get<Profitability>(
+            `/api/v1/analytics/profitability?${params.toString()}`,
+        )
+    },
 }

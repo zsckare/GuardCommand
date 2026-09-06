@@ -39,9 +39,24 @@ data class OpenShiftRequestResponse(
     val shiftId: String,
     val employeeId: String,
     val employeeName: String,
+
+    val clientId: String,
+    val clientName: String,
+    val locationId: String,
+    val locationName: String,
+    val locationTimezone: String?,
+    val siteId: String?,
+    val siteName: String?,
+    val startLocalDateTime: String,
+    val endLocalDateTime: String,
+
     val status: String,
     val requestedAt: String,
     val decisionNote: String? = null,
+    val decidedAt: String? = null,
+    val decidedByEmployeeName: String? = null,
+
+    val currentEligibility: ShiftEligibilityResponse? = null,
 )
 
 @Serializable

@@ -95,6 +95,49 @@ class MobileSelfServiceRepository {
         .toList();
   }
 
+  /// Loads date-specific Availability overrides for a bounded range.
+  ///
+  /// This call is intentionally network-only. The backend is the source of
+  /// truth because exceptions immediately affect Schedule Eligibility.
+  Future<List<AvailabilityExceptionItem>> getAvailabilityExceptions({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final rows = await _apiClient.getList(
+      '/api/v1/mobile/me/availability/exceptions'
+      '?from=${_date(from)}&to=${_date(to)}',
+    );
+
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(AvailabilityExceptionItem.fromJson)
+        .toList();
+  }
+
+  /// Replaces the complete exception for one calendar date.
+  Future<AvailabilityExceptionItem> replaceAvailabilityException({
+    required DateTime date,
+    required bool available,
+    required List<AvailabilityExceptionWindowItem> windows,
+  }) async {
+    final response = await _apiClient.put(
+      '/api/v1/mobile/me/availability/exceptions/${_date(date)}',
+      body: {
+        'available': available,
+        'windows': windows.map((window) => window.toJson()).toList(),
+      },
+    );
+
+    return AvailabilityExceptionItem.fromJson(response);
+  }
+
+  /// Removes a date override and restores the recurring/default behavior.
+  Future<void> deleteAvailabilityException(DateTime date) async {
+    await _apiClient.delete(
+      '/api/v1/mobile/me/availability/exceptions/${_date(date)}',
+    );
+  }
+
   Future<HoursPreview> getHoursPreview({
     required DateTime from,
     required DateTime to,

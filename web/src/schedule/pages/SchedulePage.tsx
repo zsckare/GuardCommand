@@ -10,6 +10,10 @@ import {
 } from '../components/ScheduleToolbar'
 
 import {
+    ScheduleHealthPanel,
+} from '../components/ScheduleHealthPanel'
+
+import {
     ScheduleGrid,
     type ScheduleCreateShiftContext,
     type ScheduleMoveShiftContext,
@@ -2385,6 +2389,14 @@ export function SchedulePage() {
                 onUnpublishWeek={
                     handleUnpublishWeek
                 }
+            />
+
+            <ScheduleHealthPanel
+                branchId={
+                    schedule.selectedBranchId
+                }
+                from={from}
+                to={to}
             />
 
             {/* Schedule */}

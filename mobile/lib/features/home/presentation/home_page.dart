@@ -13,7 +13,7 @@ import '../../schedule/state/schedule_controller.dart';
 ///
 /// Home answers "What is happening today?" and routes the employee to the
 /// deeper Schedule/My Shift tabs. Actual operational work stays in My Shift.
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({
     required this.scheduleController,
     required this.onOpenSchedule,
@@ -26,10 +26,76 @@ class HomePage extends StatelessWidget {
   final VoidCallback onOpenMyShift;
 
   @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+/// Shift-centered employee landing dashboard.
+///
+/// Home intentionally remains a read/navigation surface. Clock In / Clock Out
+/// stay in My Shift, where they continue to be online-only and require direct
+/// backend confirmation.
+class _HomePageState extends State<HomePage> {
+  String? _loadedOperationalShiftId;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scheduleController.addListener(_handleScheduleChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handleScheduleChange();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.scheduleController != widget.scheduleController) {
+      oldWidget.scheduleController.removeListener(_handleScheduleChange);
+      widget.scheduleController.addListener(_handleScheduleChange);
+      _loadedOperationalShiftId = null;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleScheduleChange();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.scheduleController.removeListener(_handleScheduleChange);
+    super.dispose();
+  }
+
+  /// Loads the active Shift's lightweight operational collections once.
+  ///
+  /// The controller caches each collection by Shift, so opening My Shift later
+  /// reuses the same data rather than issuing duplicate requests.
+  void _handleScheduleChange() {
+    final active = _findActiveShift(widget.scheduleController.shifts);
+
+    if (active == null || _loadedOperationalShiftId == active.id) {
+      return;
+    }
+
+    _loadedOperationalShiftId = active.id;
+
+    Future.wait<void>([
+      widget.scheduleController.loadShiftTasks(active),
+      widget.scheduleController.loadShiftPatrols(active),
+      widget.scheduleController.loadDar(active),
+      widget.scheduleController.loadIncidentReports(active),
+      widget.scheduleController.loadPostOrders(active),
+    ]);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.scheduleController;
+
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: scheduleController.refresh,
+        onRefresh: controller.refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(
@@ -40,33 +106,32 @@ class HomePage extends StatelessWidget {
           ),
           children: [
             const GcPageHeader(
-              title: 'Home',
-              subtitle: 'Your day at a glance.',
+              title: 'Today',
+              subtitle:
+                  'Your current assignment and the work that needs attention.',
             ),
             const SizedBox(height: GcTokens.space2xl),
             ListenableBuilder(
-              listenable: scheduleController,
+              listenable: controller,
               builder: (context, _) {
-                if (scheduleController.isLoading &&
-                    !scheduleController.hasLoaded) {
+                if (controller.isLoading && !controller.hasLoaded) {
                   return const _DashboardLoading();
                 }
 
-                final activeShift =
-                    _findActiveShift(scheduleController.shifts);
+                final activeShift = _findActiveShift(controller.shifts);
+                final nextShift = _nextScheduledShift(controller.shifts);
 
                 return Column(
                   children: [
                     _CurrentStatusCard(
                       activeShift: activeShift,
-                      nextShift: _nextScheduledShift(
-                        scheduleController.shifts,
-                      ),
-                      onOpenMyShift: onOpenMyShift,
+                      nextShift: nextShift,
+                      controller: controller,
+                      onOpenMyShift: widget.onOpenMyShift,
                     ),
                     const SizedBox(height: GcTokens.spaceLg),
                     _NextShiftSection(
-                      controller: scheduleController,
+                      controller: controller,
                     ),
                   ],
                 );
@@ -74,8 +139,8 @@ class HomePage extends StatelessWidget {
             ),
             const SizedBox(height: GcTokens.spaceLg),
             _QuickActionsCard(
-              onOpenMyShift: onOpenMyShift,
-              onOpenSchedule: onOpenSchedule,
+              onOpenMyShift: widget.onOpenMyShift,
+              onOpenSchedule: widget.onOpenSchedule,
             ),
           ],
         ),
@@ -86,12 +151,10 @@ class HomePage extends StatelessWidget {
   EmployeeShift? _findActiveShift(
     List<EmployeeShift> shifts,
   ) {
-    final active = shifts
-        .where((shift) => shift.isClockedIn)
-        .toList()
+    final active = shifts.where((shift) => shift.isClockedIn).toList()
       ..sort(
-        (a, b) => a.startLocalDateTime.compareTo(
-          b.startLocalDateTime,
+        (left, right) => left.startLocalDateTime.compareTo(
+          right.startLocalDateTime,
         ),
       );
 
@@ -112,8 +175,8 @@ class HomePage extends StatelessWidget {
         )
         .toList()
       ..sort(
-        (a, b) => a.startLocalDateTime.compareTo(
-          b.startLocalDateTime,
+        (left, right) => left.startLocalDateTime.compareTo(
+          right.startLocalDateTime,
         ),
       );
 
@@ -125,11 +188,13 @@ class _CurrentStatusCard extends StatelessWidget {
   const _CurrentStatusCard({
     required this.activeShift,
     required this.nextShift,
+    required this.controller,
     required this.onOpenMyShift,
   });
 
   final EmployeeShift? activeShift;
   final EmployeeShift? nextShift;
+  final ScheduleController controller;
   final VoidCallback onOpenMyShift;
 
   @override
@@ -177,10 +242,23 @@ class _CurrentStatusCard extends StatelessWidget {
             ),
             const SizedBox(height: GcTokens.spaceMd),
             _InfoRow(
+              icon: Icons.schedule_outlined,
+              text:
+                  '${_formatTime(active.startLocalDateTime)} – '
+                  '${_formatTime(active.endLocalDateTime)}'
+                  ' • ${_elapsedLabel(active)}',
+            ),
+            const SizedBox(height: GcTokens.spaceSm),
+            _InfoRow(
               icon: Icons.login_outlined,
               text: active.employeeClockInUtc == null
                   ? 'Active shift'
                   : 'Clocked in ${_formatTime(active.employeeClockInUtc!.toLocal())}',
+            ),
+            const SizedBox(height: GcTokens.spaceLg),
+            _OperationalProgress(
+              shift: active,
+              controller: controller,
             ),
             const SizedBox(height: GcTokens.spaceLg),
             const Row(
@@ -238,6 +316,134 @@ class _CurrentStatusCard extends StatelessWidget {
             style: const TextStyle(
               color: GcColors.textSecondary,
               fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OperationalProgress extends StatelessWidget {
+  const _OperationalProgress({
+    required this.shift,
+    required this.controller,
+  });
+
+  final EmployeeShift shift;
+  final ScheduleController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final tasks = controller.shiftTasksFor(shift.id);
+    final patrols = controller.shiftPatrolsFor(shift.id);
+    final dar = controller.darEntriesFor(shift.id);
+    final incidents = controller.incidentReportsFor(shift.id);
+
+    final completedTasks =
+        tasks.where((task) => task.isCompleted).length;
+    final completedPatrols =
+        patrols.where((patrol) => patrol.status.isCompleted).length;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: GcColors.backgroundSecondary,
+        borderRadius: BorderRadius.circular(
+          GcTokens.radiusLg,
+        ),
+      ),
+      padding: const EdgeInsets.all(GcTokens.spaceMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Shift progress',
+            style: TextStyle(
+              color: GcColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: GcTokens.spaceMd),
+          Wrap(
+            spacing: GcTokens.spaceMd,
+            runSpacing: GcTokens.spaceMd,
+            children: [
+              _ProgressMetric(
+                icon: Icons.checklist_outlined,
+                label: 'Tasks',
+                value: tasks.isEmpty
+                    ? '—'
+                    : '$completedTasks/${tasks.length}',
+              ),
+              _ProgressMetric(
+                icon: Icons.route_outlined,
+                label: 'Patrols',
+                value: patrols.isEmpty
+                    ? '—'
+                    : '$completedPatrols/${patrols.length}',
+              ),
+              _ProgressMetric(
+                icon: Icons.notes_outlined,
+                label: 'DAR',
+                value: dar.length.toString(),
+              ),
+              _ProgressMetric(
+                icon: Icons.report_outlined,
+                label: 'Incidents',
+                value: incidents.length.toString(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressMetric extends StatelessWidget {
+  const _ProgressMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 116,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: GcColors.textTertiary,
+          ),
+          const SizedBox(width: GcTokens.spaceSm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: GcColors.textTertiary,
+                    fontSize: 11,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: GcColors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -525,6 +731,24 @@ class _InfoRow extends StatelessWidget {
       ],
     );
   }
+}
+
+String _elapsedLabel(EmployeeShift shift) {
+  final clockIn = shift.employeeClockInUtc;
+
+  if (clockIn == null) {
+    return 'Not clocked in';
+  }
+
+  final elapsed = DateTime.now().difference(clockIn.toLocal());
+  final hours = elapsed.inHours;
+  final minutes = elapsed.inMinutes.remainder(60);
+
+  if (hours <= 0) {
+    return '${minutes}m active';
+  }
+
+  return '${hours}h ${minutes}m active';
 }
 
 String _relativeDateLabel(DateTime value) {

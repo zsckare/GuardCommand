@@ -216,3 +216,30 @@ data class InvoiceLineDetailResponse(
     val sourceType: String?,
     val sourceId: String?,
 )
+
+
+@Serializable
+data class BillingReadinessIssueResponse(
+    val code: String,
+    val severity: String,
+    val message: String,
+    val clientId: String? = null,
+    val clientName: String? = null,
+    val locationId: String? = null,
+    val locationName: String? = null,
+    val shiftId: String? = null,
+)
+
+@Serializable
+data class BillingReadinessResponse(
+    val frequency: String,
+    val periodFrom: String,
+    val periodTo: String,
+    val ready: Boolean,
+    val eligibleClients: Int,
+    val billableShifts: Int,
+    val additionalItems: Int,
+    val blockingIssues: Int,
+    val warnings: Int,
+    val issues: List<BillingReadinessIssueResponse>,
+)

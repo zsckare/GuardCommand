@@ -79,6 +79,55 @@ class InvoiceService(
             invoiceId = invoiceId,
         ) ?: throw NotFoundException(message = "Invoice not found.")
 
+    suspend fun readiness(
+        companyId: UUID,
+        request: GenerateInvoicesRequest,
+    ): BillingReadinessResponse {
+        val frequency =
+            try {
+                InvoiceGenerationFrequency.valueOf(
+                    request.frequency
+                        .trim()
+                        .uppercase(),
+                )
+            } catch (_: IllegalArgumentException) {
+                throw ValidationException(
+                    message =
+                        "Invalid invoice generation frequency.",
+                )
+            }
+
+        val periodFrom =
+            parseDate(
+                request.periodFrom,
+                "periodFrom",
+            )
+
+        val periodTo =
+            parseDate(
+                request.periodTo,
+                "periodTo",
+            )
+
+        if (
+            periodTo.isBefore(
+                periodFrom,
+            )
+        ) {
+            throw ValidationException(
+                message =
+                    "Invoice period is invalid.",
+            )
+        }
+
+        return generationService.readiness(
+            companyId = companyId,
+            frequency = frequency,
+            periodFrom = periodFrom,
+            periodTo = periodTo,
+        )
+    }
+
     suspend fun generate(
         companyId: UUID,
         employeeId: UUID,

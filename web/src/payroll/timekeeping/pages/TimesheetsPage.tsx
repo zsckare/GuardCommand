@@ -1,4 +1,3 @@
-import { DatePicker } from '@/components/ui/DatePicker'
 import {
     useMemo,
     useState,
@@ -12,6 +11,10 @@ import {
 import {
     useBranches,
 } from '../../../branches/hooks/useBranches'
+
+import {
+    DatePicker,
+} from '../../../components/ui/DatePicker'
 
 import {
     useTimekeeping,
@@ -72,6 +75,11 @@ export function TimesheetsPage() {
     ] = useState('')
 
     const [
+        exceptionsOnly,
+        setExceptionsOnly,
+    ] = useState(false)
+
+    const [
         adjustment,
         setAdjustment,
     ] =
@@ -92,6 +100,21 @@ export function TimesheetsPage() {
 
     const data =
         timekeepingQuery.data
+
+    const visibleRows =
+        useMemo(
+            () =>
+                exceptionsOnly
+                    ? (data?.shifts ?? []).filter(
+                        (row) =>
+                            row.exceptions.length > 0,
+                    )
+                    : (data?.shifts ?? []),
+            [
+                data?.shifts,
+                exceptionsOnly,
+            ],
+        )
 
     return (
         <section className="mx-auto max-w-[1600px] space-y-6">
@@ -120,6 +143,12 @@ export function TimesheetsPage() {
                 }
                 onBranchChange={
                     setBranchId
+                }
+                exceptionsOnly={
+                    exceptionsOnly
+                }
+                onExceptionsOnlyChange={
+                    setExceptionsOnly
                 }
                 onCurrentWeek={() => {
                     const week =
@@ -188,14 +217,16 @@ export function TimesheetsPage() {
                 {!timekeepingQuery.isLoading &&
                     !timekeepingQuery.isError &&
                     data &&
-                    data.shifts.length === 0 && (
+                    visibleRows.length === 0 && (
                         <div className="px-6 py-16 text-center">
                             <p className="text-sm font-semibold text-gray-900">
                                 No time records
                             </p>
 
                             <p className="mt-1 text-sm text-gray-500">
-                                No published assigned Shifts were found for this period.
+                                {exceptionsOnly
+                                    ? 'No timekeeping exceptions were found for this period.'
+                                    : 'No published assigned Shifts were found for this period.'}
                             </p>
                         </div>
                     )}
@@ -203,10 +234,10 @@ export function TimesheetsPage() {
                 {!timekeepingQuery.isLoading &&
                     !timekeepingQuery.isError &&
                     data &&
-                    data.shifts.length > 0 && (
+                    visibleRows.length > 0 && (
                         <TimesheetTable
                             rows={
-                                data.shifts
+                                visibleRows
                             }
                             canAdjustPayroll={
                                 canAdjustPayroll
@@ -256,6 +287,8 @@ function FiltersCard({
     onFromChange,
     onToChange,
     onBranchChange,
+    exceptionsOnly,
+    onExceptionsOnlyChange,
     onCurrentWeek,
 }: {
     from: string
@@ -271,19 +304,25 @@ function FiltersCard({
         (value: string) => void
     onBranchChange:
         (value: string) => void
+    exceptionsOnly: boolean
+    onExceptionsOnlyChange:
+        (value: boolean) => void
     onCurrentWeek:
         () => void
 }) {
     return (
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-xs">
-            <div className="grid gap-4 md:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-5">
                 <FilterField
                     label="From"
                 >
                     <DatePicker
                         value={from}
                         max={to}
-                        onChange={onFromChange}
+                        onChange={
+                            onFromChange
+                        }
+                        ariaLabel="Timesheet start date"
                     />
                 </FilterField>
 
@@ -293,7 +332,10 @@ function FiltersCard({
                     <DatePicker
                         value={to}
                         min={from}
-                        onChange={onToChange}
+                        onChange={
+                            onToChange
+                        }
+                        ariaLabel="Timesheet end date"
                     />
                 </FilterField>
 
@@ -337,6 +379,26 @@ function FiltersCard({
                         )}
                     </select>
                 </FilterField>
+
+                <div className="flex items-end">
+                    <label className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-700 shadow-xs">
+                        <input
+                            type="checkbox"
+                            checked={
+                                exceptionsOnly
+                            }
+                            onChange={(
+                                event,
+                            ) =>
+                                onExceptionsOnlyChange(
+                                    event.target.checked,
+                                )
+                            }
+                            className="size-4 rounded border-gray-300"
+                        />
+                        Exceptions only
+                    </label>
+                </div>
 
                 <div className="flex items-end">
                     <button
@@ -386,6 +448,9 @@ function SummaryCards({
         adjusted: number
         billingPending: number
         billingAdjusted: number
+        exceptionShifts: number
+        blockingPayrollExceptions: number
+        blockingBillingExceptions: number
     }
 }) {
     /*
@@ -395,9 +460,7 @@ function SummaryCards({
      * excluded here.
      */
     const needsAttention =
-        summary.missingAttendance +
-        summary.payrollPending +
-        summary.billingPending
+        summary.exceptionShifts
 
     const cards = [
         {
@@ -743,6 +806,22 @@ function TimesheetRow({
                             row.billingStatus
                         }
                     />
+
+                    {row.exceptions.map(
+                        (exception) => (
+                            <ExceptionBadge
+                                key={
+                                    exception.code
+                                }
+                                label={
+                                    exception.label
+                                }
+                                severity={
+                                    exception.severity
+                                }
+                            />
+                        ),
+                    )}
                 </div>
             </TableCell>
 
@@ -1035,6 +1114,32 @@ function BillingStatusBadge({
                 config.classes
             }
         />
+    )
+}
+
+function ExceptionBadge({
+    label,
+    severity,
+}: {
+    label: string
+    severity:
+        | 'INFO'
+        | 'WARNING'
+        | 'CRITICAL'
+}) {
+    const classes =
+        severity === 'CRITICAL'
+            ? 'border-red-200 bg-red-50 text-red-700'
+            : severity === 'WARNING'
+                ? 'border-amber-200 bg-amber-50 text-amber-700'
+                : 'border-blue-200 bg-blue-50 text-blue-700'
+
+    return (
+        <span
+            className={`inline-flex rounded-full border px-2 py-1 text-[11px] font-semibold ${classes}`}
+        >
+            {label}
+        </span>
     )
 }
 

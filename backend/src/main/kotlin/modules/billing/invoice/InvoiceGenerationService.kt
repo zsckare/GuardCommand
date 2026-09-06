@@ -48,6 +48,237 @@ class InvoiceGenerationService(
         CompanyBillingSettingsRepository(),
 ) {
 
+    /**
+     * Read-only preflight for Invoice Generation.
+     *
+     * This intentionally uses the same generation repository and Contract
+     * frequency selection as the real generator, but does not create an
+     * Invoice Run or mark any Shift Hours period as processed.
+     */
+    suspend fun readiness(
+        companyId: UUID,
+        frequency: InvoiceGenerationFrequency,
+        periodFrom: LocalDate,
+        periodTo: LocalDate,
+    ): BillingReadinessResponse {
+        require(!periodTo.isBefore(periodFrom)) {
+            "periodTo cannot be before periodFrom."
+        }
+
+        val clients =
+            generationRepository
+                .findEligibleClients(
+                    companyId = companyId,
+                    frequency = frequency,
+                )
+
+        val issues =
+            mutableListOf<
+                    BillingReadinessIssueResponse
+                    >()
+
+        var billableShiftCount = 0
+        var additionalItemCount = 0
+
+        clients.forEach { eligible ->
+            val shifts =
+                generationRepository
+                    .findBillableShifts(
+                        companyId = companyId,
+                        clientId =
+                            eligible.clientId,
+                        periodFrom = periodFrom,
+                        periodTo = periodTo,
+                    )
+
+            val additionalItems =
+                generationRepository
+                    .findAdditionalItems(
+                        companyId = companyId,
+                        contractVersionId =
+                            eligible.contractVersionId,
+                    )
+
+            billableShiftCount +=
+                shifts.size
+
+            additionalItemCount +=
+                additionalItems.size
+
+            shifts.forEach { shift ->
+                val location =
+                    shift.location
+
+                if (
+                    location.billRate ==
+                    null
+                ) {
+                    issues +=
+                        BillingReadinessIssueResponse(
+                            code = "MISSING_BILL_RATE",
+                            severity = "BLOCKING",
+                            message =
+                                "${location.locationName} has billable labor but no Bill Rate.",
+                            clientId =
+                                eligible.clientId.toString(),
+                            clientName =
+                                eligible.clientName,
+                            locationId =
+                                location.locationId.toString(),
+                            locationName =
+                                location.locationName,
+                            shiftId =
+                                shift.shiftId.toString(),
+                        )
+                }
+
+                if (
+                    shift.billingClockInUtc ==
+                    null ||
+                    shift.billingClockOutUtc ==
+                    null
+                ) {
+                    issues +=
+                        BillingReadinessIssueResponse(
+                            code = "BILLING_CLOCK_FALLBACK",
+                            severity = "WARNING",
+                            message =
+                                "${location.locationName} Shift ${shift.shiftDate} has incomplete Billing clock timestamps. Persisted BILLING period boundaries will be used.",
+                            clientId =
+                                eligible.clientId.toString(),
+                            clientName =
+                                eligible.clientName,
+                            locationId =
+                                location.locationId.toString(),
+                            locationName =
+                                location.locationName,
+                            shiftId =
+                                shift.shiftId.toString(),
+                        )
+                }
+
+                val totalHours =
+                    shift.regularHours +
+                            shift.overtimeHours +
+                            shift.doubleTimeHours +
+                            shift.holidayHours
+
+                if (
+                    totalHours >
+                    BigDecimal("16")
+                ) {
+                    issues +=
+                        BillingReadinessIssueResponse(
+                            code = "UNUSUALLY_LONG_BILLABLE_SHIFT",
+                            severity = "WARNING",
+                            message =
+                                "${location.locationName} has ${totalHours.setScale(2, java.math.RoundingMode.HALF_UP)} billable hours on ${shift.shiftDate}.",
+                            clientId =
+                                eligible.clientId.toString(),
+                            clientName =
+                                eligible.clientName,
+                            locationId =
+                                location.locationId.toString(),
+                            locationName =
+                                location.locationName,
+                            shiftId =
+                                shift.shiftId.toString(),
+                        )
+                }
+            }
+
+            additionalItems
+                .filter {
+                    it.quantity < 0 ||
+                            it.unitPrice <
+                            BigDecimal.ZERO
+                }
+                .forEach { item ->
+                    issues +=
+                        BillingReadinessIssueResponse(
+                            code = "INVALID_ADDITIONAL_ITEM",
+                            severity = "BLOCKING",
+                            message =
+                                "${item.itemName} has an invalid quantity or unit price.",
+                            clientId =
+                                eligible.clientId.toString(),
+                            clientName =
+                                eligible.clientName,
+                            locationId =
+                                item.locationId.toString(),
+                            locationName =
+                                item.locationName,
+                        )
+                }
+        }
+
+        if (
+            clients.isEmpty()
+        ) {
+            issues +=
+                BillingReadinessIssueResponse(
+                    code = "NO_ELIGIBLE_CONTRACTS",
+                    severity = "BLOCKING",
+                    message =
+                        "No active Contract Version matches the selected Invoice frequency.",
+                )
+        } else if (
+            billableShiftCount == 0 &&
+            additionalItemCount == 0
+        ) {
+            issues +=
+                BillingReadinessIssueResponse(
+                    code = "NO_BILLABLE_INPUT",
+                    severity = "BLOCKING",
+                    message =
+                        "No unprocessed BILLING hours or Contract Additional Items are available for this period.",
+                )
+        }
+
+        val uniqueIssues =
+            issues.distinctBy {
+                listOf(
+                    it.code,
+                    it.clientId,
+                    it.locationId,
+                    it.shiftId,
+                    it.message,
+                )
+            }
+
+        return BillingReadinessResponse(
+            frequency =
+                frequency.name,
+            periodFrom =
+                periodFrom.toString(),
+            periodTo =
+                periodTo.toString(),
+            ready =
+                uniqueIssues.none {
+                    it.severity ==
+                            "BLOCKING"
+                },
+            eligibleClients =
+                clients.size,
+            billableShifts =
+                billableShiftCount,
+            additionalItems =
+                additionalItemCount,
+            blockingIssues =
+                uniqueIssues.count {
+                    it.severity ==
+                            "BLOCKING"
+                },
+            warnings =
+                uniqueIssues.count {
+                    it.severity ==
+                            "WARNING"
+                },
+            issues =
+                uniqueIssues,
+        )
+    }
+
     suspend fun generate(
         companyId: UUID,
         createdByEmployeeId: UUID,

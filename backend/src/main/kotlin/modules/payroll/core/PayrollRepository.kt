@@ -219,14 +219,52 @@ class PayrollRepository {
             statement.executeQuery().use { if (it.next()) throw IllegalArgumentException("An active Payroll Run already exists for this period.") }
         }
 
-        val sourceRows = loadEligibleSources(connection, companyId, period)
-        if (sourceRows.isEmpty()) throw IllegalArgumentException("No completed, unprocessed Payroll hours exist for this period.")
+        val sourceRows =
+            loadEligibleSources(
+                connection,
+                companyId,
+                period,
+            )
+
+        val salaryEmployees =
+            loadSalaryEmployees(
+                connection,
+                companyId,
+                period,
+            )
+
+        if (
+            sourceRows.isEmpty() &&
+            salaryEmployees.isEmpty()
+        ) {
+            throw IllegalArgumentException(
+                "No completed, unprocessed Payroll hours or eligible Salary employees exist for this period.",
+            )
+        }
 
         // A missing historical rate must stop generation rather than silently
         // applying the employee's current rate to historical hours.
-        val missingRate = sourceRows.firstOrNull { it.payRateId == null || it.hourlyRate == null }
+        val missingRate =
+            sourceRows.firstOrNull {
+                it.payRateId == null ||
+                        it.payType == null ||
+                        (
+                                it.payType == "HOURLY" &&
+                                        it.hourlyRate == null
+                                ) ||
+                        (
+                                it.payType == "SALARY" &&
+                                        (
+                                                it.salaryAmount == null ||
+                                                        it.payFrequency == null
+                                                )
+                                )
+            }
+
         if (missingRate != null) {
-            throw IllegalArgumentException("Employee ${missingRate.employeeName} has no effective hourly Pay Rate for ${missingRate.localWorkDate}.")
+            throw IllegalArgumentException(
+                "Employee ${missingRate.employeeName} has no complete effective Pay Rate for ${missingRate.localWorkDate}.",
+            )
         }
 
         val runId = UUID.randomUUID()
@@ -247,17 +285,129 @@ class PayrollRepository {
         sourceRows.groupBy { it.employeeId }.forEach { (employeeId, employeeSources) ->
             val employeeRunId = UUID.randomUUID()
             val latestSource = employeeSources.maxBy { it.localWorkDate }
+
+            val payRateIds =
+                employeeSources
+                    .mapNotNull { it.payRateId }
+                    .distinct()
+
+            val payTypes =
+                employeeSources
+                    .mapNotNull { it.payType }
+                    .distinct()
+
+            if (
+                payRateIds.size != 1 ||
+                payTypes.size != 1
+            ) {
+                throw IllegalArgumentException(
+                    "Employee ${latestSource.employeeName} changes Pay Rate inside this Payroll Period. Split the period or align the effective rate dates before generating Payroll.",
+                )
+            }
+
+            val payType =
+                requireNotNull(
+                    latestSource.payType,
+                )
+
             val regularHours = employeeSources.sumOf { it.regularHours }.hours()
             val otHours = employeeSources.sumOf { it.overtimeHours }.hours()
             val dblHours = employeeSources.sumOf { it.doubleTimeHours }.hours()
             val holidayHours = employeeSources.sumOf { it.holidayHours }.hours()
-            val regularAmount = employeeSources.sumOf { it.regularHours * it.hourlyRate!! }.money()
-            val overtimeAmount = employeeSources.sumOf { it.overtimeHours * it.hourlyRate!! * BigDecimal("1.5") }.money()
-            val doubleTimeAmount = employeeSources.sumOf { it.doubleTimeHours * it.hourlyRate!! * BigDecimal("2.0") }.money()
-            // Holiday is treated as an additive straight-time earning because
-            // Shift Hours Calculation may classify Holiday alongside REGULAR/OT.
-            val holidayAmount = employeeSources.sumOf { it.holidayHours * it.hourlyRate!! }.money()
-            val gross = (regularAmount + overtimeAmount + doubleTimeAmount + holidayAmount).money()
+
+            val regularAmount: BigDecimal
+            val overtimeAmount: BigDecimal
+            val doubleTimeAmount: BigDecimal
+            val holidayAmount: BigDecimal
+
+            when (payType) {
+                "HOURLY" -> {
+                    regularAmount =
+                        employeeSources
+                            .sumOf {
+                                it.regularHours *
+                                        requireNotNull(
+                                            it.hourlyRate,
+                                        )
+                            }
+                            .money()
+
+                    overtimeAmount =
+                        employeeSources
+                            .sumOf {
+                                it.overtimeHours *
+                                        requireNotNull(
+                                            it.hourlyRate,
+                                        ) *
+                                        BigDecimal("1.5")
+                            }
+                            .money()
+
+                    doubleTimeAmount =
+                        employeeSources
+                            .sumOf {
+                                it.doubleTimeHours *
+                                        requireNotNull(
+                                            it.hourlyRate,
+                                        ) *
+                                        BigDecimal("2.0")
+                            }
+                            .money()
+
+                    // Holiday is additive straight-time earning for hourly
+                    // employees because classification may coexist with REG/OT.
+                    holidayAmount =
+                        employeeSources
+                            .sumOf {
+                                it.holidayHours *
+                                        requireNotNull(
+                                            it.hourlyRate,
+                                        )
+                            }
+                            .money()
+                }
+
+                "SALARY" -> {
+                    val payFrequency =
+                        requireNotNull(
+                            latestSource.payFrequency,
+                        )
+
+                    if (
+                        payFrequency !=
+                        period.frequency
+                    ) {
+                        throw IllegalArgumentException(
+                            "Employee ${latestSource.employeeName} Salary frequency ($payFrequency) does not match Payroll Period frequency (${period.frequency}).",
+                        )
+                    }
+
+                    regularAmount =
+                        requireNotNull(
+                            latestSource.salaryAmount,
+                        ).money()
+
+                    overtimeAmount =
+                        BigDecimal.ZERO.money()
+                    doubleTimeAmount =
+                        BigDecimal.ZERO.money()
+                    holidayAmount =
+                        BigDecimal.ZERO.money()
+                }
+
+                else ->
+                    throw IllegalArgumentException(
+                        "Unsupported Pay Type $payType.",
+                    )
+            }
+
+            val gross =
+                (
+                        regularAmount +
+                                overtimeAmount +
+                                doubleTimeAmount +
+                                holidayAmount
+                        ).money()
 
             connection.prepareStatement(
                 """
@@ -269,7 +419,7 @@ class PayrollRepository {
                     regular_hours, overtime_hours, double_time_hours, holiday_hours,
                     regular_amount, overtime_amount, double_time_amount, holiday_amount,
                     gross_pay
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'HOURLY', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
             ).use { statement ->
                 statement.setObject(1, employeeRunId)
@@ -279,16 +429,19 @@ class PayrollRepository {
                 statement.setString(5, latestSource.employeeNumber)
                 statement.setString(6, latestSource.employeeName)
                 statement.setObject(7, latestSource.payRateId)
-                statement.setBigDecimal(8, latestSource.hourlyRate)
-                statement.setBigDecimal(9, regularHours)
-                statement.setBigDecimal(10, otHours)
-                statement.setBigDecimal(11, dblHours)
-                statement.setBigDecimal(12, holidayHours)
-                statement.setBigDecimal(13, regularAmount)
-                statement.setBigDecimal(14, overtimeAmount)
-                statement.setBigDecimal(15, doubleTimeAmount)
-                statement.setBigDecimal(16, holidayAmount)
-                statement.setBigDecimal(17, gross)
+                statement.setString(8, payType)
+                statement.setBigDecimal(9, latestSource.hourlyRate)
+                statement.setBigDecimal(10, latestSource.salaryAmount)
+                statement.setString(11, latestSource.payFrequency)
+                statement.setBigDecimal(12, regularHours)
+                statement.setBigDecimal(13, otHours)
+                statement.setBigDecimal(14, dblHours)
+                statement.setBigDecimal(15, holidayHours)
+                statement.setBigDecimal(16, regularAmount)
+                statement.setBigDecimal(17, overtimeAmount)
+                statement.setBigDecimal(18, doubleTimeAmount)
+                statement.setBigDecimal(19, holidayAmount)
+                statement.setBigDecimal(20, gross)
                 statement.executeUpdate()
             }
 
@@ -298,10 +451,11 @@ class PayrollRepository {
                     INSERT INTO payroll_run_hour_sources (
                         id, company_id, payroll_run_employee_id,
                         shift_hours_calculation_period_id, shift_id,
-                        pay_rate_id, hourly_rate_snapshot,
+                        pay_rate_id, pay_type_snapshot, hourly_rate_snapshot,
+                        salary_amount_snapshot, pay_frequency_snapshot,
                         period_start_utc, period_end_utc,
                         regular_hours, overtime_hours, double_time_hours, holiday_hours
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """.trimIndent(),
                 ).use { statement ->
                     statement.setObject(1, UUID.randomUUID())
@@ -310,17 +464,108 @@ class PayrollRepository {
                     statement.setObject(4, source.periodId)
                     statement.setObject(5, source.shiftId)
                     statement.setObject(6, source.payRateId)
-                    statement.setBigDecimal(7, source.hourlyRate)
-                    statement.setObject(8, source.startUtc)
-                    statement.setObject(9, source.endUtc)
-                    statement.setBigDecimal(10, source.regularHours)
-                    statement.setBigDecimal(11, source.overtimeHours)
-                    statement.setBigDecimal(12, source.doubleTimeHours)
-                    statement.setBigDecimal(13, source.holidayHours)
+                    statement.setString(7, source.payType)
+                    statement.setBigDecimal(8, source.hourlyRate)
+                    statement.setBigDecimal(9, source.salaryAmount)
+                    statement.setString(10, source.payFrequency)
+                    statement.setObject(11, source.startUtc)
+                    statement.setObject(12, source.endUtc)
+                    statement.setBigDecimal(13, source.regularHours)
+                    statement.setBigDecimal(14, source.overtimeHours)
+                    statement.setBigDecimal(15, source.doubleTimeHours)
+                    statement.setBigDecimal(16, source.holidayHours)
                     statement.executeUpdate()
                 }
             }
         }
+
+        val employeesAlreadyAdded =
+            sourceRows
+                .map { it.employeeId }
+                .toSet()
+
+        salaryEmployees
+            .filter {
+                it.employeeId !in
+                        employeesAlreadyAdded
+            }
+            .forEach { salaryEmployee ->
+                if (
+                    salaryEmployee.payFrequency !=
+                    period.frequency
+                ) {
+                    throw IllegalArgumentException(
+                        "Employee ${salaryEmployee.employeeName} Salary frequency (${salaryEmployee.payFrequency}) does not match Payroll Period frequency (${period.frequency}).",
+                    )
+                }
+
+                val employeeRunId =
+                    UUID.randomUUID()
+
+                val salaryAmount =
+                    salaryEmployee.salaryAmount
+                        .money()
+
+                connection.prepareStatement(
+                    """
+                    INSERT INTO payroll_run_employees (
+                        id, company_id, payroll_run_id, employee_id,
+                        employee_number_snapshot, employee_name_snapshot,
+                        pay_rate_id, pay_type_snapshot, hourly_rate_snapshot,
+                        salary_amount_snapshot, pay_frequency_snapshot,
+                        regular_hours, overtime_hours, double_time_hours, holiday_hours,
+                        regular_amount, overtime_amount, double_time_amount, holiday_amount,
+                        gross_pay
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'SALARY', NULL, ?, ?, 0, 0, 0, 0, ?, 0, 0, 0, ?)
+                    """.trimIndent(),
+                ).use { statement ->
+                    statement.setObject(
+                        1,
+                        employeeRunId,
+                    )
+                    statement.setObject(
+                        2,
+                        companyId,
+                    )
+                    statement.setObject(
+                        3,
+                        runId,
+                    )
+                    statement.setObject(
+                        4,
+                        salaryEmployee.employeeId,
+                    )
+                    statement.setString(
+                        5,
+                        salaryEmployee.employeeNumber,
+                    )
+                    statement.setString(
+                        6,
+                        salaryEmployee.employeeName,
+                    )
+                    statement.setObject(
+                        7,
+                        salaryEmployee.payRateId,
+                    )
+                    statement.setBigDecimal(
+                        8,
+                        salaryAmount,
+                    )
+                    statement.setString(
+                        9,
+                        salaryEmployee.payFrequency,
+                    )
+                    statement.setBigDecimal(
+                        10,
+                        salaryAmount,
+                    )
+                    statement.setBigDecimal(
+                        11,
+                        salaryAmount,
+                    )
+                    statement.executeUpdate()
+                }
+            }
 
         connection.prepareStatement("UPDATE payroll_periods SET status = 'PROCESSING', updated_at = NOW() WHERE id = ?").use {
             it.setObject(1, payrollPeriodId)
@@ -328,6 +573,418 @@ class PayrollRepository {
         }
 
         findRunDetail(connection, companyId, runId)!!
+    }
+
+    suspend fun readiness(
+        companyId: UUID,
+        payrollPeriodId: UUID,
+    ): PayrollReadinessResponse = dbQuery {
+        val connection =
+            currentConnection()
+
+        val period =
+            findPeriod(
+                connection,
+                companyId,
+                payrollPeriodId,
+            ) ?: throw IllegalArgumentException(
+                "Payroll period not found.",
+            )
+
+        val sourceRows =
+            loadEligibleSources(
+                connection,
+                companyId,
+                period,
+            )
+
+        val salaryEmployees =
+            loadSalaryEmployees(
+                connection,
+                companyId,
+                period,
+            )
+
+        val issues =
+            mutableListOf<
+                    PayrollReadinessIssueResponse
+                    >()
+
+        if (
+            sourceRows.isEmpty() &&
+            salaryEmployees.isEmpty()
+        ) {
+            issues +=
+                PayrollReadinessIssueResponse(
+                    code = "NO_PAYROLL_INPUT",
+                    severity = "BLOCKING",
+                    message =
+                        "No completed, unprocessed Payroll hours or eligible Salary employees exist for this period.",
+                )
+        }
+
+        salaryEmployees
+            .filter {
+                it.payFrequency !=
+                        period.frequency
+            }
+            .forEach { employee ->
+                issues +=
+                    PayrollReadinessIssueResponse(
+                        code = "SALARY_FREQUENCY_MISMATCH",
+                        severity = "BLOCKING",
+                        message =
+                            "${employee.employeeName} Salary frequency (${employee.payFrequency}) does not match Payroll Period frequency (${period.frequency}).",
+                        employeeId =
+                            employee.employeeId.toString(),
+                        employeeName =
+                            employee.employeeName,
+                    )
+            }
+
+        sourceRows.forEach { source ->
+            when {
+                source.payRateId == null ||
+                        source.payType == null ->
+                    issues +=
+                        PayrollReadinessIssueResponse(
+                            code = "MISSING_PAY_RATE",
+                            severity = "BLOCKING",
+                            message =
+                                "${source.employeeName} has no effective Pay Rate for ${source.localWorkDate}.",
+                            employeeId =
+                                source.employeeId.toString(),
+                            employeeName =
+                                source.employeeName,
+                            shiftId =
+                                source.shiftId.toString(),
+                            workDate =
+                                source.localWorkDate.toString(),
+                        )
+
+                source.payType == "HOURLY" &&
+                        source.hourlyRate == null ->
+                    issues +=
+                        PayrollReadinessIssueResponse(
+                            code = "MISSING_HOURLY_RATE",
+                            severity = "BLOCKING",
+                            message =
+                                "${source.employeeName} is HOURLY but has no hourly rate for ${source.localWorkDate}.",
+                            employeeId =
+                                source.employeeId.toString(),
+                            employeeName =
+                                source.employeeName,
+                            shiftId =
+                                source.shiftId.toString(),
+                            workDate =
+                                source.localWorkDate.toString(),
+                        )
+
+                source.payType == "SALARY" &&
+                        (
+                                source.salaryAmount == null ||
+                                        source.payFrequency == null
+                                ) ->
+                    issues +=
+                        PayrollReadinessIssueResponse(
+                            code = "INCOMPLETE_SALARY_RATE",
+                            severity = "BLOCKING",
+                            message =
+                                "${source.employeeName} has an incomplete Salary Pay Rate for ${source.localWorkDate}.",
+                            employeeId =
+                                source.employeeId.toString(),
+                            employeeName =
+                                source.employeeName,
+                            shiftId =
+                                source.shiftId.toString(),
+                            workDate =
+                                source.localWorkDate.toString(),
+                        )
+
+                source.payType == "SALARY" &&
+                        source.payFrequency !=
+                        period.frequency ->
+                    issues +=
+                        PayrollReadinessIssueResponse(
+                            code = "SALARY_FREQUENCY_MISMATCH",
+                            severity = "BLOCKING",
+                            message =
+                                "${source.employeeName} Salary frequency (${source.payFrequency}) does not match Payroll Period frequency (${period.frequency}).",
+                            employeeId =
+                                source.employeeId.toString(),
+                            employeeName =
+                                source.employeeName,
+                            workDate =
+                                source.localWorkDate.toString(),
+                        )
+            }
+        }
+
+        sourceRows
+            .groupBy { it.employeeId }
+            .forEach { (_, employeeRows) ->
+                val rates =
+                    employeeRows
+                        .mapNotNull { it.payRateId }
+                        .distinct()
+
+                val types =
+                    employeeRows
+                        .mapNotNull { it.payType }
+                        .distinct()
+
+                if (
+                    rates.size > 1 ||
+                    types.size > 1
+                ) {
+                    val sample =
+                        employeeRows.first()
+
+                    issues +=
+                        PayrollReadinessIssueResponse(
+                            code = "PAY_RATE_CHANGES_IN_PERIOD",
+                            severity = "BLOCKING",
+                            message =
+                                "${sample.employeeName} changes Pay Rate inside this Payroll Period. Split the period or align effective dates.",
+                            employeeId =
+                                sample.employeeId.toString(),
+                            employeeName =
+                                sample.employeeName,
+                        )
+                }
+            }
+
+        connection.prepareStatement(
+            """
+            SELECT
+                s.id AS shift_id,
+                e.id AS employee_id,
+                CONCAT(e.first_name, ' ', e.last_name) AS employee_name,
+                s.start_local_datetime::date AS work_date,
+                s.employee_clockin_utc,
+                s.employee_clockout_utc,
+                s.payroll_clockin_utc,
+                s.payroll_clockout_utc,
+                EXTRACT(
+                    EPOCH FROM (
+                        s.employee_clockout_utc -
+                        s.employee_clockin_utc
+                    )
+                ) / 3600.0 AS actual_hours
+            FROM shifts s
+            JOIN employees e
+              ON e.id = s.employee_id
+            JOIN locations l
+              ON l.id = s.location_id
+            WHERE s.company_id = ?
+              AND s.employee_id IS NOT NULL
+              AND s.publication_status = 'PUBLISHED'
+              AND s.lifecycle_status <> 'CANCELLED'
+              AND s.start_local_datetime::date BETWEEN ? AND ?
+              AND s.end_local_datetime <=
+                  (
+                      NOW() AT TIME ZONE
+                      COALESCE(
+                          NULLIF(l.timezone, ''),
+                          'UTC'
+                      )
+                  )
+              AND (
+                  s.employee_clockin_utc IS NULL OR
+                  s.employee_clockout_utc IS NULL OR
+                  s.payroll_clockin_utc IS NULL OR
+                  s.payroll_clockout_utc IS NULL OR
+                  (
+                      s.employee_clockin_utc IS NOT NULL AND
+                      s.employee_clockout_utc IS NOT NULL AND
+                      s.employee_clockout_utc -
+                      s.employee_clockin_utc >
+                      INTERVAL '16 hours'
+                  )
+              )
+            ORDER BY s.start_local_datetime
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(
+                1,
+                companyId,
+            )
+            statement.setObject(
+                2,
+                LocalDate.parse(
+                    period.startDate,
+                ),
+            )
+            statement.setObject(
+                3,
+                LocalDate.parse(
+                    period.endDate,
+                ),
+            )
+
+            statement.executeQuery().use { result ->
+                while (result.next()) {
+                    val employeeId =
+                        result.getObject(
+                            "employee_id",
+                            UUID::class.java,
+                        )
+                    val employeeName =
+                        result.getString(
+                            "employee_name",
+                        )
+                    val shiftId =
+                        result.getObject(
+                            "shift_id",
+                            UUID::class.java,
+                        )
+                    val workDate =
+                        result.getObject(
+                            "work_date",
+                            LocalDate::class.java,
+                        )
+
+                    if (
+                        result.getObject(
+                            "employee_clockin_utc",
+                        ) == null
+                    ) {
+                        issues +=
+                            PayrollReadinessIssueResponse(
+                                code = "MISSING_CLOCK_IN",
+                                severity = "BLOCKING",
+                                message =
+                                    "$employeeName is missing Clock In for $workDate.",
+                                employeeId =
+                                    employeeId.toString(),
+                                employeeName =
+                                    employeeName,
+                                shiftId =
+                                    shiftId.toString(),
+                                workDate =
+                                    workDate.toString(),
+                            )
+                    } else if (
+                        result.getObject(
+                            "employee_clockout_utc",
+                        ) == null
+                    ) {
+                        issues +=
+                            PayrollReadinessIssueResponse(
+                                code = "MISSING_CLOCK_OUT",
+                                severity = "BLOCKING",
+                                message =
+                                    "$employeeName is missing Clock Out for $workDate.",
+                                employeeId =
+                                    employeeId.toString(),
+                                employeeName =
+                                    employeeName,
+                                shiftId =
+                                    shiftId.toString(),
+                                workDate =
+                                    workDate.toString(),
+                            )
+                    } else if (
+                        result.getObject(
+                            "payroll_clockin_utc",
+                        ) == null ||
+                        result.getObject(
+                            "payroll_clockout_utc",
+                        ) == null
+                    ) {
+                        issues +=
+                            PayrollReadinessIssueResponse(
+                                code = "PAYROLL_TIME_PENDING",
+                                severity = "BLOCKING",
+                                message =
+                                    "$employeeName has incomplete Payroll time for $workDate.",
+                                employeeId =
+                                    employeeId.toString(),
+                                employeeName =
+                                    employeeName,
+                                shiftId =
+                                    shiftId.toString(),
+                                workDate =
+                                    workDate.toString(),
+                            )
+                    }
+
+                    val actualHours =
+                        result.getBigDecimal(
+                            "actual_hours",
+                        )
+
+                    if (
+                        actualHours != null &&
+                        actualHours >
+                        BigDecimal("16")
+                    ) {
+                        issues +=
+                            PayrollReadinessIssueResponse(
+                                code = "UNUSUALLY_LONG_SHIFT",
+                                severity = "WARNING",
+                                message =
+                                    "$employeeName has an unusually long Shift (${actualHours.setScale(2, RoundingMode.HALF_UP)} hours) on $workDate.",
+                                employeeId =
+                                    employeeId.toString(),
+                                employeeName =
+                                    employeeName,
+                                shiftId =
+                                    shiftId.toString(),
+                                workDate =
+                                    workDate.toString(),
+                            )
+                    }
+                }
+            }
+        }
+
+        val uniqueIssues =
+            issues.distinctBy {
+                listOf(
+                    it.code,
+                    it.employeeId,
+                    it.shiftId,
+                    it.workDate,
+                )
+            }
+
+        PayrollReadinessResponse(
+            payrollPeriodId =
+                payrollPeriodId.toString(),
+            startDate =
+                period.startDate,
+            endDate =
+                period.endDate,
+            ready =
+                uniqueIssues.none {
+                    it.severity ==
+                            "BLOCKING"
+                },
+            sourcePeriods =
+                sourceRows.size,
+            employees =
+                (
+                        sourceRows
+                            .map { it.employeeId } +
+                                salaryEmployees
+                                    .map { it.employeeId }
+                        )
+                    .distinct()
+                    .size,
+            blockingIssues =
+                uniqueIssues.count {
+                    it.severity ==
+                            "BLOCKING"
+                },
+            warnings =
+                uniqueIssues.count {
+                    it.severity ==
+                            "WARNING"
+                },
+            issues =
+                uniqueIssues,
+        )
     }
 
     suspend fun findRun(companyId: UUID, runId: UUID): PayrollRunDetailResponse? = dbQuery {
@@ -521,7 +1178,10 @@ class PayrollRepository {
                 p.end_utc,
                 (p.start_utc AT TIME ZONE COALESCE(l.timezone, 'UTC'))::date AS local_work_date,
                 r.id AS pay_rate_id,
+                r.pay_type,
                 r.hourly_rate,
+                r.salary_amount,
+                r.pay_frequency,
                 COALESCE(MAX(CASE WHEN h.type IN ('REGULAR','BASE') THEN h.hours END), 0) AS regular_hours,
                 COALESCE(MAX(CASE WHEN h.type = 'OT' THEN h.hours END), 0) AS overtime_hours,
                 COALESCE(MAX(CASE WHEN h.type = 'DBL' THEN h.hours END), 0) AS double_time_hours,
@@ -537,7 +1197,6 @@ class PayrollRepository {
                 FROM employee_pay_rates pr
                 WHERE pr.company_id = c.company_id
                   AND pr.employee_id = c.employee_id
-                  AND pr.pay_type = 'HOURLY'
                   AND pr.effective_from <= (p.start_utc AT TIME ZONE COALESCE(l.timezone, 'UTC'))::date
                   AND (pr.effective_to IS NULL OR pr.effective_to >= (p.start_utc AT TIME ZONE COALESCE(l.timezone, 'UTC'))::date)
                 ORDER BY pr.effective_from DESC
@@ -551,7 +1210,8 @@ class PayrollRepository {
               AND (p.start_utc AT TIME ZONE COALESCE(l.timezone, 'UTC'))::date BETWEEN ? AND ?
               AND s.lifecycle_status <> 'CANCELLED'
             GROUP BY p.id, c.shift_id, c.employee_id, e.employee_number, e.first_name, e.last_name,
-                     p.start_utc, p.end_utc, l.timezone, r.id, r.hourly_rate
+                     p.start_utc, p.end_utc, l.timezone,
+                     r.id, r.pay_type, r.hourly_rate, r.salary_amount, r.pay_frequency
             ORDER BY c.employee_id, p.start_utc
             """.trimIndent(),
         ).use { statement ->
@@ -572,11 +1232,140 @@ class PayrollRepository {
                                 endUtc = result.getObject("end_utc", OffsetDateTime::class.java),
                                 localWorkDate = result.getObject("local_work_date", LocalDate::class.java),
                                 payRateId = result.getObject("pay_rate_id", UUID::class.java),
+                                payType = result.getString("pay_type"),
                                 hourlyRate = result.getBigDecimal("hourly_rate"),
+                                salaryAmount = result.getBigDecimal("salary_amount"),
+                                payFrequency = result.getString("pay_frequency"),
                                 regularHours = result.getBigDecimal("regular_hours") ?: BigDecimal.ZERO,
                                 overtimeHours = result.getBigDecimal("overtime_hours") ?: BigDecimal.ZERO,
                                 doubleTimeHours = result.getBigDecimal("double_time_hours") ?: BigDecimal.ZERO,
                                 holidayHours = result.getBigDecimal("holiday_hours") ?: BigDecimal.ZERO,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadSalaryEmployees(
+        connection: Connection,
+        companyId: UUID,
+        period: PayrollPeriodResponse,
+    ): List<SalaryEmployeeRow> {
+        return connection.prepareStatement(
+            """
+            SELECT
+                e.id AS employee_id,
+                e.employee_number,
+                CONCAT(
+                    e.first_name,
+                    ' ',
+                    e.last_name
+                ) AS employee_name,
+                start_rate.id AS start_rate_id,
+                start_rate.salary_amount,
+                start_rate.pay_frequency,
+                end_rate.id AS end_rate_id
+            FROM employees e
+            JOIN LATERAL (
+                SELECT pr.*
+                FROM employee_pay_rates pr
+                WHERE pr.company_id = e.company_id
+                  AND pr.employee_id = e.id
+                  AND pr.pay_type = 'SALARY'
+                  AND pr.effective_from <= ?
+                  AND (
+                      pr.effective_to IS NULL OR
+                      pr.effective_to >= ?
+                  )
+                ORDER BY pr.effective_from DESC
+                LIMIT 1
+            ) start_rate ON TRUE
+            JOIN LATERAL (
+                SELECT pr.*
+                FROM employee_pay_rates pr
+                WHERE pr.company_id = e.company_id
+                  AND pr.employee_id = e.id
+                  AND pr.pay_type = 'SALARY'
+                  AND pr.effective_from <= ?
+                  AND (
+                      pr.effective_to IS NULL OR
+                      pr.effective_to >= ?
+                  )
+                ORDER BY pr.effective_from DESC
+                LIMIT 1
+            ) end_rate ON TRUE
+            WHERE e.company_id = ?
+              AND e.status = 'ACTIVE'
+              AND e.is_deleted = FALSE
+              AND start_rate.id = end_rate.id
+            ORDER BY e.first_name, e.last_name
+            """.trimIndent(),
+        ).use { statement ->
+            val startDate =
+                LocalDate.parse(
+                    period.startDate,
+                )
+            val endDate =
+                LocalDate.parse(
+                    period.endDate,
+                )
+
+            statement.setObject(
+                1,
+                startDate,
+            )
+            statement.setObject(
+                2,
+                startDate,
+            )
+            statement.setObject(
+                3,
+                endDate,
+            )
+            statement.setObject(
+                4,
+                endDate,
+            )
+            statement.setObject(
+                5,
+                companyId,
+            )
+
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (
+                        result.next()
+                    ) {
+                        add(
+                            SalaryEmployeeRow(
+                                employeeId =
+                                    result.getObject(
+                                        "employee_id",
+                                        UUID::class.java,
+                                    ),
+                                employeeNumber =
+                                    result.getString(
+                                        "employee_number",
+                                    ),
+                                employeeName =
+                                    result.getString(
+                                        "employee_name",
+                                    ),
+                                payRateId =
+                                    result.getObject(
+                                        "start_rate_id",
+                                        UUID::class.java,
+                                    ),
+                                salaryAmount =
+                                    result.getBigDecimal(
+                                        "salary_amount",
+                                    ),
+                                payFrequency =
+                                    result.getString(
+                                        "pay_frequency",
+                                    ),
                             ),
                         )
                     }
@@ -637,7 +1426,9 @@ class PayrollRepository {
         val sources = connection.prepareStatement(
             """
             SELECT shift_id, shift_hours_calculation_period_id, period_start_utc, period_end_utc,
-                   hourly_rate_snapshot, regular_hours, overtime_hours, double_time_hours, holiday_hours
+                   pay_type_snapshot, hourly_rate_snapshot, salary_amount_snapshot,
+                   pay_frequency_snapshot, regular_hours, overtime_hours,
+                   double_time_hours, holiday_hours
             FROM payroll_run_hour_sources
             WHERE payroll_run_employee_id = ?
             ORDER BY period_start_utc
@@ -653,7 +1444,10 @@ class PayrollRepository {
                                 periodId = result.getObject("shift_hours_calculation_period_id", UUID::class.java).toString(),
                                 periodStartUtc = result.getObject("period_start_utc", OffsetDateTime::class.java).toInstant().toString(),
                                 periodEndUtc = result.getObject("period_end_utc", OffsetDateTime::class.java).toInstant().toString(),
-                                hourlyRate = result.getBigDecimal("hourly_rate_snapshot").money().toPlainString(),
+                                payType = result.getString("pay_type_snapshot"),
+                                hourlyRate = result.getBigDecimal("hourly_rate_snapshot")?.money()?.toPlainString(),
+                                salaryAmount = result.getBigDecimal("salary_amount_snapshot")?.money()?.toPlainString(),
+                                payFrequency = result.getString("pay_frequency_snapshot"),
                                 regularHours = result.getBigDecimal("regular_hours").hours().toPlainString(),
                                 overtimeHours = result.getBigDecimal("overtime_hours").hours().toPlainString(),
                                 doubleTimeHours = result.getBigDecimal("double_time_hours").hours().toPlainString(),
@@ -805,6 +1599,15 @@ class PayrollRepository {
     private fun BigDecimal.hours(): BigDecimal = setScale(4, RoundingMode.HALF_UP)
     private fun csv(value: String): String = "\"${value.replace("\"", "\"\"")}\""
 
+    private data class SalaryEmployeeRow(
+        val employeeId: UUID,
+        val employeeNumber: String,
+        val employeeName: String,
+        val payRateId: UUID,
+        val salaryAmount: BigDecimal,
+        val payFrequency: String,
+    )
+
     private data class SourceRow(
         val periodId: UUID,
         val shiftId: UUID,
@@ -815,7 +1618,10 @@ class PayrollRepository {
         val endUtc: OffsetDateTime,
         val localWorkDate: LocalDate,
         val payRateId: UUID?,
+        val payType: String?,
         val hourlyRate: BigDecimal?,
+        val salaryAmount: BigDecimal?,
+        val payFrequency: String?,
         val regularHours: BigDecimal,
         val overtimeHours: BigDecimal,
         val doubleTimeHours: BigDecimal,

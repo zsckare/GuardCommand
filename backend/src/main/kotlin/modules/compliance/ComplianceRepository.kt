@@ -98,6 +98,98 @@ class ComplianceRepository {
         findCredential(connection, companyId, id)!!
     }
 
+    suspend fun findCredentialDocument(
+        companyId: UUID,
+        credentialId: UUID,
+    ): CredentialDocumentRecord? = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            SELECT id, storage_key, original_file_name, content_type
+            FROM compliance_employee_credentials
+            WHERE company_id = ?
+              AND id = ?
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, credentialId)
+
+            statement.executeQuery().use { result ->
+                if (!result.next()) {
+                    null
+                } else {
+                    CredentialDocumentRecord(
+                        credentialId = result.getObject("id", UUID::class.java),
+                        storageKey = result.getString("storage_key"),
+                        originalFileName = result.getString("original_file_name"),
+                        contentType = result.getString("content_type"),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun attachCredentialDocument(
+        companyId: UUID,
+        credentialId: UUID,
+        storageKey: String,
+        originalFileName: String,
+        contentType: String,
+    ): EmployeeCredentialResponse? = dbQuery {
+        val connection = currentConnection()
+
+        connection.prepareStatement(
+            """
+            UPDATE compliance_employee_credentials
+            SET storage_key = ?,
+                original_file_name = ?,
+                content_type = ?,
+                updated_at = NOW()
+            WHERE company_id = ?
+              AND id = ?
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setString(1, storageKey)
+            statement.setString(2, originalFileName)
+            statement.setString(3, contentType)
+            statement.setObject(4, companyId)
+            statement.setObject(5, credentialId)
+
+            if (statement.executeUpdate() == 0) {
+                return@dbQuery null
+            }
+        }
+
+        findCredential(connection, companyId, credentialId)
+    }
+
+    suspend fun clearCredentialDocument(
+        companyId: UUID,
+        credentialId: UUID,
+    ): EmployeeCredentialResponse? = dbQuery {
+        val connection = currentConnection()
+
+        connection.prepareStatement(
+            """
+            UPDATE compliance_employee_credentials
+            SET storage_key = NULL,
+                original_file_name = NULL,
+                content_type = NULL,
+                updated_at = NOW()
+            WHERE company_id = ?
+              AND id = ?
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, credentialId)
+
+            if (statement.executeUpdate() == 0) {
+                return@dbQuery null
+            }
+        }
+
+        findCredential(connection, companyId, credentialId)
+    }
+
     suspend fun listRequirements(companyId: UUID, locationId: UUID?, siteId: UUID?): List<AssignmentRequirementResponse> = dbQuery {
         val connection = currentConnection()
         val sql = when {
@@ -334,6 +426,8 @@ class ComplianceRepository {
             status = derived,
             notes = getString("notes"),
             originalFileName = getString("original_file_name"),
+            documentContentType = getString("content_type"),
+            hasDocument = !getString("storage_key").isNullOrBlank(),
         )
     }
 

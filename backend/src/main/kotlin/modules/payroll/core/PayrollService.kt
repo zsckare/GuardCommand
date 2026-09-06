@@ -25,6 +25,16 @@ class PayrollService(
         if (hourly != null && hourly < BigDecimal.ZERO) throw ValidationException(message = "hourlyRate cannot be negative.")
         if (salary != null && salary < BigDecimal.ZERO) throw ValidationException(message = "salaryAmount cannot be negative.")
         val frequency = request.payFrequency?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+
+        if (
+            type == "SALARY" &&
+            frequency !in frequencies
+        ) {
+            throw ValidationException(
+                message = "Salary Pay Rates require payFrequency: WEEKLY, BIWEEKLY, SEMIMONTHLY, or MONTHLY.",
+            )
+        }
+
         return try {
             repository.createPayRate(companyId, actorEmployeeId, employeeId, from, to, type, hourly, salary, frequency)
         } catch (error: IllegalArgumentException) {
@@ -58,6 +68,15 @@ class PayrollService(
     }
 
     suspend fun listRuns(companyId: UUID) = repository.listRuns(companyId)
+
+    suspend fun readiness(
+        companyId: UUID,
+        payrollPeriodId: UUID,
+    ): PayrollReadinessResponse =
+        repository.readiness(
+            companyId,
+            payrollPeriodId,
+        )
 
     suspend fun generateRun(companyId: UUID, actorEmployeeId: UUID, request: GeneratePayrollRunRequest): PayrollRunDetailResponse =
         try {

@@ -42,6 +42,73 @@ class SelfServiceRepository {
         }
     }
 
+    suspend fun expireStaleOpenShiftRequests(
+        companyId: UUID,
+    ) = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            UPDATE open_shift_requests r
+            SET status = 'EXPIRED',
+                updated_at = NOW()
+            FROM shifts sh
+            JOIN locations l
+              ON l.id = sh.location_id
+            WHERE r.company_id = ?
+              AND r.shift_id = sh.id
+              AND r.status = 'REQUESTED'
+              AND (
+                  sh.employee_id IS NOT NULL OR
+                  sh.lifecycle_status <> 'ACTIVE' OR
+                  sh.publication_status <> 'PUBLISHED' OR
+                  sh.start_local_datetime <=
+                      (
+                          NOW() AT TIME ZONE
+                          COALESCE(
+                              NULLIF(l.timezone, ''),
+                              'UTC'
+                          )
+                      )
+              )
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(
+                1,
+                companyId,
+            )
+            statement.executeUpdate()
+        }
+    }
+
+    suspend fun findEmployeesWithPermission(
+        companyId: UUID,
+        permissionCode: String,
+    ): List<UUID> = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            SELECT DISTINCT e.id
+            FROM employees e
+            JOIN employee_roles er ON er.employee_id = e.id
+            JOIN role_permissions rp ON rp.role_id = er.role_id
+            JOIN permissions p ON p.id = rp.permission_id
+            WHERE e.company_id = ?
+              AND e.status = 'ACTIVE'
+              AND e.is_deleted = FALSE
+              AND p.code = ?
+            ORDER BY e.id
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setString(2, permissionCode)
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) {
+                        add(result.getObject("id", UUID::class.java))
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun createOpenShiftRequest(companyId: UUID, shiftId: UUID, employeeId: UUID): OpenShiftRequestResponse = dbQuery {
         val connection = currentConnection()
         val id = UUID.randomUUID()
@@ -325,10 +392,51 @@ class SelfServiceRepository {
 
     private fun openShiftRequestSql(where: String) =
         """
-        SELECT r.id, r.shift_id, r.employee_id, CONCAT(e.first_name,' ',e.last_name) AS employee_name,
-               r.status, r.requested_at, r.decision_note
+        SELECT
+            r.id,
+            r.shift_id,
+            r.employee_id,
+            CONCAT(
+                e.first_name,
+                ' ',
+                e.last_name
+            ) AS employee_name,
+            sh.client_id,
+            c.name AS client_name,
+            sh.location_id,
+            l.name AS location_name,
+            l.timezone AS location_timezone,
+            sh.site_id,
+            si.name AS site_name,
+            sh.start_local_datetime,
+            sh.end_local_datetime,
+            r.status,
+            r.requested_at,
+            r.decision_note,
+            r.decided_at,
+            CASE
+                WHEN decided.id IS NULL
+                    THEN NULL
+                ELSE CONCAT(
+                    decided.first_name,
+                    ' ',
+                    decided.last_name
+                )
+            END AS decided_by_employee_name
         FROM open_shift_requests r
-        JOIN employees e ON e.id=r.employee_id
+        JOIN employees e
+          ON e.id = r.employee_id
+        JOIN shifts sh
+          ON sh.id = r.shift_id
+         AND sh.company_id = r.company_id
+        JOIN clients c
+          ON c.id = sh.client_id
+        JOIN locations l
+          ON l.id = sh.location_id
+        LEFT JOIN sites si
+          ON si.id = sh.site_id
+        LEFT JOIN employees decided
+          ON decided.id = r.decided_by_employee_id
         $where
         """.trimIndent()
 
@@ -399,9 +507,20 @@ class SelfServiceRepository {
         shiftId = getObject("shift_id", UUID::class.java).toString(),
         employeeId = getObject("employee_id", UUID::class.java).toString(),
         employeeName = getString("employee_name"),
+        clientId = getObject("client_id", UUID::class.java).toString(),
+        clientName = getString("client_name"),
+        locationId = getObject("location_id", UUID::class.java).toString(),
+        locationName = getString("location_name"),
+        locationTimezone = getString("location_timezone"),
+        siteId = getObject("site_id", UUID::class.java)?.toString(),
+        siteName = getString("site_name"),
+        startLocalDateTime = getObject("start_local_datetime", LocalDateTime::class.java).toString(),
+        endLocalDateTime = getObject("end_local_datetime", LocalDateTime::class.java).toString(),
         status = getString("status"),
         requestedAt = getObject("requested_at", OffsetDateTime::class.java).toInstant().toString(),
         decisionNote = getString("decision_note"),
+        decidedAt = getObject("decided_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+        decidedByEmployeeName = getString("decided_by_employee_name"),
     )
 
     private fun ResultSet.toSwap() = ShiftSwapResponse(

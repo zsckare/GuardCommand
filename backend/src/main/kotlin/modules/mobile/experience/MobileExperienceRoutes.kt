@@ -49,6 +49,21 @@ fun Route.mobileExperienceRoutes(
                 val date = call.parameters["date"].date("date")
                 call.respond(availabilityManagementService.replaceException(user.companyId, user.employeeId, date, call.receive<UpdateEmployeeAvailabilityExceptionRequest>()))
             }
+            delete("/availability/exceptions/{date}") {
+                val user = call.authenticatedUser()
+                val date = call.parameters["date"].date("date")
+                availabilityManagementService.deleteException(
+                    user.companyId,
+                    user.employeeId,
+                    date,
+                )
+                call.respond(
+                    mapOf(
+                        "date" to date.toString(),
+                        "deleted" to true,
+                    ),
+                )
+            }
         }
     }
 }

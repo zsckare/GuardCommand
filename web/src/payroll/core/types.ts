@@ -37,7 +37,10 @@ export type PayrollHourSource = {
     periodId: string
     periodStartUtc: string
     periodEndUtc: string
-    hourlyRate: string
+    payType: string
+    hourlyRate?: string | null
+    salaryAmount?: string | null
+    payFrequency?: string | null
     regularHours: string
     overtimeHours: string
     doubleTimeHours: string
@@ -82,4 +85,27 @@ export type PayRate = {
     hourlyRate?: string | null
     salaryAmount?: string | null
     payFrequency?: string | null
+}
+
+
+export type PayrollReadinessIssue = {
+    code: string
+    severity: 'BLOCKING' | 'WARNING'
+    message: string
+    employeeId?: string | null
+    employeeName?: string | null
+    shiftId?: string | null
+    workDate?: string | null
+}
+
+export type PayrollReadiness = {
+    payrollPeriodId: string
+    startDate: string
+    endDate: string
+    ready: boolean
+    sourcePeriods: number
+    employees: number
+    blockingIssues: number
+    warnings: number
+    issues: PayrollReadinessIssue[]
 }

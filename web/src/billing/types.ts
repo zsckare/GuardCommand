@@ -367,3 +367,28 @@ export type InvoiceRunDetail = {
     createdAt: string
     invoices: InvoiceListItem[]
 }
+
+
+export type BillingReadinessIssue = {
+    code: string
+    severity: 'BLOCKING' | 'WARNING'
+    message: string
+    clientId?: string | null
+    clientName?: string | null
+    locationId?: string | null
+    locationName?: string | null
+    shiftId?: string | null
+}
+
+export type BillingReadiness = {
+    frequency: InvoiceGenerationFrequency
+    periodFrom: string
+    periodTo: string
+    ready: boolean
+    eligibleClients: number
+    billableShifts: number
+    additionalItems: number
+    blockingIssues: number
+    warnings: number
+    issues: BillingReadinessIssue[]
+}

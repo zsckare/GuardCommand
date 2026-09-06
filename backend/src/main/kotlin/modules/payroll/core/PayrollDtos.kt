@@ -102,7 +102,10 @@ data class PayrollHourSourceResponse(
     val periodId: String,
     val periodStartUtc: String,
     val periodEndUtc: String,
-    val hourlyRate: String,
+    val payType: String,
+    val hourlyRate: String?,
+    val salaryAmount: String?,
+    val payFrequency: String?,
     val regularHours: String,
     val overtimeHours: String,
     val doubleTimeHours: String,
@@ -138,4 +141,29 @@ data class PayrollEmployeeDetailResponse(
 data class PayrollRunDetailResponse(
     val run: PayrollRunSummaryResponse,
     val employees: List<PayrollEmployeeDetailResponse>,
+)
+
+
+@Serializable
+data class PayrollReadinessIssueResponse(
+    val code: String,
+    val severity: String,
+    val message: String,
+    val employeeId: String? = null,
+    val employeeName: String? = null,
+    val shiftId: String? = null,
+    val workDate: String? = null,
+)
+
+@Serializable
+data class PayrollReadinessResponse(
+    val payrollPeriodId: String,
+    val startDate: String,
+    val endDate: String,
+    val ready: Boolean,
+    val sourcePeriods: Int,
+    val employees: Int,
+    val blockingIssues: Int,
+    val warnings: Int,
+    val issues: List<PayrollReadinessIssueResponse>,
 )

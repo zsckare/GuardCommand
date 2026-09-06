@@ -4,6 +4,8 @@ import com.common.NotFoundException
 import com.common.ValidationException
 import com.database.dbQuery
 import com.modules.operations.coverage.CoverageService
+import com.modules.notifications.NotificationService
+import com.modules.notifications.NotificationType
 import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftPublicationStatus
 import com.modules.schedule.shift.ShiftRepository
@@ -17,6 +19,7 @@ class SelfServiceService(
     private val eligibilityService: EmployeeShiftEligibilityService,
     private val coverageService: CoverageService,
     private val shiftHoursCalculationService: ShiftHoursCalculationService,
+    private val notificationService: NotificationService,
 ) {
     suspend fun openShifts(
         companyId: UUID,
@@ -53,6 +56,10 @@ class SelfServiceService(
         employeeId: UUID,
         shiftId: UUID,
     ): OpenShiftRequestResponse {
+        repository.expireStaleOpenShiftRequests(
+            companyId,
+        )
+
         val shift =
             shiftRepository.findById(companyId, shiftId)
                 ?: throw NotFoundException(message = "Shift not found.")
@@ -87,17 +94,40 @@ class SelfServiceService(
             )
         }
 
-        return try {
-            repository.createOpenShiftRequest(
-                companyId,
-                shiftId,
-                employeeId,
-            )
-        } catch (_: Exception) {
-            throw ValidationException(
-                message = "An active request already exists for this Shift.",
-            )
+        val created =
+            try {
+                repository.createOpenShiftRequest(
+                    companyId,
+                    shiftId,
+                    employeeId,
+                )
+            } catch (_: Exception) {
+                throw ValidationException(
+                    message = "An active request already exists for this Shift.",
+                )
+            }
+
+        repository.findEmployeesWithPermission(
+            companyId,
+            "schedule.open_shift.approve",
+        ).forEach { supervisorId ->
+            if (supervisorId != employeeId) {
+                notificationService.tryNotify(
+                    companyId = companyId,
+                    employeeId = supervisorId,
+                    type = NotificationType.OPEN_SHIFT_REQUESTED,
+                    title = "Open Shift request",
+                    message =
+                        "${created.employeeName} requested ${created.locationName} on ${created.startLocalDateTime}.",
+                    entityType = "OPEN_SHIFT_REQUEST",
+                    entityId = UUID.fromString(created.id),
+                    actionPath = "/operations/open-shift-requests",
+                    metadata = mapOf("shiftId" to created.shiftId),
+                )
+            }
         }
+
+        return created
     }
 
     suspend fun cancelOpenShiftRequest(
@@ -115,8 +145,76 @@ class SelfServiceService(
 
     suspend fun listOpenShiftRequests(
         companyId: UUID,
-    ) =
-        repository.listOpenShiftRequests(companyId)
+    ): List<OpenShiftRequestResponse> {
+        repository.expireStaleOpenShiftRequests(
+            companyId,
+        )
+
+        return repository
+            .listOpenShiftRequests(
+                companyId,
+            )
+            .map { request ->
+                if (
+                    request.status !=
+                    "REQUESTED"
+                ) {
+                    request
+                } else {
+                    val shift =
+                        shiftRepository.findById(
+                            companyId,
+                            UUID.fromString(
+                                request.shiftId,
+                            ),
+                        )
+
+                    val eligibility =
+                        if (
+                            shift == null ||
+                            shift.employeeId != null ||
+                            shift.lifecycleStatus !=
+                            ShiftLifecycleStatus.ACTIVE ||
+                            shift.publicationStatus !=
+                            ShiftPublicationStatus.PUBLISHED
+                        ) {
+                            ShiftEligibilityResponse(
+                                eligible = false,
+                                reasons =
+                                    listOf(
+                                        EligibilityReasonResponse(
+                                            code = "SHIFT_NOT_AVAILABLE",
+                                            message = "The Shift is no longer available for assignment.",
+                                        ),
+                                    ),
+                            )
+                        } else {
+                            eligibilityService.evaluate(
+                                companyId = companyId,
+                                employeeId =
+                                    UUID.fromString(
+                                        request.employeeId,
+                                    ),
+                                locationId =
+                                    shift.locationId,
+                                siteId =
+                                    shift.siteId,
+                                startLocalDateTime =
+                                    shift.startLocalDateTime,
+                                endLocalDateTime =
+                                    shift.endLocalDateTime,
+                                excludeShiftId =
+                                    shift.id,
+                            )
+                        }
+
+                    request.copy(
+                        currentEligibility =
+                            eligibility,
+                    )
+                }
+            }
+    }
 
     suspend fun approveOpenShiftRequest(
         companyId: UUID,
@@ -124,6 +222,10 @@ class SelfServiceService(
         actorEmployeeId: UUID,
         note: String?,
     ): OpenShiftRequestResponse {
+        repository.expireStaleOpenShiftRequests(
+            companyId,
+        )
+
         val request =
             repository.findRequest(companyId, requestId)
                 ?: throw NotFoundException(message = "Open Shift request not found.")
@@ -172,15 +274,31 @@ class SelfServiceService(
             actorEmployeeId,
         )
 
-        return repository.decideOpenShiftRequest(
-            companyId,
-            requestId,
-            actorEmployeeId,
-            "APPROVED",
-            note.normalizedNote(),
-        ) ?: throw ValidationException(
-            message = "Open Shift request changed before approval completed.",
+        val approved =
+            repository.decideOpenShiftRequest(
+                companyId,
+                requestId,
+                actorEmployeeId,
+                "APPROVED",
+                note.normalizedNote(),
+            ) ?: throw ValidationException(
+                message = "Open Shift request changed before approval completed.",
+            )
+
+        notificationService.tryNotify(
+            companyId = companyId,
+            employeeId = employeeId,
+            type = NotificationType.OPEN_SHIFT_APPROVED,
+            title = "Open Shift approved",
+            message =
+                "${request.locationName} on ${request.startLocalDateTime} was assigned to you.",
+            entityType = "OPEN_SHIFT_REQUEST",
+            entityId = requestId,
+            actionPath = "/more/open-shifts",
+            metadata = mapOf("shiftId" to request.shiftId),
         )
+
+        return approved
     }
 
     suspend fun rejectOpenShiftRequest(
@@ -188,16 +306,37 @@ class SelfServiceService(
         requestId: UUID,
         actorEmployeeId: UUID,
         note: String?,
-    ) =
-        repository.decideOpenShiftRequest(
-            companyId,
-            requestId,
-            actorEmployeeId,
-            "REJECTED",
-            note.normalizedNote(),
-        ) ?: throw ValidationException(
-            message = "Only a pending Open Shift request can be rejected.",
+    ): OpenShiftRequestResponse {
+        val request =
+            repository.findRequest(companyId, requestId)
+                ?: throw NotFoundException(message = "Open Shift request not found.")
+
+        val rejected =
+            repository.decideOpenShiftRequest(
+                companyId,
+                requestId,
+                actorEmployeeId,
+                "REJECTED",
+                note.normalizedNote(),
+            ) ?: throw ValidationException(
+                message = "Only a pending Open Shift request can be rejected.",
+            )
+
+        notificationService.tryNotify(
+            companyId = companyId,
+            employeeId = UUID.fromString(request.employeeId),
+            type = NotificationType.OPEN_SHIFT_REJECTED,
+            title = "Open Shift request rejected",
+            message =
+                "${request.locationName} on ${request.startLocalDateTime} was not assigned to you.",
+            entityType = "OPEN_SHIFT_REQUEST",
+            entityId = requestId,
+            actionPath = "/more/open-shifts",
+            metadata = mapOf("shiftId" to request.shiftId),
         )
+
+        return rejected
+    }
 
     /**
      * Creates an employee-owned Shift Swap.
@@ -273,23 +412,41 @@ class SelfServiceService(
             }
         }
 
-        return try {
-            repository.createSwap(
-                companyId = companyId,
-                shiftId = shiftId,
-                requester = employeeId,
-                proposed = proposedEmployeeId,
-                note = request.note.normalizedNote(),
-            )
-        } catch (error: SQLException) {
-            if (error.sqlState == "23505") {
-                throw ValidationException(
-                    message = "This Shift already has an active Swap request.",
+        val created =
+            try {
+                repository.createSwap(
+                    companyId = companyId,
+                    shiftId = shiftId,
+                    requester = employeeId,
+                    proposed = proposedEmployeeId,
+                    note = request.note.normalizedNote(),
                 )
+            } catch (error: SQLException) {
+                if (error.sqlState == "23505") {
+                    throw ValidationException(
+                        message = "This Shift already has an active Swap request.",
+                    )
+                }
+
+                throw error
             }
 
-            throw error
+        if (proposedEmployeeId != null) {
+            notificationService.tryNotify(
+                companyId = companyId,
+                employeeId = proposedEmployeeId,
+                type = NotificationType.SHIFT_SWAP_PROPOSED,
+                title = "Shift Swap proposed to you",
+                message =
+                    "${created.requestedByEmployeeName} proposed a Shift at ${created.locationName} on ${created.startLocalDateTime}.",
+                entityType = "SHIFT_SWAP",
+                entityId = UUID.fromString(created.id),
+                actionPath = "/more/shift-swaps",
+                metadata = mapOf("shiftId" to created.shiftId),
+            )
         }
+
+        return created
     }
 
     /**
@@ -566,27 +723,91 @@ class SelfServiceService(
             )
         }
 
-        return repository.acceptSwap(
-            companyId,
-            swapId,
-            employeeId,
-        ) ?: throw ValidationException(
-            message = "Shift Swap cannot be accepted.",
+        val accepted =
+            repository.acceptSwap(
+                companyId,
+                swapId,
+                employeeId,
+            ) ?: throw ValidationException(
+                message = "Shift Swap cannot be accepted.",
+            )
+
+        notificationService.tryNotify(
+            companyId = companyId,
+            employeeId = requesterId,
+            type = NotificationType.SHIFT_SWAP_ACCEPTED,
+            title = "Shift Swap accepted",
+            message =
+                "${accepted.acceptedByEmployeeName ?: "A coworker"} accepted your Shift Swap. Supervisor approval is still required.",
+            entityType = "SHIFT_SWAP",
+            entityId = swapId,
+            actionPath = "/more/shift-swaps",
+            metadata = mapOf("shiftId" to accepted.shiftId),
         )
+
+        repository.findEmployeesWithPermission(
+            companyId,
+            "schedule.shift_swap.approve",
+        ).forEach { supervisorId ->
+            if (
+                supervisorId != requesterId &&
+                supervisorId != employeeId
+            ) {
+                notificationService.tryNotify(
+                    companyId = companyId,
+                    employeeId = supervisorId,
+                    type = NotificationType.SHIFT_SWAP_REVIEW_REQUIRED,
+                    title = "Shift Swap needs review",
+                    message =
+                        "${accepted.requestedByEmployeeName} → ${accepted.acceptedByEmployeeName ?: "replacement"} for ${accepted.locationName}.",
+                    entityType = "SHIFT_SWAP",
+                    entityId = swapId,
+                    actionPath = "/operations/shift-swaps",
+                    metadata = mapOf("shiftId" to accepted.shiftId),
+                )
+            }
+        }
+
+        return accepted
     }
 
     suspend fun cancelSwap(
         companyId: UUID,
         swapId: UUID,
         employeeId: UUID,
-    ) =
-        repository.cancelSwap(
-            companyId,
-            swapId,
-            employeeId,
-        ) ?: throw ValidationException(
-            message = "Shift Swap cannot be cancelled.",
+    ): ShiftSwapResponse {
+        val before =
+            repository.findSwap(companyId, swapId)
+                ?: throw NotFoundException(message = "Shift Swap not found.")
+
+        val cancelled =
+            repository.cancelSwap(
+                companyId,
+                swapId,
+                employeeId,
+            ) ?: throw ValidationException(
+                message = "Shift Swap cannot be cancelled.",
+            )
+
+        val otherEmployeeId =
+            before.acceptedByEmployeeId?.let(UUID::fromString)
+                ?: before.proposedEmployeeId?.let(UUID::fromString)
+
+        notificationService.tryNotify(
+            companyId = companyId,
+            employeeId = otherEmployeeId,
+            type = NotificationType.SHIFT_SWAP_CANCELLED,
+            title = "Shift Swap cancelled",
+            message =
+                "${before.requestedByEmployeeName} cancelled the Shift Swap for ${before.locationName}.",
+            entityType = "SHIFT_SWAP",
+            entityId = swapId,
+            actionPath = "/more/shift-swaps",
+            metadata = mapOf("shiftId" to before.shiftId),
         )
+
+        return cancelled
+    }
 
     suspend fun approveSwap(
         companyId: UUID,
@@ -693,15 +914,35 @@ class SelfServiceService(
                 replacementId,
             )
 
-        return repository.decideSwap(
-            companyId,
-            swapId,
-            actorEmployeeId,
-            "APPROVED",
-            note.normalizedNote(),
-        ) ?: throw ValidationException(
-            message = "Shift Swap changed before approval completed.",
-        )
+        val approved =
+            repository.decideSwap(
+                companyId,
+                swapId,
+                actorEmployeeId,
+                "APPROVED",
+                note.normalizedNote(),
+            ) ?: throw ValidationException(
+                message = "Shift Swap changed before approval completed.",
+            )
+
+        listOf(requesterId, replacementId)
+            .distinct()
+            .forEach { targetEmployeeId ->
+                notificationService.tryNotify(
+                    companyId = companyId,
+                    employeeId = targetEmployeeId,
+                    type = NotificationType.SHIFT_SWAP_APPROVED,
+                    title = "Shift Swap approved",
+                    message =
+                        "${approved.locationName} on ${approved.startLocalDateTime} was updated after supervisor approval.",
+                    entityType = "SHIFT_SWAP",
+                    entityId = swapId,
+                    actionPath = "/more/shift-swaps",
+                    metadata = mapOf("shiftId" to approved.shiftId),
+                )
+            }
+
+        return approved
     }
 
     suspend fun rejectSwap(
@@ -709,16 +950,45 @@ class SelfServiceService(
         swapId: UUID,
         actorEmployeeId: UUID,
         note: String?,
-    ) =
-        repository.decideSwap(
-            companyId,
-            swapId,
-            actorEmployeeId,
-            "REJECTED",
-            note.normalizedNote(),
-        ) ?: throw ValidationException(
-            message = "Only an accepted Shift Swap can be rejected.",
-        )
+    ): ShiftSwapResponse {
+        val before =
+            repository.findSwap(companyId, swapId)
+                ?: throw NotFoundException(message = "Shift Swap not found.")
+
+        val rejected =
+            repository.decideSwap(
+                companyId,
+                swapId,
+                actorEmployeeId,
+                "REJECTED",
+                note.normalizedNote(),
+            ) ?: throw ValidationException(
+                message = "Only an accepted Shift Swap can be rejected.",
+            )
+
+        val recipients =
+            buildList {
+                add(UUID.fromString(before.requestedByEmployeeId))
+                before.acceptedByEmployeeId?.let(UUID::fromString)?.let(::add)
+            }.distinct()
+
+        recipients.forEach { targetEmployeeId ->
+            notificationService.tryNotify(
+                companyId = companyId,
+                employeeId = targetEmployeeId,
+                type = NotificationType.SHIFT_SWAP_REJECTED,
+                title = "Shift Swap rejected",
+                message =
+                    "The Shift Swap for ${rejected.locationName} on ${rejected.startLocalDateTime} was rejected by a supervisor.",
+                entityType = "SHIFT_SWAP",
+                entityId = swapId,
+                actionPath = "/more/shift-swaps",
+                metadata = mapOf("shiftId" to rejected.shiftId),
+            )
+        }
+
+        return rejected
+    }
 
     private fun validateShiftCanBeSwapped(
         shiftEmployeeId: UUID?,
@@ -757,6 +1027,5 @@ private fun String.uuid(
 private fun String?.normalizedNote(): String? =
     this
         ?.trim()
-
         ?.takeIf { it.isNotBlank() }
         ?.take(500)

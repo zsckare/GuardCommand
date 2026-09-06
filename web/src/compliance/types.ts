@@ -19,6 +19,8 @@ export type EmployeeCredential = {
   status: string
   notes?: string | null
   originalFileName?: string | null
+  documentContentType?: string | null
+  hasDocument: boolean
 }
 
 export type AssignmentRequirement = {

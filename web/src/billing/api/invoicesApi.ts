@@ -2,6 +2,7 @@ import { apiClient } from '../../api/apiClient'
 
 import type {
     CreateManualInvoiceLineRequest,
+    BillingReadiness,
     GenerateInvoicesRequest,
     GenerateInvoicesResponse,
     InvoiceDetail,
@@ -61,6 +62,15 @@ export function getInvoiceRuns():
     Promise<InvoiceRunListItem[]> {
     return apiClient.get<InvoiceRunListItem[]>(
         '/api/v1/billing/invoice-runs',
+    )
+}
+
+export function getBillingReadiness(
+    request: GenerateInvoicesRequest,
+): Promise<BillingReadiness> {
+    return apiClient.post<BillingReadiness>(
+        '/api/v1/billing/invoices/readiness',
+        request,
     )
 }
 

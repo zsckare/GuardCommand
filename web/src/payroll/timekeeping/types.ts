@@ -9,6 +9,14 @@ export type TimekeepingBillingStatus =
     | 'READY'
     | 'ADJUSTED'
 
+export type TimekeepingException = {
+    code: string
+    label: string
+    severity: 'INFO' | 'WARNING' | 'CRITICAL'
+    blocksPayroll: boolean
+    blocksBilling: boolean
+}
+
 export type TimekeepingShiftRow = {
     shiftId: string
     version: number
@@ -49,6 +57,7 @@ export type TimekeepingShiftRow = {
 
     reviewStatus: TimekeepingReviewStatus
     billingStatus: TimekeepingBillingStatus
+    exceptions: TimekeepingException[]
 }
 
 export type TimekeepingSummary = {
@@ -64,6 +73,10 @@ export type TimekeepingSummary = {
 
     billingPending: number
     billingAdjusted: number
+
+    exceptionShifts: number
+    blockingPayrollExceptions: number
+    blockingBillingExceptions: number
 }
 
 export type TimekeepingResponse = {

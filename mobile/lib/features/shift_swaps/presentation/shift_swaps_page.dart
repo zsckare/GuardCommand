@@ -247,13 +247,15 @@ class _ShiftSwapsPageState extends State<ShiftSwapsPage> {
               )
             else if (_error != null)
               GcEmptyState(
+                icon: Icons.error_outline,
                 title: 'Unable to load swaps',
-                description: _error!,
+                message: _error!,
               )
             else if (_items.isEmpty)
               const GcEmptyState(
+                icon: Icons.error_outline,
                 title: 'No Shift Swaps',
-                description:
+                message:
                     'There are no Swap requests available to you right now.',
               )
             else ...[
