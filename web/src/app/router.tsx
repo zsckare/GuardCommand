@@ -82,12 +82,84 @@ import { ComplianceRequirementsPage } from '@/compliance/pages/ComplianceRequire
 import { OpenShiftRequestsPage } from '@/self-service/pages/OpenShiftRequestsPage'
 import { ShiftSwapsPage } from '@/self-service/pages/ShiftSwapsPage'
 import { ProfitabilityPage } from '@/analytics/pages/ProfitabilityPage'
+import { ClientPortalAuthRoot } from '@/client-portal/auth/ClientPortalAuthRoot'
+import { ClientPortalProtectedRoute } from '@/client-portal/auth/ClientPortalProtectedRoute'
+import { ClientPortalLoginPage } from '@/client-portal/pages/ClientPortalLoginPage'
+import { ClientPortalLayout } from '@/client-portal/layout/ClientPortalLayout'
+import {
+  ClientPortalDashboardPage,
+  ClientPortalSchedulePage,
+  ClientPortalLivePage,
+  ClientPortalDarPage,
+  ClientPortalIncidentsPage,
+  ClientPortalPatrolsPage,
+  ClientPortalPostOrdersPage,
+  ClientPortalInvoicesPage,
+  ClientPortalDocumentsPage,
+} from '@/client-portal/pages/ClientPortalPages'
 
 export const router =
   createBrowserRouter([
     {
       path: '/login',
       element: <LoginPage />,
+    },
+
+
+    {
+      element: <ClientPortalAuthRoot />,
+      children: [
+        {
+          path: '/portal/login',
+          element: <ClientPortalLoginPage />,
+        },
+        {
+          element: <ClientPortalProtectedRoute />,
+          children: [
+            {
+              element: <ClientPortalLayout />,
+              children: [
+                {
+                  path: '/portal',
+                  element: <ClientPortalDashboardPage />,
+                },
+                {
+                  path: '/portal/schedule',
+                  element: <ClientPortalSchedulePage />,
+                },
+                {
+                  path: '/portal/live',
+                  element: <ClientPortalLivePage />,
+                },
+                {
+                  path: '/portal/dar',
+                  element: <ClientPortalDarPage />,
+                },
+                {
+                  path: '/portal/incidents',
+                  element: <ClientPortalIncidentsPage />,
+                },
+                {
+                  path: '/portal/patrols',
+                  element: <ClientPortalPatrolsPage />,
+                },
+                {
+                  path: '/portal/post-orders',
+                  element: <ClientPortalPostOrdersPage />,
+                },
+                {
+                  path: '/portal/invoices',
+                  element: <ClientPortalInvoicesPage />,
+                },
+                {
+                  path: '/portal/documents',
+                  element: <ClientPortalDocumentsPage />,
+                },
+              ],
+            },
+          ],
+        },
+      ],
     },
 
     {

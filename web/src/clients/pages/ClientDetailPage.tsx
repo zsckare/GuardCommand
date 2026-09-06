@@ -16,6 +16,7 @@ import { ClientContractsTab } from '../../contracts/components/ClientContractsTa
 import { ClientPostOrdersTab } from '../../post-orders/components/ClientPostOrdersTab'
 import { ClientTasksTab } from '../../client-tasks/components/ClientTasksTab'
 import { ClientPatrolsTab } from '../../patrols/components/ClientPatrolsTab'
+import { ClientPortalAdminPanel } from '../../client-portal/admin/ClientPortalAdminPanel'
 import { useLocations } from '../../locations/hooks/useLocations'
 import { useClient } from '../hooks/useClient'
 
@@ -36,7 +37,8 @@ export function ClientDetailPage() {
             | 'contracts'
             | 'post-orders'
             | 'tasks'
-            | 'patrols',
+            | 'patrols'
+            | 'portal',
     ) {
         if (tab === 'general') {
             setSearchParams({})
@@ -70,6 +72,11 @@ export function ClientDetailPage() {
             'contract.view',
         )
 
+    const canManagePortal =
+        hasPermission(
+            'client.portal.manage',
+        )
+
     const requestedTab =
         searchParams.get('tab')
 
@@ -86,7 +93,11 @@ export function ClientDetailPage() {
                     : requestedTab ===
                         'patrols'
                         ? 'patrols'
-                        : 'general'
+                        : requestedTab ===
+                            'portal' &&
+                            canManagePortal
+                            ? 'portal'
+                            : 'general'
 
     if (
         clientQuery.isLoading ||
@@ -258,6 +269,27 @@ export function ClientDetailPage() {
                     >
                         Patrols
                     </button>
+
+                    {canManagePortal && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                handleTabChange(
+                                    'portal',
+                                )
+                            }
+                            className={[
+                                'border-b-2 px-1 pb-3 text-sm font-semibold transition',
+                                activeTab ===
+                                    'portal'
+                                    ? 'border-gray-900 text-gray-900'
+                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
+                            ].join(' ')}
+                        >
+                            Portal Access
+                        </button>
+                    )}
+
 
                     <button
                         type="button"
@@ -569,6 +601,17 @@ export function ClientDetailPage() {
                         }
                         canManage={
                             canUpdate
+                        }
+                    />
+                )}
+
+
+            {activeTab ===
+                'portal' &&
+                canManagePortal && (
+                    <ClientPortalAdminPanel
+                        clientId={
+                            client.id
                         }
                     />
                 )}

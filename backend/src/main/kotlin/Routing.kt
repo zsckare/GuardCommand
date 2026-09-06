@@ -42,6 +42,13 @@ import com.modules.branch.BranchService
 import com.modules.branch.branchRoutes
 import com.modules.client.ClientRepository
 import com.modules.client.ClientService
+import com.modules.clientportal.ClientPortalRepository
+import com.modules.clientportal.ClientPortalAuthService
+import com.modules.clientportal.ClientPortalAdminService
+import com.modules.clientportal.ClientPortalService
+import com.modules.clientportal.LocalClientPortalDocumentFileStorage
+import com.modules.clientportal.clientPortalRoutes
+import com.modules.clientportal.clientPortalAdminRoutes
 import com.modules.client.clientRoutes
 import com.modules.clienttasks.ClientTaskCatalogRepository
 import com.modules.clienttasks.ClientTaskCatalogService
@@ -195,6 +202,7 @@ import com.security.AesGcmFieldEncryptionService
 import com.security.Argon2PasswordHasher
 import com.security.DefaultSecureTokenGenerator
 import com.security.JwtTokenService
+import com.security.ClientPortalTokenService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -286,6 +294,33 @@ fun Application.configureRouting() {
                     .getString()
                     .toLong(),
         )
+
+    val clientPortalTokenService =
+        ClientPortalTokenService(
+            secret =
+                jwtConfig
+                    .property(
+                        "secret"
+                    )
+                    .getString(),
+            issuer =
+                jwtConfig
+                    .property(
+                        "issuer"
+                    )
+                    .getString() +
+                        "-client-portal",
+            audience =
+                jwtConfig
+                    .property(
+                        "audience"
+                    )
+                    .getString() +
+                        "-client-portal",
+            accessTokenMinutes =
+                720,
+        )
+
 
     val emailVerificationRepository =
         EmailVerificationRepository()
@@ -1437,6 +1472,57 @@ fun Application.configureRouting() {
             logoFileStorage = companyBillingLogoFileStorage,
         )
 
+
+    val clientPortalRepository =
+        ClientPortalRepository()
+
+    val clientPortalDocumentFileStorage =
+        LocalClientPortalDocumentFileStorage(
+            environment.config
+                .property(
+                    "clientPortal.storage.localDirectory",
+                )
+                .getString(),
+        )
+
+    val clientPortalAuthService =
+        ClientPortalAuthService(
+            repository =
+                clientPortalRepository,
+            passwordHasher =
+                passwordHasher,
+            tokenService =
+                clientPortalTokenService,
+        )
+
+    val clientPortalAdminService =
+        ClientPortalAdminService(
+            repository =
+                clientPortalRepository,
+            passwordHasher =
+                passwordHasher,
+            documentStorage =
+                clientPortalDocumentFileStorage,
+        )
+
+    val clientPortalService =
+        ClientPortalService(
+            repository =
+                clientPortalRepository,
+            authService =
+                clientPortalAuthService,
+            postOrderFileStorage =
+                postOrderFileStorage,
+            darFileStorage =
+                darFileStorage,
+            incidentFileStorage =
+                incidentReportFileStorage,
+            documentFileStorage =
+                clientPortalDocumentFileStorage,
+            invoicePdfService =
+                invoicePdfService,
+        )
+
     val companyBillingSettingsService =
         CompanyBillingSettingsService(
             logoFileStorage = companyBillingLogoFileStorage,
@@ -1621,6 +1707,21 @@ fun Application.configureRouting() {
 
             authorizationService =
                 authorizationService,
+        )
+
+
+        clientPortalAdminRoutes(
+            adminService =
+                clientPortalAdminService,
+            authorizationService =
+                authorizationService,
+        )
+
+        clientPortalRoutes(
+            authService =
+                clientPortalAuthService,
+            service =
+                clientPortalService,
         )
 
         clientTaskCatalogRoutes(

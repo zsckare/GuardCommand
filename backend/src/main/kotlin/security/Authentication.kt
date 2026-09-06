@@ -3,6 +3,7 @@ package com.security
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import com.modules.auth.SessionRepository
+import com.modules.clientportal.ClientPortalRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeStatus
@@ -20,6 +21,9 @@ fun Application.configureAuthentication() {
 
     val employeeRepository =
         EmployeeRepository()
+
+    val clientPortalRepository =
+        ClientPortalRepository()
 
     val jwtConfig =
         environment.config
@@ -67,6 +71,27 @@ fun Application.configureAuthentication() {
             )
             .withAudience(
                 audience
+            )
+            .build()
+
+    val clientPortalIssuer =
+        "$issuer-client-portal"
+
+    val clientPortalAudience =
+        "$audience-client-portal"
+
+    val clientPortalVerifier =
+        JWT
+            .require(
+                Algorithm.HMAC256(
+                    secret
+                )
+            )
+            .withIssuer(
+                clientPortalIssuer
+            )
+            .withAudience(
+                clientPortalAudience
             )
             .build()
 
@@ -256,6 +281,130 @@ fun Application.configureAuthentication() {
                     mapOf(
                         "error" to
                                 "Unauthorized"
+                    ),
+                )
+            }
+        }
+
+        jwt("client-portal-jwt") {
+            this.realm =
+                "$realm-client-portal"
+
+            verifier(
+                clientPortalVerifier,
+            )
+
+            validate { credential ->
+                val portalUserId =
+                    credential.payload
+                        .subject
+                        ?.let {
+                            runCatching {
+                                UUID.fromString(it)
+                            }.getOrNull()
+                        }
+                        ?: return@validate null
+
+                val companyId =
+                    credential.payload
+                        .getClaim("companyId")
+                        .asString()
+                        ?.let {
+                            runCatching {
+                                UUID.fromString(it)
+                            }.getOrNull()
+                        }
+                        ?: return@validate null
+
+                val clientId =
+                    credential.payload
+                        .getClaim("clientId")
+                        .asString()
+                        ?.let {
+                            runCatching {
+                                UUID.fromString(it)
+                            }.getOrNull()
+                        }
+                        ?: return@validate null
+
+                val sessionId =
+                    credential.payload
+                        .getClaim("sessionId")
+                        .asString()
+                        ?.let {
+                            runCatching {
+                                UUID.fromString(it)
+                            }.getOrNull()
+                        }
+                        ?: return@validate null
+
+                if (
+                    credential.payload
+                        .getClaim("tokenType")
+                        .asString() !=
+                    "client_portal"
+                ) {
+                    return@validate null
+                }
+
+                val session =
+                    clientPortalRepository
+                        .findSession(
+                            sessionId,
+                        )
+                        ?: return@validate null
+
+                if (
+                    session.userId !=
+                    portalUserId ||
+                    session.revokedAt !=
+                    null ||
+                    !session.expiresAt
+                        .isAfter(
+                            java.time.OffsetDateTime.now(
+                                java.time.ZoneOffset.UTC,
+                            ),
+                        )
+                ) {
+                    return@validate null
+                }
+
+                val user =
+                    clientPortalRepository
+                        .findUser(
+                            portalUserId,
+                        )
+                        ?: return@validate null
+
+                if (
+                    user.companyId !=
+                    companyId ||
+                    user.clientId !=
+                    clientId ||
+                    user.status !=
+                    "ACTIVE" ||
+                    user.clientStatus !=
+                    "ACTIVE"
+                ) {
+                    return@validate null
+                }
+
+                clientPortalRepository
+                    .touchSession(
+                        sessionId,
+                    )
+
+                JWTPrincipal(
+                    credential.payload,
+                )
+            }
+
+            challenge { _, _ ->
+                call.respond(
+                    HttpStatusCode.Unauthorized,
+                    mapOf(
+                        "error" to
+                                "Unauthorized",
                     ),
                 )
             }
