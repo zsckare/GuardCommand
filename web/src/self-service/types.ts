@@ -3,24 +3,9 @@ export type OpenShiftRequest = {
     shiftId: string
     employeeId: string
     employeeName: string
-
-    clientId: string
-    clientName: string
-    locationId: string
-    locationName: string
-    locationTimezone?: string | null
-    siteId?: string | null
-    siteName?: string | null
-    startLocalDateTime: string
-    endLocalDateTime: string
-
     status: string
     requestedAt: string
     decisionNote?: string | null
-    decidedAt?: string | null
-    decidedByEmployeeName?: string | null
-
-    currentEligibility?: ShiftEligibility | null
 }
 
 export type EligibilityReason = {

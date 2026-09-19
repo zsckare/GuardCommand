@@ -23,6 +23,9 @@ class TimekeepingService(
 
     private val shiftHoursCalculationService:
     ShiftHoursCalculationService,
+
+    private val workflowRepository:
+    TimekeepingWorkflowRepository? = null,
 ) {
 
     suspend fun findForPeriod(
@@ -118,6 +121,13 @@ class TimekeepingService(
             shiftId = shiftId,
             timeline = ShiftHoursCalculationTimeline.PAYROLL,
         )
+
+        if (workflowRepository?.isShiftLocked(companyId, shiftId) == true) {
+            throw ConflictException(
+                code = "TIMEKEEPING_PERIOD_LOCKED",
+                message = "This Timesheet belongs to a locked Timekeeping period.",
+            )
+        }
 
         if (
             shift.payrollClockInUtc == clockIn &&

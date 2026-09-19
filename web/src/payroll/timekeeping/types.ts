@@ -135,3 +135,51 @@ export type BillingTimeCorrectionResponse = {
     recordedAtUtc: string
     shiftVersion: number
 }
+
+/** Persistent supervisor review state returned by the Time & Attendance workflow. */
+export type TimekeepingWorkflowStatus = 'PENDING' | 'APPROVED' | 'REOPENED'
+
+export type TimekeepingReviewRequest = {
+    note?: string
+}
+
+export type TimekeepingReopenRequest = {
+    reason: string
+}
+
+export type TimekeepingShiftReviewResponse = {
+    shiftId: string
+    status: TimekeepingWorkflowStatus
+    reviewedByEmployeeId: string | null
+    reviewedAtUtc: string | null
+    note: string | null
+}
+
+export type TimekeepingPeriodLockRequest = {
+    from: string
+    to: string
+    branchId?: string
+    reason: string
+}
+
+export type TimekeepingPeriodLockResponse = {
+    id: string
+    branchId: string | null
+    from: string
+    to: string
+    reason: string
+    lockedByEmployeeId: string
+    lockedAtUtc: string
+}
+
+export type TimekeepingDashboardResponse = {
+    from: string
+    to: string
+    totalShifts: number
+    missingPunches: number
+    pendingReview: number
+    approved: number
+    adjusted: number
+    blockingExceptions: number
+    activeLocks: number
+}

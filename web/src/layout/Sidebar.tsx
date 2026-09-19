@@ -231,11 +231,17 @@ export function Sidebar() {
             {hasPermission(
               'payroll.timekeeping.view',
             ) && (
+              <>
+                <SidebarSubLink
+                  to="/payroll/time-attendance"
+                  label="Time & Attendance"
+                />
                 <SidebarSubLink
                   to="/payroll/timesheets"
                   label="Timesheets"
                 />
-              )}
+              </>
+            )}
 
             {hasPermission('payroll.run.view') && (
               <SidebarSubLink

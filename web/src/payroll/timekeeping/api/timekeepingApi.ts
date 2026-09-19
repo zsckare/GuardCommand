@@ -49,3 +49,49 @@ export function correctBillingTime(
         request,
     )
 }
+
+import type {
+    TimekeepingDashboardResponse,
+    TimekeepingPeriodLockRequest,
+    TimekeepingPeriodLockResponse,
+    TimekeepingReopenRequest,
+    TimekeepingReviewRequest,
+    TimekeepingShiftReviewResponse,
+} from '../types'
+
+export function getTimekeepingDashboard(request: GetTimekeepingRequest): Promise<TimekeepingDashboardResponse> {
+    const params = new URLSearchParams({ from: request.from, to: request.to })
+    if (request.branchId) params.set('branchId', request.branchId)
+    return apiClient.get<TimekeepingDashboardResponse>(
+        `/api/v1/payroll/timekeeping/dashboard?${params.toString()}`,
+    )
+}
+
+export function approveTimesheet(
+    shiftId: string,
+    request: TimekeepingReviewRequest = {},
+): Promise<TimekeepingShiftReviewResponse> {
+    return apiClient.post<TimekeepingShiftReviewResponse>(
+        `/api/v1/payroll/timekeeping/shifts/${shiftId}/approve`,
+        request,
+    )
+}
+
+export function reopenTimesheet(
+    shiftId: string,
+    request: TimekeepingReopenRequest,
+): Promise<TimekeepingShiftReviewResponse> {
+    return apiClient.post<TimekeepingShiftReviewResponse>(
+        `/api/v1/payroll/timekeeping/shifts/${shiftId}/reopen`,
+        request,
+    )
+}
+
+export function lockTimekeepingPeriod(
+    request: TimekeepingPeriodLockRequest,
+): Promise<TimekeepingPeriodLockResponse> {
+    return apiClient.post<TimekeepingPeriodLockResponse>(
+        '/api/v1/payroll/timekeeping/locks',
+        request,
+    )
+}

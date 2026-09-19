@@ -180,6 +180,9 @@ import com.modules.payroll.overtime.UsStateRepository
 import com.modules.payroll.overtime.overtimeSettingsRoutes
 import com.modules.payroll.timekeeping.TimekeepingRepository
 import com.modules.payroll.timekeeping.TimekeepingService
+import com.modules.payroll.timekeeping.TimekeepingWorkflowRepository
+import com.modules.payroll.timekeeping.TimekeepingWorkflowService
+import com.modules.payroll.timekeeping.timekeepingWorkflowRoutes
 import com.modules.payroll.timekeeping.timekeepingRoutes
 import com.modules.schedule.breaktype.BreakTypeRepository
 import com.modules.schedule.breaktype.BreakTypeService
@@ -1605,12 +1608,23 @@ fun Application.configureRouting() {
     val timekeepingRepository =
         TimekeepingRepository()
 
+    val timekeepingWorkflowRepository =
+        TimekeepingWorkflowRepository()
+
     val timekeepingService =
         TimekeepingService(
             repository =
                 timekeepingRepository,
             shiftHoursCalculationService =
                 shiftHoursCalculationService,
+            workflowRepository =
+                timekeepingWorkflowRepository,
+        )
+
+    val timekeepingWorkflowService =
+        TimekeepingWorkflowService(
+            timekeepingService = timekeepingService,
+            workflowRepository = timekeepingWorkflowRepository,
         )
     val payrollRepository =
         PayrollRepository()
@@ -2126,6 +2140,12 @@ fun Application.configureRouting() {
 
             branchScopeService =
                 branchScopeService,
+        )
+
+        timekeepingWorkflowRoutes(
+            service = timekeepingWorkflowService,
+            authorizationService = authorizationService,
+            branchScopeService = branchScopeService,
         )
     }
 }

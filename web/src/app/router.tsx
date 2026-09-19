@@ -59,6 +59,7 @@ import { ShiftActivityDetailPage } from '@/operations/shift-activity/pages/Shift
 import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage' 
 import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
 import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
+import { TimeAttendanceDashboardPage } from '@/payroll/timekeeping/pages/TimeAttendanceDashboardPage'
 import { TimeOffPage } from '@/time-off/pages/TimeOffPage'
 import { NotificationsPage } from '@/notifications/pages/NotificationsPage'
 import { AuditLogPage } from '@/audit-log/pages/AuditLogPage'
@@ -829,6 +830,10 @@ export const router =
               ),
 
               children: [
+                {
+                  path: '/payroll/time-attendance',
+                  element: <TimeAttendanceDashboardPage />,
+                },
                 {
                   path: '/payroll/timesheets',
                   element: <TimesheetsPage />,

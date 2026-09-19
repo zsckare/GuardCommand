@@ -176,3 +176,50 @@ data class BillingTimeCorrectionResponse(
     val recordedAtUtc: String,
     val shiftVersion: Long,
 )
+
+@Serializable
+data class TimekeepingReviewRequest(val note: String? = null)
+
+@Serializable
+data class TimekeepingReopenRequest(val reason: String)
+
+@Serializable
+data class TimekeepingShiftReviewResponse(
+    val shiftId: String,
+    val status: String,
+    val reviewedByEmployeeId: String?,
+    val reviewedAtUtc: String?,
+    val note: String?,
+)
+
+@Serializable
+data class TimekeepingPeriodLockRequest(
+    val from: String,
+    val to: String,
+    val branchId: String? = null,
+    val reason: String,
+)
+
+@Serializable
+data class TimekeepingPeriodLockResponse(
+    val id: String,
+    val branchId: String?,
+    val from: String,
+    val to: String,
+    val reason: String,
+    val lockedByEmployeeId: String,
+    val lockedAtUtc: String,
+)
+
+@Serializable
+data class TimekeepingDashboardResponse(
+    val from: String,
+    val to: String,
+    val totalShifts: Int,
+    val missingPunches: Int,
+    val pendingReview: Int,
+    val approved: Int,
+    val adjusted: Int,
+    val blockingExceptions: Int,
+    val activeLocks: Int,
+)
