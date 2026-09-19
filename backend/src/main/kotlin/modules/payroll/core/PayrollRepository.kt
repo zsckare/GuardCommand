@@ -193,12 +193,13 @@ class PayrollRepository {
 
     suspend fun listRuns(companyId: UUID): List<PayrollRunSummaryResponse> = dbQuery {
         val connection = currentConnection()
-        connection.prepareStatement(runSummarySql("WHERE pr.company_id = ?") + " ORDER BY pr.created_at DESC").use { statement ->
-            statement.setObject(1, companyId)
-            statement.executeQuery().use { result ->
-                buildList { while (result.next()) add(result.toRunSummary()) }
+        connection.prepareStatement(runSummarySql("WHERE pr.company_id = ?") + " ORDER BY pr.created_at DESC")
+            .use { statement ->
+                statement.setObject(1, companyId)
+                statement.executeQuery().use { result ->
+                    buildList { while (result.next()) add(result.toRunSummary()) }
+                }
             }
-        }
     }
 
     suspend fun generateRun(
@@ -216,7 +217,8 @@ class PayrollRepository {
         ).use { statement ->
             statement.setObject(1, companyId)
             statement.setObject(2, payrollPeriodId)
-            statement.executeQuery().use { if (it.next()) throw IllegalArgumentException("An active Payroll Run already exists for this period.") }
+            statement.executeQuery()
+                .use { if (it.next()) throw IllegalArgumentException("An active Payroll Run already exists for this period.") }
         }
 
         val sourceRows =
@@ -567,10 +569,11 @@ class PayrollRepository {
                 }
             }
 
-        connection.prepareStatement("UPDATE payroll_periods SET status = 'PROCESSING', updated_at = NOW() WHERE id = ?").use {
-            it.setObject(1, payrollPeriodId)
-            it.executeUpdate()
-        }
+        connection.prepareStatement("UPDATE payroll_periods SET status = 'PROCESSING', updated_at = NOW() WHERE id = ?")
+            .use {
+                it.setObject(1, payrollPeriodId)
+                it.executeUpdate()
+            }
 
         findRunDetail(connection, companyId, runId)!!
     }
@@ -852,9 +855,9 @@ class PayrollRepository {
                         issues +=
                             PayrollReadinessIssueResponse(
                                 code = "MISSING_CLOCK_IN",
-                                severity = "BLOCKING",
+                                severity = "WARNING",
                                 message =
-                                    "$employeeName is missing Clock In for $workDate.",
+                                    "$employeeName did not Clock In for $workDate. The Shift will not contribute worked hours to this Payroll Run.",
                                 employeeId =
                                     employeeId.toString(),
                                 employeeName =
@@ -924,7 +927,12 @@ class PayrollRepository {
                                 code = "UNUSUALLY_LONG_SHIFT",
                                 severity = "WARNING",
                                 message =
-                                    "$employeeName has an unusually long Shift (${actualHours.setScale(2, RoundingMode.HALF_UP)} hours) on $workDate.",
+                                    "$employeeName has an unusually long Shift (${
+                                        actualHours.setScale(
+                                            2,
+                                            RoundingMode.HALF_UP
+                                        )
+                                    } hours) on $workDate.",
                                 employeeId =
                                     employeeId.toString(),
                                 employeeName =
@@ -991,13 +999,14 @@ class PayrollRepository {
         findRunDetail(currentConnection(), companyId, runId)
     }
 
-    suspend fun setRunReview(companyId: UUID, runId: UUID): PayrollRunDetailResponse? = dbQuery {
+    suspend fun setRunReview(companyId: UUID, runId: UUID, actorEmployeeId: UUID): PayrollRunDetailResponse? = dbQuery {
         val connection = currentConnection()
         connection.prepareStatement(
-            "UPDATE payroll_runs SET status = 'REVIEW', updated_at = NOW() WHERE id = ? AND company_id = ? AND status = 'DRAFT'",
+            "UPDATE payroll_runs SET status = 'REVIEW', reviewed_by_employee_id = ?, reviewed_at = NOW(), updated_at = NOW() WHERE id = ? AND company_id = ? AND status = 'DRAFT'",
         ).use { statement ->
-            statement.setObject(1, runId)
-            statement.setObject(2, companyId)
+            statement.setObject(1, actorEmployeeId)
+            statement.setObject(2, runId)
+            statement.setObject(3, companyId)
             if (statement.executeUpdate() == 0) return@dbQuery null
         }
         findRunDetail(connection, companyId, runId)
@@ -1025,7 +1034,8 @@ class PayrollRepository {
             statement.setObject(1, runId)
             statement.setObject(2, companyId)
             statement.setObject(3, employeeId)
-            statement.executeQuery().use { result -> if (result.next()) result.getObject("id", UUID::class.java) else null }
+            statement.executeQuery()
+                .use { result -> if (result.next()) result.getObject("id", UUID::class.java) else null }
         } ?: return@dbQuery null
 
         connection.prepareStatement(
@@ -1056,7 +1066,8 @@ class PayrollRepository {
         ).use { statement ->
             statement.setObject(1, runId)
             statement.setObject(2, companyId)
-            statement.executeQuery().use { result -> if (result.next()) result.getObject(1, UUID::class.java) else null }
+            statement.executeQuery()
+                .use { result -> if (result.next()) result.getObject(1, UUID::class.java) else null }
         } ?: return@dbQuery null
 
         // Source periods become immutable only at FINALIZE, leaving DRAFT/REVIEW
@@ -1090,14 +1101,15 @@ class PayrollRepository {
             statement.setObject(3, companyId)
             statement.executeUpdate()
         }
-        connection.prepareStatement("UPDATE payroll_periods SET status = 'CLOSED', updated_at = NOW() WHERE id = ?").use {
-            it.setObject(1, periodId)
-            it.executeUpdate()
-        }
+        connection.prepareStatement("UPDATE payroll_periods SET status = 'CLOSED', updated_at = NOW() WHERE id = ?")
+            .use {
+                it.setObject(1, periodId)
+                it.executeUpdate()
+            }
         findRunDetail(connection, companyId, runId)
     }
 
-    suspend fun voidRun(companyId: UUID, runId: UUID, actorEmployeeId: UUID): PayrollRunDetailResponse? = dbQuery {
+    suspend fun voidRun(companyId: UUID, runId: UUID, actorEmployeeId: UUID, reason: String): PayrollRunDetailResponse? = dbQuery {
         val connection = currentConnection()
         val current = findRunDetail(connection, companyId, runId) ?: return@dbQuery null
         if (current.run.status == "VOID") return@dbQuery current
@@ -1122,13 +1134,14 @@ class PayrollRepository {
         connection.prepareStatement(
             """
             UPDATE payroll_runs
-            SET status = 'VOID', voided_by_employee_id = ?, voided_at = NOW(), updated_at = NOW()
+            SET status = 'VOID', voided_by_employee_id = ?, voided_at = NOW(), void_reason = ?, updated_at = NOW()
             WHERE id = ? AND company_id = ?
             """.trimIndent(),
         ).use { statement ->
             statement.setObject(1, actorEmployeeId)
-            statement.setObject(2, runId)
-            statement.setObject(3, companyId)
+            statement.setString(2, reason)
+            statement.setObject(3, runId)
+            statement.setObject(4, companyId)
             statement.executeUpdate()
         }
         connection.prepareStatement(
@@ -1142,6 +1155,46 @@ class PayrollRepository {
             statement.executeUpdate()
         }
         findRunDetail(connection, companyId, runId)
+    }
+
+    suspend fun employeeHistory(companyId: UUID, employeeId: UUID): List<EmployeePayrollHistoryItemResponse> = dbQuery {
+        currentConnection().prepareStatement(
+            """
+            SELECT pr.id AS run_id, pr.payroll_period_id, pp.start_date, pp.end_date, pp.pay_date,
+                   pr.status AS run_status, pre.pay_type_snapshot, pre.regular_hours, pre.overtime_hours,
+                   pre.double_time_hours, pre.holiday_hours, pre.other_earnings, pre.gross_pay, pr.finalized_at
+            FROM payroll_run_employees pre
+            JOIN payroll_runs pr ON pr.id = pre.payroll_run_id
+            JOIN payroll_periods pp ON pp.id = pr.payroll_period_id
+            WHERE pre.company_id = ? AND pre.employee_id = ?
+            ORDER BY pp.end_date DESC, pr.created_at DESC
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, employeeId)
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) add(
+                        EmployeePayrollHistoryItemResponse(
+                            runId = result.getObject("run_id", UUID::class.java).toString(),
+                            payrollPeriodId = result.getObject("payroll_period_id", UUID::class.java).toString(),
+                            startDate = result.getObject("start_date", LocalDate::class.java).toString(),
+                            endDate = result.getObject("end_date", LocalDate::class.java).toString(),
+                            payDate = result.getObject("pay_date", LocalDate::class.java).toString(),
+                            runStatus = result.getString("run_status"),
+                            payType = result.getString("pay_type_snapshot"),
+                            regularHours = result.getBigDecimal("regular_hours").hours().toPlainString(),
+                            overtimeHours = result.getBigDecimal("overtime_hours").hours().toPlainString(),
+                            doubleTimeHours = result.getBigDecimal("double_time_hours").hours().toPlainString(),
+                            holidayHours = result.getBigDecimal("holiday_hours").hours().toPlainString(),
+                            otherEarnings = result.getBigDecimal("other_earnings").money().toPlainString(),
+                            grossPay = result.getBigDecimal("gross_pay").money().toPlainString(),
+                            finalizedAt = result.getObject("finalized_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+                        )
+                    )
+                }
+            }
+        }
     }
 
     suspend fun exportCsv(companyId: UUID, runId: UUID): String? = dbQuery {
@@ -1402,7 +1455,10 @@ class PayrollRepository {
         return PayrollRunDetailResponse(run = run, employees = employees)
     }
 
-    private fun ResultSet.toEmployeeDetail(connection: Connection, payrollRunEmployeeId: UUID): PayrollEmployeeDetailResponse {
+    private fun ResultSet.toEmployeeDetail(
+        connection: Connection,
+        payrollRunEmployeeId: UUID
+    ): PayrollEmployeeDetailResponse {
         val adjustments = connection.prepareStatement(
             "SELECT id, type, description, amount, created_at FROM payroll_adjustments WHERE payroll_run_employee_id = ? ORDER BY created_at",
         ).use { statement ->
@@ -1416,7 +1472,8 @@ class PayrollRepository {
                                 type = result.getString("type"),
                                 description = result.getString("description"),
                                 amount = result.getBigDecimal("amount").money().toPlainString(),
-                                createdAt = result.getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
+                                createdAt = result.getObject("created_at", OffsetDateTime::class.java).toInstant()
+                                    .toString(),
                             ),
                         )
                     }
@@ -1441,9 +1498,12 @@ class PayrollRepository {
                         add(
                             PayrollHourSourceResponse(
                                 shiftId = result.getObject("shift_id", UUID::class.java).toString(),
-                                periodId = result.getObject("shift_hours_calculation_period_id", UUID::class.java).toString(),
-                                periodStartUtc = result.getObject("period_start_utc", OffsetDateTime::class.java).toInstant().toString(),
-                                periodEndUtc = result.getObject("period_end_utc", OffsetDateTime::class.java).toInstant().toString(),
+                                periodId = result.getObject("shift_hours_calculation_period_id", UUID::class.java)
+                                    .toString(),
+                                periodStartUtc = result.getObject("period_start_utc", OffsetDateTime::class.java)
+                                    .toInstant().toString(),
+                                periodEndUtc = result.getObject("period_end_utc", OffsetDateTime::class.java)
+                                    .toInstant().toString(),
                                 payType = result.getString("pay_type_snapshot"),
                                 hourlyRate = result.getBigDecimal("hourly_rate_snapshot")?.money()?.toPlainString(),
                                 salaryAmount = result.getBigDecimal("salary_amount_snapshot")?.money()?.toPlainString(),
@@ -1510,23 +1570,25 @@ class PayrollRepository {
         }
 
     private fun readSettings(connection: Connection, companyId: UUID): PayrollSettingsResponse? =
-        connection.prepareStatement("SELECT frequency, pay_date_offset_days, active FROM company_payroll_settings WHERE company_id = ?").use { statement ->
-            statement.setObject(1, companyId)
-            statement.executeQuery().use { result ->
-                if (!result.next()) null else PayrollSettingsResponse(
-                    frequency = result.getString("frequency"),
-                    payDateOffsetDays = result.getInt("pay_date_offset_days"),
-                    active = result.getBoolean("active"),
-                )
+        connection.prepareStatement("SELECT frequency, pay_date_offset_days, active FROM company_payroll_settings WHERE company_id = ?")
+            .use { statement ->
+                statement.setObject(1, companyId)
+                statement.executeQuery().use { result ->
+                    if (!result.next()) null else PayrollSettingsResponse(
+                        frequency = result.getString("frequency"),
+                        payDateOffsetDays = result.getInt("pay_date_offset_days"),
+                        active = result.getBoolean("active"),
+                    )
+                }
             }
-        }
 
     private fun findPeriod(connection: Connection, companyId: UUID, id: UUID): PayrollPeriodResponse? =
-        connection.prepareStatement("SELECT id, start_date, end_date, pay_date, frequency, status FROM payroll_periods WHERE company_id = ? AND id = ?").use { statement ->
-            statement.setObject(1, companyId)
-            statement.setObject(2, id)
-            statement.executeQuery().use { result -> if (result.next()) result.toPeriod() else null }
-        }
+        connection.prepareStatement("SELECT id, start_date, end_date, pay_date, frequency, status FROM payroll_periods WHERE company_id = ? AND id = ?")
+            .use { statement ->
+                statement.setObject(1, companyId)
+                statement.setObject(2, id)
+                statement.executeQuery().use { result -> if (result.next()) result.toPeriod() else null }
+            }
 
     private fun ResultSet.toPayRate() = PayRateResponse(
         id = getObject("id", UUID::class.java).toString(),
@@ -1562,13 +1624,31 @@ class PayrollRepository {
         holidayHours = getBigDecimal("holiday_hours").hours().toPlainString(),
         grossPay = getBigDecimal("gross_pay").money().toPlainString(),
         createdAt = getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
+        generatedByEmployeeId = getObject("generated_by_employee_id", UUID::class.java)?.toString(),
+        generatedByEmployeeName = getString("generated_by_employee_name")?.takeIf { it.isNotBlank() },
+        reviewedAt = getObject("reviewed_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+        reviewedByEmployeeId = getObject("reviewed_by_employee_id", UUID::class.java)?.toString(),
+        reviewedByEmployeeName = getString("reviewed_by_employee_name")?.takeIf { it.isNotBlank() },
         finalizedAt = getObject("finalized_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+        finalizedByEmployeeId = getObject("finalized_by_employee_id", UUID::class.java)?.toString(),
+        finalizedByEmployeeName = getString("finalized_by_employee_name")?.takeIf { it.isNotBlank() },
+        voidedAt = getObject("voided_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+        voidedByEmployeeId = getObject("voided_by_employee_id", UUID::class.java)?.toString(),
+        voidedByEmployeeName = getString("voided_by_employee_name")?.takeIf { it.isNotBlank() },
+        voidReason = getString("void_reason"),
     )
 
     private fun runSummarySql(where: String) =
         """
         SELECT pr.id, pr.payroll_period_id, pp.start_date, pp.end_date, pp.pay_date,
-               pr.status, pr.created_at, pr.finalized_at,
+               pr.status, pr.created_at, pr.generated_by_employee_id,
+               CONCAT_WS(' ', generated.first_name, generated.last_name) AS generated_by_employee_name,
+               pr.reviewed_at, pr.reviewed_by_employee_id,
+               CONCAT_WS(' ', reviewed.first_name, reviewed.last_name) AS reviewed_by_employee_name,
+               pr.finalized_at, pr.finalized_by_employee_id,
+               CONCAT_WS(' ', finalized.first_name, finalized.last_name) AS finalized_by_employee_name,
+               pr.voided_at, pr.voided_by_employee_id, pr.void_reason,
+               CONCAT_WS(' ', voided.first_name, voided.last_name) AS voided_by_employee_name,
                COUNT(pre.id)::int AS employee_count,
                COALESCE(SUM(pre.regular_hours),0) AS regular_hours,
                COALESCE(SUM(pre.overtime_hours),0) AS overtime_hours,
@@ -1577,10 +1657,17 @@ class PayrollRepository {
                COALESCE(SUM(pre.gross_pay),0) AS gross_pay
         FROM payroll_runs pr
         JOIN payroll_periods pp ON pp.id = pr.payroll_period_id
+        LEFT JOIN employees generated ON generated.id = pr.generated_by_employee_id
+        LEFT JOIN employees reviewed ON reviewed.id = pr.reviewed_by_employee_id
+        LEFT JOIN employees finalized ON finalized.id = pr.finalized_by_employee_id
+        LEFT JOIN employees voided ON voided.id = pr.voided_by_employee_id
         LEFT JOIN payroll_run_employees pre ON pre.payroll_run_id = pr.id
         $where
         GROUP BY pr.id, pr.payroll_period_id, pp.start_date, pp.end_date, pp.pay_date,
-                 pr.status, pr.created_at, pr.finalized_at
+                 pr.status, pr.created_at, pr.generated_by_employee_id, generated.first_name, generated.last_name,
+                 pr.reviewed_at, pr.reviewed_by_employee_id, reviewed.first_name, reviewed.last_name,
+                 pr.finalized_at, pr.finalized_by_employee_id, finalized.first_name, finalized.last_name,
+                 pr.voided_at, pr.voided_by_employee_id, pr.void_reason, voided.first_name, voided.last_name
         """.trimIndent()
 
     suspend fun companyName(companyId: UUID): String = dbQuery {

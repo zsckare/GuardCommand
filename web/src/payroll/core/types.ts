@@ -21,7 +21,18 @@ export type PayrollRunSummary = {
     holidayHours: string
     grossPay: string
     createdAt: string
+    generatedByEmployeeId?: string | null
+    generatedByEmployeeName?: string | null
+    reviewedAt?: string | null
+    reviewedByEmployeeId?: string | null
+    reviewedByEmployeeName?: string | null
     finalizedAt?: string | null
+    finalizedByEmployeeId?: string | null
+    finalizedByEmployeeName?: string | null
+    voidedAt?: string | null
+    voidedByEmployeeId?: string | null
+    voidedByEmployeeName?: string | null
+    voidReason?: string | null
 }
 
 export type PayrollAdjustment = {
@@ -108,4 +119,51 @@ export type PayrollReadiness = {
     blockingIssues: number
     warnings: number
     issues: PayrollReadinessIssue[]
+}
+
+export type PayrollRunValidation = {
+    runId: string
+    status: string
+    readyToFinalize: boolean
+    blockingIssues: number
+    warnings: number
+    issues: PayrollReadinessIssue[]
+}
+
+export type PayrollDashboard = {
+    currentPeriod?: PayrollPeriod | null
+    activeRun?: PayrollRunSummary | null
+    draftRuns: number
+    reviewRuns: number
+    finalizedRuns: number
+    runsRequiringAttention: number
+    recentRuns: PayrollRunSummary[]
+}
+
+export type PayrollFinalizationSummary = {
+    run: PayrollRunSummary
+    validation: PayrollRunValidation
+    employeeCount: number
+    hourlyEmployees: number
+    salaryEmployees: number
+    totalHours: string
+    totalAdjustments: string
+    grossPay: string
+}
+
+export type EmployeePayrollHistoryItem = {
+    runId: string
+    payrollPeriodId: string
+    startDate: string
+    endDate: string
+    payDate: string
+    runStatus: string
+    payType: string
+    regularHours: string
+    overtimeHours: string
+    doubleTimeHours: string
+    holidayHours: string
+    otherEarnings: string
+    grossPay: string
+    finalizedAt?: string | null
 }

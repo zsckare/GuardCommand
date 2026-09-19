@@ -122,6 +122,8 @@ export type CoverageReplacementCandidate = {
     conflictingShiftId: string | null
     conflictingStartLocalDateTime: string | null
     conflictingEndLocalDateTime: string | null
+    projectedWeeklyHours: string | null
+    eligibilityReasons: CoverageEligibilityReason[]
 }
 
 /**
@@ -212,4 +214,10 @@ export type CoverageHistoryParams = {
     locationId?: string
     page?: number
     pageSize?: number
+}
+
+export type CoverageEligibilityReason = {
+    code: string
+    message: string
+    blocking: boolean
 }

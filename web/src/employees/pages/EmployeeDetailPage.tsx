@@ -14,7 +14,8 @@ import { useAuth } from '../../auth/hooks/useAuth'
 import { useBranches } from '../../branches/hooks/useBranches'
 import { useEmployee } from '../hooks/useEmployee'
 import { useEmployeeBranchAccess } from '../hooks/useEmployeeBranchAccess'
-import { useEmployeeRoles } from '../hooks/useEmployeeRoles'
+import { useEmployeeRoles } from '../hooks/useEmployeeRoles' 
+import { EmployeePayrollHistoryPanel } from '@/payroll/core/components/EmployeePayrollHistoryPanel'
 
 export function EmployeeDetailPage() {
     const { employeeId = '' } = useParams()
@@ -306,6 +307,10 @@ export function EmployeeDetailPage() {
                     </div>
                 )}
             </div>
+
+            {hasPermission('payroll.run.view') && (
+                <EmployeePayrollHistoryPanel employeeId={employee.id} />
+            )}
 
             {/* Sensitive information */}
             <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">

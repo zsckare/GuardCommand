@@ -77,7 +77,18 @@ data class PayrollRunSummaryResponse(
     val holidayHours: String,
     val grossPay: String,
     val createdAt: String,
+    val generatedByEmployeeId: String? = null,
+    val generatedByEmployeeName: String? = null,
+    val reviewedAt: String? = null,
+    val reviewedByEmployeeId: String? = null,
+    val reviewedByEmployeeName: String? = null,
     val finalizedAt: String? = null,
+    val finalizedByEmployeeId: String? = null,
+    val finalizedByEmployeeName: String? = null,
+    val voidedAt: String? = null,
+    val voidedByEmployeeId: String? = null,
+    val voidedByEmployeeName: String? = null,
+    val voidReason: String? = null,
 )
 
 @Serializable
@@ -166,4 +177,61 @@ data class PayrollReadinessResponse(
     val blockingIssues: Int,
     val warnings: Int,
     val issues: List<PayrollReadinessIssueResponse>,
+)
+
+@Serializable
+data class PayrollRunValidationResponse(
+    val runId: String,
+    val status: String,
+    val readyToFinalize: Boolean,
+    val blockingIssues: Int,
+    val warnings: Int,
+    val issues: List<PayrollReadinessIssueResponse>,
+)
+
+@Serializable
+data class PayrollDashboardResponse(
+    val currentPeriod: PayrollPeriodResponse? = null,
+    val activeRun: PayrollRunSummaryResponse? = null,
+    val draftRuns: Int,
+    val reviewRuns: Int,
+    val finalizedRuns: Int,
+    val runsRequiringAttention: Int,
+    val recentRuns: List<PayrollRunSummaryResponse>,
+)
+
+
+@Serializable
+data class VoidPayrollRunRequest(
+    val reason: String,
+)
+
+@Serializable
+data class PayrollFinalizationSummaryResponse(
+    val run: PayrollRunSummaryResponse,
+    val validation: PayrollRunValidationResponse,
+    val employeeCount: Int,
+    val hourlyEmployees: Int,
+    val salaryEmployees: Int,
+    val totalHours: String,
+    val totalAdjustments: String,
+    val grossPay: String,
+)
+
+@Serializable
+data class EmployeePayrollHistoryItemResponse(
+    val runId: String,
+    val payrollPeriodId: String,
+    val startDate: String,
+    val endDate: String,
+    val payDate: String,
+    val runStatus: String,
+    val payType: String,
+    val regularHours: String,
+    val overtimeHours: String,
+    val doubleTimeHours: String,
+    val holidayHours: String,
+    val otherEarnings: String,
+    val grossPay: String,
+    val finalizedAt: String? = null,
 )

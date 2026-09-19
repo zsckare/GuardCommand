@@ -48,6 +48,31 @@ export function PayrollRunsPage() {
         null,
     )
 
+    const dashboard =
+        useQuery({
+            queryKey: [
+                'payroll',
+                'dashboard',
+            ],
+            queryFn:
+                payrollCoreApi.dashboard,
+        })
+
+    const activeRunValidation =
+        useQuery({
+            queryKey: [
+                'payroll',
+                'run-validation',
+                dashboard.data?.activeRun?.id,
+            ],
+            queryFn: () =>
+                payrollCoreApi.validation(
+                    dashboard.data!.activeRun!.id,
+                ),
+            enabled:
+                Boolean(dashboard.data?.activeRun?.id),
+        })
+
     const periods =
         useQuery({
             queryKey: [
@@ -144,13 +169,52 @@ export function PayrollRunsPage() {
         <section className="mx-auto max-w-7xl space-y-6">
             <header>
                 <h1 className="text-2xl font-semibold text-gray-900">
-                    Payroll Runs
+                    Payroll Control Center
                 </h1>
 
                 <p className="mt-1 max-w-3xl text-sm text-gray-500">
-                    Review Payroll readiness before generating a draft from persisted Shift Hours Calculation results.
+                    Prepare, validate, review, finalize and export Payroll from persisted Shift Hours Calculation results.
                 </p>
             </header>
+
+            {dashboard.data && (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DashboardMetric label="Draft Runs" value={dashboard.data.draftRuns} />
+                    <DashboardMetric label="In Review" value={dashboard.data.reviewRuns} />
+                    <DashboardMetric label="Finalized" value={dashboard.data.finalizedRuns} />
+                    <DashboardMetric label="Needs Attention" value={dashboard.data.runsRequiringAttention} attention={dashboard.data.runsRequiringAttention > 0} />
+                </div>
+            )}
+
+            {dashboard.data?.activeRun && (
+                <Link to={`/payroll/runs/${dashboard.data.activeRun.id}`} className="block rounded-xl border border-gray-900 bg-gray-900 p-5 text-white">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-300">Active Payroll Run</p>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                        <div><p className="text-lg font-semibold">{dashboard.data.activeRun.startDate} — {dashboard.data.activeRun.endDate}</p><p className="mt-1 text-sm text-gray-300">{dashboard.data.activeRun.status} · Pay date {dashboard.data.activeRun.payDate}</p></div>
+                        <p className="text-xl font-semibold">${dashboard.data.activeRun.grossPay}</p>
+                    </div>
+                </Link>
+            )}
+
+            {activeRunValidation.data && activeRunValidation.data.issues.length > 0 && (
+                <div className="rounded-xl border border-gray-200 bg-white">
+                    <div className="border-b border-gray-200 px-5 py-4">
+                        <h2 className="font-semibold text-gray-950">Payroll Exceptions Center</h2>
+                        <p className="mt-1 text-sm text-gray-500">Issues requiring attention in the active Payroll Run.</p>
+                    </div>
+                    <div className="divide-y divide-gray-100">
+                        {activeRunValidation.data.issues.map((issue, index) => (
+                            <div key={`${issue.code}-${index}`} className="flex gap-3 px-5 py-4">
+                                <span className={`mt-1.5 size-2 shrink-0 rounded-full ${issue.severity === 'BLOCKING' ? 'bg-red-500' : 'bg-amber-500'}`} />
+                                <div>
+                                    <p className="text-sm font-medium text-gray-900">{issue.message}</p>
+                                    <p className="mt-1 text-xs text-gray-500">{issue.severity} · {issue.code}{issue.employeeName ? ` · ${issue.employeeName}` : ''}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {openPeriods.length > 0 && (
                 <div className="rounded-xl border border-gray-200 bg-white p-6">
@@ -600,6 +664,23 @@ function Metric({
             <p className="mt-2 text-2xl font-semibold text-gray-950">
                 {value}
             </p>
+        </div>
+    )
+}
+
+function DashboardMetric({
+    label,
+    value,
+    attention = false,
+}: {
+    label: string
+    value: number
+    attention?: boolean
+}) {
+    return (
+        <div className={`rounded-xl border p-4 ${attention ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-white'}`}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</p>
+            <p className="mt-2 text-2xl font-semibold text-gray-950">{value}</p>
         </div>
     )
 }
