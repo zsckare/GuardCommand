@@ -27,6 +27,7 @@ export function Sidebar() {
   const [operationsOpen, setOperationsOpen] = useState(true)
   const [billingOpen, setBillingOpen] = useState(true)
   const [companySettingsOpen, setCompanySettingsOpen] = useState(false)
+  const [reportsOpen, setReportsOpen] = useState(true)
 
   async function handleLogout() {
     await logout()
@@ -320,6 +321,15 @@ export function Sidebar() {
               label="HR / Training"
               icon={<User01 className="size-5" />}
             />
+          )}
+
+          {(hasPermission('reports.operations.view') || hasPermission('reports.labor.view') || hasPermission('reports.billing.view') || hasPermission('reports.hr.view')) && (
+            <SidebarGroup label="Reports" icon={<Wallet03 className="size-5" />} open={reportsOpen} onToggle={() => setReportsOpen((current) => !current)}>
+              {hasPermission('reports.operations.view') && <SidebarSubLink to="/reports/operations" label="Operations" />}
+              {hasPermission('reports.labor.view') && <SidebarSubLink to="/reports/labor" label="Labor & Payroll" />}
+              {hasPermission('reports.billing.view') && <SidebarSubLink to="/reports/billing" label="Billing & Financial" />}
+              {hasPermission('reports.hr.view') && <SidebarSubLink to="/reports/hr" label="Compliance & HR" />}
+            </SidebarGroup>
           )}
 
           {hasPermission('analytics.profitability.view') && (

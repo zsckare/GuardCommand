@@ -85,7 +85,7 @@ import { TrainingRequirementsPage } from '@/training/pages/TrainingRequirementsP
 import { EmployeeTrainingPage } from '@/training/pages/EmployeeTrainingPage'
 import { OpenShiftRequestsPage } from '@/self-service/pages/OpenShiftRequestsPage'
 import { ShiftSwapsPage } from '@/self-service/pages/ShiftSwapsPage'
-import { ProfitabilityPage } from '@/analytics/pages/ProfitabilityPage'
+import { ProfitabilityPage } from '@/analytics/pages/ProfitabilityPage' 
 import { ClientPortalAuthRoot } from '@/client-portal/auth/ClientPortalAuthRoot'
 import { ClientPortalProtectedRoute } from '@/client-portal/auth/ClientPortalProtectedRoute'
 import { ClientPortalLoginPage } from '@/client-portal/pages/ClientPortalLoginPage'
@@ -102,6 +102,7 @@ import {
   ClientPortalDocumentsPage,
 } from '@/client-portal/pages/ClientPortalPages'
 import { CommandCenterPage } from '@/operations/command-center/pages/CommandCenterPage'
+import { ReportsPage } from '@/reports/pages/ReportsPage'
 
 export const router =
   createBrowserRouter([
@@ -912,6 +913,10 @@ export const router =
               element: <PermissionRoute permission="analytics.profitability.view" />,
               children: [
                 { path: '/analytics/profitability', element: <ProfitabilityPage /> },
+                { path: '/reports/operations', element: <ReportsPage kind="operations" /> },
+                { path: '/reports/labor', element: <ReportsPage kind="labor" /> },
+                { path: '/reports/billing', element: <ReportsPage kind="billing" /> },
+                { path: '/reports/hr', element: <ReportsPage kind="hr" /> },
               ],
             },
 
