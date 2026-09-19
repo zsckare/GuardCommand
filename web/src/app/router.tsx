@@ -57,6 +57,7 @@ import { SchedulePage } from '@/schedule/pages/SchedulePage'
 import { ShiftActivityPage } from '@/operations/shift-activity/pages/ShiftActivityPage'
 import { ShiftActivityDetailPage } from '@/operations/shift-activity/pages/ShiftActivityDetailPage'
 import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage'
+import { CommandCenterPage } from '@/operations/command-center/pages/CommandCenterPage'
 import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
 import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
 import { TimeOffPage } from '@/time-off/pages/TimeOffPage'
@@ -902,6 +903,20 @@ export const router =
             /**
  * Schedule 
  */
+            {
+              element: (
+                <PermissionRoute
+                  permission="operations.command_center.view"
+                />
+              ),
+              children: [
+                {
+                  path: '/operations/command-center',
+                  element: <CommandCenterPage />,
+                },
+              ],
+            },
+
             {
               element: (
                 <PermissionRoute

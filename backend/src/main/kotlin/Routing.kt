@@ -140,6 +140,9 @@ import com.modules.operations.coverage.coverageRoutes
 import com.modules.operations.live.LiveOperationsRepository
 import com.modules.operations.live.LiveOperationsService
 import com.modules.operations.live.liveOperationsRoutes
+import com.modules.operations.commandcenter.CommandCenterRepository
+import com.modules.operations.commandcenter.CommandCenterService
+import com.modules.operations.commandcenter.commandCenterRoutes
 import com.modules.tasks.ShiftTaskRepository
 import com.modules.tasks.ShiftTaskService
 import com.modules.tasks.mobileShiftTaskRoutes
@@ -892,6 +895,16 @@ fun Application.configureRouting() {
             scheduleSettingsRepository =
                 companyScheduleSettingsRepository,
             coverageRepository =   coverageRepository,
+        )
+
+    val commandCenterRepository =
+        CommandCenterRepository()
+
+    val commandCenterService =
+        CommandCenterService(
+            repository = commandCenterRepository,
+            liveOperationsService = liveOperationsService,
+            coverageRepository = coverageRepository,
         )
 
     /*
@@ -2005,6 +2018,12 @@ fun Application.configureRouting() {
 
             branchScopeService =
                 branchScopeService,
+        )
+
+        commandCenterRoutes(
+            service = commandCenterService,
+            authorizationService = authorizationService,
+            branchScopeService = branchScopeService,
         )
         coverageRoutes(
             service =

@@ -118,6 +118,7 @@ export function Sidebar() {
 
 
           {(
+            hasPermission('operations.command_center.view') ||
             hasPermission('schedule.view') ||
             hasPermission('schedule.open_shift.view') ||
             hasPermission('schedule.shift_swap.view')
@@ -134,6 +135,12 @@ export function Sidebar() {
                   )
                 }
               >
+                {hasPermission('operations.command_center.view') && (
+                  <SidebarSubLink
+                    to="/operations/command-center"
+                    label="Command Center"
+                  />
+                )}
                 {hasPermission('schedule.view') && (
                   <>
                     <SidebarSubLink
