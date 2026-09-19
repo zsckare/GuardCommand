@@ -29,8 +29,9 @@ type ScheduleCoverageReplacementModalProps = {
  * Resolves an operational Coverage need directly from Schedule.
  *
  * Candidate eligibility comes entirely from the Coverage backend so this
- * surface follows the exact same Branch Access and schedule-conflict rules as
- * Dispatch / Coverage.
+ * surface uses the shared Eligibility Engine: availability, schedule conflicts,
+ * credentials, training and projected weekly overtime. Eligible candidates are
+ * ordered by operational fit; assignment is always a supervisor decision.
  */
 export function ScheduleCoverageReplacementModal({
     shift,
@@ -295,14 +296,45 @@ export function ScheduleCoverageReplacementModal({
                                                 {candidate.employeeNumber}
                                             </p>
 
-                                            {!candidate.available && (
-                                                <p className="mt-1 text-xs font-medium text-red-600">
-                                                    Schedule conflict
-                                                    {candidate.conflictingStartLocalDateTime &&
-                                                    candidate.conflictingEndLocalDateTime
-                                                        ? ` · ${formatScheduleDateTime(candidate.conflictingStartLocalDateTime, useMilitaryTime)} – ${formatScheduleTime(candidate.conflictingEndLocalDateTime, useMilitaryTime)}`
-                                                        : ''}
-                                                </p>
+                                            <div className="mt-1 flex flex-wrap gap-1.5">
+                                                {candidate.projectedWeeklyHours && (
+                                                    <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600">
+                                                        {candidate.projectedWeeklyHours} projected hrs
+                                                    </span>
+                                                )}
+
+                                                {candidate.eligibilityReasons.map((reason) => (
+                                                    <span
+                                                        key={reason.code}
+                                                        title={reason.message}
+                                                        className={[
+                                                            'rounded px-1.5 py-0.5 text-[11px] font-medium',
+                                                            reason.blocking
+                                                                ? 'bg-red-50 text-red-700'
+                                                                : 'bg-amber-50 text-amber-700',
+                                                        ].join(' ')}
+                                                    >
+                                                        {formatEligibilityReason(reason.code)}
+                                                    </span>
+                                                ))}
+                                            </div>
+
+                                            {candidate.eligibilityReasons.length > 0 && (
+                                                <div className="mt-1.5 space-y-0.5">
+                                                    {candidate.eligibilityReasons.map((reason) => (
+                                                        <p
+                                                            key={`${reason.code}-detail`}
+                                                            className={[
+                                                                'text-xs',
+                                                                reason.blocking
+                                                                    ? 'text-red-600'
+                                                                    : 'text-amber-700',
+                                                            ].join(' ')}
+                                                        >
+                                                            {reason.message}
+                                                        </p>
+                                                    ))}
+                                                </div>
                                             )}
                                         </div>
 
@@ -328,7 +360,7 @@ export function ScheduleCoverageReplacementModal({
 
                     {hasAssignmentError && (
                         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                            The replacement could not be assigned. The employee may have a schedule conflict or the Coverage Case may have changed.
+                            The replacement could not be assigned. Eligibility or the Coverage Case may have changed; refresh the candidates and try again.
                         </div>
                     )}
                 </div>
@@ -366,6 +398,30 @@ export function ScheduleCoverageReplacementModal({
             </div>
         </div>
     )
+}
+
+function formatEligibilityReason(
+    code: string,
+): string {
+    switch (code) {
+        case 'UNAVAILABLE':
+            return 'Unavailable'
+        case 'SCHEDULE_CONFLICT':
+            return 'Schedule conflict'
+        case 'PROJECTED_OVERTIME':
+            return 'OT risk'
+        case 'CREDENTIAL_REQUIRED':
+            return 'Credential required'
+        case 'TRAINING_REQUIRED':
+            return 'Training required'
+        case 'EMPLOYEE_INACTIVE':
+            return 'Inactive'
+        default:
+            return code
+                .toLowerCase()
+                .replaceAll('_', ' ')
+                .replace(/^./, (value) => value.toUpperCase())
+    }
 }
 
 function formatCoverageReason(

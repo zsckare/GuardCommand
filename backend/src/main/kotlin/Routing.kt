@@ -1433,6 +1433,9 @@ fun Application.configureRouting() {
             shiftHoursCalculationService =
                 shiftHoursCalculationService,
 
+            employeeShiftEligibilityService =
+                employeeShiftEligibilityService,
+
             )
 
     val developmentEmployeeSeederService =

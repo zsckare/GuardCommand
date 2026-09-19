@@ -10,6 +10,7 @@ import com.modules.schedule.shift.ShiftLifecycleStatus
 import com.modules.schedule.shift.ShiftPublicationStatus
 import com.modules.schedule.shift.ShiftRepository
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
+import com.modules.selfservice.EmployeeShiftEligibilityService
 import java.util.UUID
 
 /**
@@ -30,6 +31,8 @@ class CoverageService(
     private val branchScopeService: BranchScopeService,
     private val shiftHoursCalculationService:
     ShiftHoursCalculationService,
+    private val employeeShiftEligibilityService:
+    EmployeeShiftEligibilityService,
 ) {
 
     /**
@@ -380,26 +383,33 @@ class CoverageService(
             }
 
             /**
-             * Reuse the existing Schedule overlap rule.
-             *
-             * This call is suspend, which is why this code uses a regular
-             * for-loop instead of Sequence.map().
+             * Reuse the shared Eligibility Engine. This keeps Staffing
+             * Intelligence aligned with Schedule, Open Shifts and Shift Swaps.
              */
+            val eligibility =
+                employeeShiftEligibilityService.evaluate(
+                    companyId = companyId,
+                    employeeId = employee.id,
+                    locationId = shift.locationId,
+                    siteId = shift.siteId,
+                    startLocalDateTime = shift.startLocalDateTime,
+                    endLocalDateTime = shift.endLocalDateTime,
+                    excludeShiftId = shift.id,
+                )
+
             val conflictingShift =
-                shiftRepository
-                    .findEmployeeOverlap(
+                if (eligibility.reasons.any { it.code == "SCHEDULE_CONFLICT" }) {
+                    shiftRepository.findEmployeeOverlap(
                         companyId = companyId,
-                        employeeId =
-                            employee.id,
-                        locationId =
-                            shift.locationId,
-                        startLocalDateTime =
-                            shift.startLocalDateTime,
-                        endLocalDateTime =
-                            shift.endLocalDateTime,
-                        excludeShiftId =
-                            shift.id,
+                        employeeId = employee.id,
+                        locationId = shift.locationId,
+                        startLocalDateTime = shift.startLocalDateTime,
+                        endLocalDateTime = shift.endLocalDateTime,
+                        excludeShiftId = shift.id,
                     )
+                } else {
+                    null
+                }
 
             candidates +=
                 CoverageReplacementCandidateResponse(
@@ -416,7 +426,13 @@ class CoverageService(
                         employee.lastName,
 
                     available =
-                        conflictingShift == null,
+                        eligibility.eligible,
+
+                    projectedWeeklyHours =
+                        eligibility.projectedWeeklyHours,
+
+                    eligibilityReasons =
+                        eligibility.reasons,
 
                     conflictingShiftId =
                         conflictingShift
@@ -442,9 +458,9 @@ class CoverageService(
          */
         return candidates.sortedWith(
             compareBy(
-                {
-                    !it.available
-                },
+                { !it.available },
+                { it.eligibilityReasons.any { reason -> reason.code == "PROJECTED_OVERTIME" } },
+                { it.projectedWeeklyHours?.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO },
                 {
                     it.lastName
                         .lowercase()
@@ -588,6 +604,26 @@ class CoverageService(
                     employeeId =
                         shiftBeforeAssignment.employeeId,
                 )
+
+        val assignmentEligibility =
+            employeeShiftEligibilityService.evaluate(
+                companyId = companyId,
+                employeeId = replacementEmployeeId,
+                locationId = shiftBeforeAssignment.locationId,
+                siteId = shiftBeforeAssignment.siteId,
+                startLocalDateTime = shiftBeforeAssignment.startLocalDateTime,
+                endLocalDateTime = shiftBeforeAssignment.endLocalDateTime,
+                excludeShiftId = shiftBeforeAssignment.id,
+            )
+
+        if (!assignmentEligibility.eligible) {
+            throw ValidationException(
+                message = "Replacement Employee is not eligible for this Shift.",
+                details = assignmentEligibility.reasons
+                    .filter { it.blocking }
+                    .associate { it.code to it.message },
+            )
+        }
 
         val result =
             dbQuery {
@@ -887,6 +923,26 @@ class CoverageService(
                                 "not_found",
                     ),
             )
+
+        val assignmentEligibility =
+            employeeShiftEligibilityService.evaluate(
+                companyId = companyId,
+                employeeId = replacementEmployeeId,
+                locationId = shiftForAccess.locationId,
+                siteId = shiftForAccess.siteId,
+                startLocalDateTime = shiftForAccess.startLocalDateTime,
+                endLocalDateTime = shiftForAccess.endLocalDateTime,
+                excludeShiftId = shiftForAccess.id,
+            )
+
+        if (!assignmentEligibility.eligible) {
+            throw ValidationException(
+                message = "Replacement Employee is not eligible for this Shift.",
+                details = assignmentEligibility.reasons
+                    .filter { it.blocking }
+                    .associate { it.code to it.message },
+            )
+        }
 
         val result =
             dbQuery {

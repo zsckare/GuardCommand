@@ -212,6 +212,8 @@ data class CoverageReplacementCandidateResponse(
     val firstName: String,
     val lastName: String,
     val available: Boolean,
+    val projectedWeeklyHours: String? = null,
+    val eligibilityReasons: List<com.modules.selfservice.EligibilityReasonResponse> = emptyList(),
     val conflictingShiftId: String? = null,
     val conflictingStartLocalDateTime: String? = null,
     val conflictingEndLocalDateTime: String? = null,
