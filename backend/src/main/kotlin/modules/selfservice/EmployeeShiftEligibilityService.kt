@@ -5,6 +5,7 @@ import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeStatus
 import com.modules.employeeavailability.EmployeeAvailabilityService
 import com.modules.schedule.shift.ShiftRepository
+import com.modules.training.TrainingService
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.util.UUID
@@ -20,6 +21,7 @@ class EmployeeShiftEligibilityService(
     private val shiftRepository: ShiftRepository,
     private val availabilityService: EmployeeAvailabilityService,
     private val complianceService: ComplianceService,
+    private val trainingService: TrainingService,
     private val repository: EligibilityRepository,
 ) {
     suspend fun evaluate(
@@ -64,6 +66,19 @@ class EmployeeShiftEligibilityService(
             reasons += EligibilityReasonResponse(
                 code = missing.reason,
                 message = "${missing.credentialTypeName} is required and must be valid for the Shift date.",
+            )
+        }
+
+        trainingService.missingRequiredTraining(
+            companyId = companyId,
+            employeeId = employeeId,
+            locationId = locationId,
+            siteId = siteId,
+            shiftDate = startLocalDateTime.toLocalDate(),
+        ).forEach { missing ->
+            reasons += EligibilityReasonResponse(
+                code = missing.reason,
+                message = "${missing.courseName} training is required and must be valid for the Shift date.",
             )
         }
 

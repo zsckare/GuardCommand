@@ -69,6 +69,10 @@ import com.modules.compliance.ComplianceRepository
 import com.modules.compliance.LocalComplianceCredentialFileStorage
 import com.modules.compliance.ComplianceService
 import com.modules.compliance.complianceRoutes
+import com.modules.training.TrainingRepository
+import com.modules.training.TrainingService
+import com.modules.training.LocalTrainingFileStorage
+import com.modules.training.trainingRoutes
 import com.modules.payroll.core.PayrollRepository
 import com.modules.payroll.core.PayrollService
 import com.modules.payroll.core.PayrollRegisterPdfService
@@ -783,6 +787,22 @@ fun Application.configureRouting() {
                 complianceCredentialFileStorage,
         )
 
+    val trainingRepository = TrainingRepository()
+
+    val trainingFileStorage =
+        LocalTrainingFileStorage(
+            environment.config
+                .propertyOrNull("training.storage.localDirectory")
+                ?.getString()
+                ?: "./data/training",
+        )
+
+    val trainingService =
+        TrainingService(
+            repository = trainingRepository,
+            fileStorage = trainingFileStorage,
+        )
+
     val notificationRepository =
         NotificationRepository()
 
@@ -855,6 +875,7 @@ fun Application.configureRouting() {
             shiftRepository = shiftRepository,
             availabilityService = employeeAvailabilityService,
             complianceService = complianceService,
+            trainingService = trainingService,
             repository = eligibilityRepository,
         )
 
@@ -1645,6 +1666,11 @@ fun Application.configureRouting() {
 
         complianceRoutes(
             service = complianceService,
+            authorizationService = authorizationService,
+        )
+
+        trainingRoutes(
+            service = trainingService,
             authorizationService = authorizationService,
         )
 

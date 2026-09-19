@@ -277,7 +277,7 @@ export function EmployeeDetailPage() {
                     )}
                 </div>
 
-                {(hasPermission('payroll.rate.view') || hasPermission('compliance.credential.view')) && (
+                {(hasPermission('payroll.rate.view') || hasPermission('compliance.credential.view') || hasPermission('training.view')) && (
                     <div className="flex flex-wrap gap-2 border-t border-gray-200 px-6 py-4">
                         {hasPermission('payroll.rate.view') && (
                             <Link
@@ -293,6 +293,14 @@ export function EmployeeDetailPage() {
                                 className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                             >
                                 Credentials
+                            </Link>
+                        )}
+                        {hasPermission('training.view') && (
+                            <Link
+                                to={`/employees/${employee.id}/training`}
+                                className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                            >
+                                Training
                             </Link>
                         )}
                     </div>

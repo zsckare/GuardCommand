@@ -1,0 +1,5 @@
+export type TrainingCourse = { id: string; code: string; name: string; description?: string | null; validityDays?: number | null; warningDaysBeforeExpiration: number; active: boolean }
+export type EmployeeTraining = { id: string; employeeId: string; courseId: string; courseCode: string; courseName: string; assignedDate: string; dueDate?: string | null; startedDate?: string | null; completedDate?: string | null; expirationDate?: string | null; status: string; effectiveStatus: string; score?: string | null; provider?: string | null; notes?: string | null; originalFileName?: string | null; documentContentType?: string | null; hasDocument: boolean }
+export type TrainingRequirement = { id: string; courseId: string; courseCode: string; courseName: string; locationId?: string | null; siteId?: string | null; requirementLevel: string }
+export type TrainingIssue = { employeeId: string; employeeName: string; courseId: string; courseName: string; issue: string; dueDate?: string | null; expirationDate?: string | null }
+export type TrainingDashboard = { assignedCount: number; overdueCount: number; expiring30DaysCount: number; expiredCount: number; issues: TrainingIssue[] }

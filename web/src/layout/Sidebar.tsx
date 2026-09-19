@@ -314,6 +314,14 @@ export function Sidebar() {
             />
           )}
 
+          {hasPermission('training.view') && (
+            <SidebarLink
+              to="/training"
+              label="HR / Training"
+              icon={<User01 className="size-5" />}
+            />
+          )}
+
           {hasPermission('analytics.profitability.view') && (
             <SidebarLink
               to="/analytics/profitability"

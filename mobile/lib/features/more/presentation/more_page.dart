@@ -12,6 +12,7 @@ import '../../notifications/presentation/notifications_page.dart';
 import '../../notifications/state/notifications_controller.dart';
 import '../../availability/presentation/availability_page.dart';
 import '../../credentials/presentation/credentials_page.dart';
+import '../../training/presentation/training_page.dart';
 import '../../hours/presentation/hours_preview_page.dart';
 import '../../open_shifts/presentation/open_shifts_page.dart';
 import '../../schedule/state/schedule_controller.dart';
@@ -116,6 +117,18 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => CredentialsPage(
+                        repository: mobileSelfServiceRepository,
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(),
+                _MenuItem(
+                  icon: Icons.school_outlined,
+                  title: 'Training',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TrainingPage(
                         repository: mobileSelfServiceRepository,
                       ),
                     ),

@@ -56,8 +56,7 @@ import { ScheduleSettingsPage } from '@/schedule/settings/pages/ScheduleSettings
 import { SchedulePage } from '@/schedule/pages/SchedulePage'
 import { ShiftActivityPage } from '@/operations/shift-activity/pages/ShiftActivityPage'
 import { ShiftActivityDetailPage } from '@/operations/shift-activity/pages/ShiftActivityDetailPage'
-import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage'
-import { CommandCenterPage } from '@/operations/command-center/pages/CommandCenterPage'
+import { LiveOperationsPage } from '@/operations/live/pages/LiveOperationsPage' 
 import { CoveragePage } from '@/operations/coverage/pages/CoveragePage'
 import { TimesheetsPage } from '@/payroll/timekeeping/pages/TimesheetsPage'
 import { TimeOffPage } from '@/time-off/pages/TimeOffPage'
@@ -80,6 +79,10 @@ import { ComplianceDashboardPage } from '@/compliance/pages/ComplianceDashboardP
 import { CredentialTypesPage } from '@/compliance/pages/CredentialTypesPage'
 import { EmployeeCredentialsPage } from '@/compliance/pages/EmployeeCredentialsPage'
 import { ComplianceRequirementsPage } from '@/compliance/pages/ComplianceRequirementsPage'
+import { TrainingDashboardPage } from '@/training/pages/TrainingDashboardPage'
+import { TrainingCoursesPage } from '@/training/pages/TrainingCoursesPage'
+import { TrainingRequirementsPage } from '@/training/pages/TrainingRequirementsPage'
+import { EmployeeTrainingPage } from '@/training/pages/EmployeeTrainingPage'
 import { OpenShiftRequestsPage } from '@/self-service/pages/OpenShiftRequestsPage'
 import { ShiftSwapsPage } from '@/self-service/pages/ShiftSwapsPage'
 import { ProfitabilityPage } from '@/analytics/pages/ProfitabilityPage'
@@ -98,6 +101,7 @@ import {
   ClientPortalInvoicesPage,
   ClientPortalDocumentsPage,
 } from '@/client-portal/pages/ClientPortalPages'
+import { CommandCenterPage } from '@/operations/command-center/pages/CommandCenterPage'
 
 export const router =
   createBrowserRouter([
@@ -875,6 +879,17 @@ export const router =
                 { path: '/compliance/credential-types', element: <CredentialTypesPage /> },
                 { path: '/compliance/requirements', element: <ComplianceRequirementsPage /> },
                 { path: '/employees/:employeeId/credentials', element: <EmployeeCredentialsPage /> },
+              ],
+            },
+
+            /* HR / Training */
+            {
+              element: <PermissionRoute permission="training.view" />,
+              children: [
+                { path: '/training', element: <TrainingDashboardPage /> },
+                { path: '/training/courses', element: <TrainingCoursesPage /> },
+                { path: '/training/requirements', element: <TrainingRequirementsPage /> },
+                { path: '/employees/:employeeId/training', element: <EmployeeTrainingPage /> },
               ],
             },
 

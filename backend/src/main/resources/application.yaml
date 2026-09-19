@@ -71,3 +71,7 @@ notifications:
 clientPortal:
   storage:
     localDirectory: "./data/client-portal-documents"
+
+training:
+  storage:
+    localDirectory: "./data/training"

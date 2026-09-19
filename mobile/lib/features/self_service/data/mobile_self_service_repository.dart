@@ -154,6 +154,16 @@ class MobileSelfServiceRepository {
         .toList();
   }
 
+  /// Loads the employee's assigned Training directly from the backend.
+  /// Training status can affect Shift Eligibility, so this remains network-only.
+  Future<List<EmployeeTrainingItem>> getTraining() async {
+    final rows = await _apiClient.getList('/api/v1/mobile/me/training');
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(EmployeeTrainingItem.fromJson)
+        .toList();
+  }
+
   String _date(DateTime value) =>
       '${value.year.toString().padLeft(4, '0')}-'
       '${value.month.toString().padLeft(2, '0')}-'

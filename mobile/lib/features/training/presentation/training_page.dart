@@ -1,0 +1,12 @@
+import 'package:flutter/material.dart';
+import '../../../shared/widgets/gc_card.dart';
+import '../../../shared/widgets/gc_empty_state.dart';
+import '../../../shared/widgets/gc_page_header.dart';
+import '../../self_service/data/mobile_self_service_repository.dart';
+import '../../self_service/models/mobile_self_service_models.dart';
+
+/// Read-only self-service view of Training assignments and renewal status.
+class TrainingPage extends StatefulWidget { const TrainingPage({required this.repository,super.key}); final MobileSelfServiceRepository repository; @override State<TrainingPage> createState()=>_TrainingPageState(); }
+class _TrainingPageState extends State<TrainingPage>{List<EmployeeTrainingItem> _items=const[];bool _loading=true;String? _error;@override void initState(){super.initState();_load();}Future<void> _load()async{setState((){_loading=true;_error=null;});try{final rows=await widget.repository.getTraining();if(mounted)setState(()=>_items=rows);}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
+@override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Training')),body:RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(20),children:[const GcPageHeader(title:'Training',subtitle:'Assigned courses, completion and renewal status.'),const SizedBox(height:16),if(_loading)const Center(child:CircularProgressIndicator())else if(_error!=null)GcEmptyState(icon:Icons.error_outline,title:'Unable to load training',message:_error!)else if(_items.isEmpty)const GcEmptyState(icon:Icons.school_outlined,title:'No training assigned',message:'You do not have any Training assignments.')else ..._items.map((x)=>Padding(padding:const EdgeInsets.only(bottom:12),child:GcCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text('${x.courseCode} · ${x.courseName}',style:Theme.of(context).textTheme.titleMedium)),Text(x.effectiveStatus,style:TextStyle(fontWeight:FontWeight.w600,color:_color(context,x.effectiveStatus)))]),const SizedBox(height:8),Text('Assigned: ${x.assignedDate}'),if(x.dueDate!=null)Text('Due: ${x.dueDate}'),if(x.completedDate!=null)Text('Completed: ${x.completedDate}'),if(x.expirationDate!=null)Text('Expires: ${x.expirationDate}'),if(x.provider!=null)Text('Provider: ${x.provider}')]))))])));
+Color _color(BuildContext context,String status){if(status=='EXPIRED'||status=='OVERDUE')return Theme.of(context).colorScheme.error;return Theme.of(context).colorScheme.primary;}}

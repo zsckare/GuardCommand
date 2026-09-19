@@ -395,3 +395,10 @@ class EmployeeCredentialItem {
     );
   }
 }
+
+/// Read-only Training assignment shown to the employee.
+class EmployeeTrainingItem {
+  const EmployeeTrainingItem({required this.id,required this.courseCode,required this.courseName,required this.assignedDate,required this.status,required this.effectiveStatus,this.dueDate,this.completedDate,this.expirationDate,this.provider,this.score,this.hasDocument=false});
+  final String id; final String courseCode; final String courseName; final String assignedDate; final String status; final String effectiveStatus; final String? dueDate; final String? completedDate; final String? expirationDate; final String? provider; final String? score; final bool hasDocument;
+  factory EmployeeTrainingItem.fromJson(Map<String,dynamic> json)=>EmployeeTrainingItem(id:json['id'] as String? ?? '',courseCode:json['courseCode'] as String? ?? '',courseName:json['courseName'] as String? ?? '',assignedDate:json['assignedDate'] as String? ?? '',status:json['status'] as String? ?? '',effectiveStatus:json['effectiveStatus'] as String? ?? '',dueDate:json['dueDate'] as String?,completedDate:json['completedDate'] as String?,expirationDate:json['expirationDate'] as String?,provider:json['provider'] as String?,score:json['score'] as String?,hasDocument:json['hasDocument'] as bool? ?? false);
+}
