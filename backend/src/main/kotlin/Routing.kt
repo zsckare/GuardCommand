@@ -86,6 +86,9 @@ import com.modules.mobile.experience.MobileExperienceRepository
 import com.modules.mobile.experience.mobileExperienceRoutes
 import com.modules.analytics.ProfitabilityRepository
 import com.modules.analytics.ProfitabilityService
+import com.modules.reports.ReportsRepository
+import com.modules.reports.ReportsService
+import com.modules.reports.reportsRoutes
 import com.modules.analytics.profitabilityRoutes
 import com.modules.contract.ContractAdditionalItemRepository
 import com.modules.contract.ContractRepository
@@ -1611,6 +1614,9 @@ fun Application.configureRouting() {
     val mobileExperienceRepository =
         MobileExperienceRepository()
 
+    val reportsRepository = ReportsRepository()
+    val reportsService = ReportsService(reportsRepository)
+
     val profitabilityRepository =
         ProfitabilityRepository()
 
@@ -1683,6 +1689,12 @@ fun Application.configureRouting() {
             repository = mobileExperienceRepository,
             complianceService = complianceService,
             availabilityManagementService = employeeAvailabilityManagementService,
+        )
+
+        reportsRoutes(
+            service = reportsService,
+            authorizationService = authorizationService,
+            branchScopeService = branchScopeService,
         )
 
         profitabilityRoutes(
