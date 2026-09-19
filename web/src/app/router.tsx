@@ -103,6 +103,9 @@ import {
 } from '@/client-portal/pages/ClientPortalPages'
 import { CommandCenterPage } from '@/operations/command-center/pages/CommandCenterPage'
 import { ReportsPage } from '@/reports/pages/ReportsPage'
+import { EmployeeHrPage } from '@/hr/pages/EmployeeHrPage'
+import { HrDashboardPage } from '@/hr/pages/HrDashboardPage'
+
 
 export const router =
   createBrowserRouter([
@@ -881,6 +884,16 @@ export const router =
                 { path: '/compliance/requirements', element: <ComplianceRequirementsPage /> },
                 { path: '/employees/:employeeId/credentials', element: <EmployeeCredentialsPage /> },
               ],
+            },
+
+            /* Professional HR */
+            {
+              element: <PermissionRoute permission="hr.dashboard.view" />,
+              children: [{ path: '/hr', element: <HrDashboardPage /> }],
+            },
+            {
+              element: <PermissionRoute permission="employee.view" />,
+              children: [{ path: '/employees/:employeeId/hr', element: <EmployeeHrPage /> }],
             },
 
             /* HR / Training */

@@ -75,3 +75,7 @@ clientPortal:
 training:
   storage:
     localDirectory: "./data/training"
+
+hr:
+  storage:
+    localDirectory: "./data/hr"

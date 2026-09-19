@@ -94,6 +94,10 @@ import com.modules.contract.ContractAdditionalItemRepository
 import com.modules.contract.ContractRepository
 import com.modules.contract.ContractService
 import com.modules.contract.contractRoutes
+import com.modules.hr.HrRepository
+import com.modules.hr.HrService
+import com.modules.hr.LocalHrFileStorage
+import com.modules.hr.hrRoutes
 import com.modules.employee.EmployeeRepository
 import com.modules.employee.EmployeeService
 import com.modules.employee.branchaccess.EmployeeBranchAccessRepository
@@ -805,6 +809,11 @@ fun Application.configureRouting() {
             repository = trainingRepository,
             fileStorage = trainingFileStorage,
         )
+
+    val hrService = HrService(
+        repository = HrRepository(),
+        storage = LocalHrFileStorage(environment.config.propertyOrNull("hr.storage.localDirectory")?.getString() ?: "./data/hr")
+    )
 
     val notificationRepository =
         NotificationRepository()
@@ -1681,6 +1690,11 @@ fun Application.configureRouting() {
         trainingRoutes(
             service = trainingService,
             authorizationService = authorizationService,
+        )
+
+        hrRoutes(
+            service = hrService,
+            auth = authorizationService,
         )
 
         selfServiceRoutes(

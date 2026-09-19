@@ -28,6 +28,7 @@ export function Sidebar() {
   const [billingOpen, setBillingOpen] = useState(true)
   const [companySettingsOpen, setCompanySettingsOpen] = useState(false)
   const [reportsOpen, setReportsOpen] = useState(true)
+  const [hrOpen, setHrOpen] = useState(true)
 
   async function handleLogout() {
     await logout()
@@ -315,12 +316,11 @@ export function Sidebar() {
             />
           )}
 
-          {hasPermission('training.view') && (
-            <SidebarLink
-              to="/training"
-              label="HR / Training"
-              icon={<User01 className="size-5" />}
-            />
+          {(hasPermission('hr.dashboard.view') || hasPermission('training.view')) && (
+            <SidebarGroup label="HR" icon={<User01 className="size-5" />} open={hrOpen} onToggle={() => setHrOpen((current) => !current)}>
+              {hasPermission('hr.dashboard.view') && <SidebarSubLink to="/hr" label="HR Dashboard" />}
+              {hasPermission('training.view') && <SidebarSubLink to="/training" label="Training" />}
+            </SidebarGroup>
           )}
 
           {(hasPermission('reports.operations.view') || hasPermission('reports.labor.view') || hasPermission('reports.billing.view') || hasPermission('reports.hr.view')) && (
