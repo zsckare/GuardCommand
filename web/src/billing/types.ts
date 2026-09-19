@@ -392,3 +392,29 @@ export type BillingReadiness = {
     warnings: number
     issues: BillingReadinessIssue[]
 }
+
+export type ArCollectionActivityType =
+    | 'NOTE'
+    | 'EMAIL'
+    | 'PHONE_CALL'
+    | 'PAYMENT_PROMISE'
+    | 'DISPUTE'
+    | 'OTHER'
+
+export type ArCollectionActivity = {
+    id: string
+    invoiceId: string
+    activityType: ArCollectionActivityType
+    note: string
+    promisedPaymentDate: string | null
+    nextFollowUpDate: string | null
+    createdByName: string | null
+    createdAt: string
+}
+
+export type CreateArCollectionActivityRequest = {
+    activityType: ArCollectionActivityType
+    note: string
+    promisedPaymentDate?: string | null
+    nextFollowUpDate?: string | null
+}

@@ -83,6 +83,30 @@ fun Route.billingFinanceRoutes(
                 )
             }
 
+            get("/invoices/{invoiceId}/collection-activities") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "billing.collections.view")
+                call.respond(
+                    service.collectionActivities(
+                        user.companyId,
+                        call.parameters["invoiceId"].uuid("invoiceId"),
+                    )
+                )
+            }
+            post("/invoices/{invoiceId}/collection-activities") {
+                val user = call.authenticatedUser()
+                authorizationService.requirePermission(user.employeeId, "billing.collections.manage")
+                call.respond(
+                    HttpStatusCode.Created,
+                    service.createCollectionActivity(
+                        companyId = user.companyId,
+                        invoiceId = call.parameters["invoiceId"].uuid("invoiceId"),
+                        employeeId = user.employeeId,
+                        request = call.receive<CreateArCollectionActivityRequest>(),
+                    )
+                )
+            }
+
             get("/invoices/{invoiceId}/credit-memos") {
                 val user = call.authenticatedUser()
                 authorizationService.requirePermission(user.employeeId, "billing.credit.view")

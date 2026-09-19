@@ -629,6 +629,111 @@ class BillingFinanceRepository {
         }
     }
 
+    suspend fun listCollectionActivities(companyId: UUID, invoiceId: UUID): List<ArCollectionActivityResponse> = dbQuery {
+        val connection = currentConnection()
+        connection.prepareStatement(
+            """
+            SELECT a.id, a.invoice_id, a.activity_type, a.note,
+                   a.promised_payment_date, a.next_follow_up_date, a.created_at,
+                   CONCAT_WS(' ', e.first_name, e.last_name) AS created_by_name
+            FROM ar_collection_activities a
+            LEFT JOIN employees e ON e.id = a.created_by_employee_id
+            JOIN invoices i ON i.id = a.invoice_id AND i.company_id = a.company_id
+            WHERE a.company_id = ? AND a.invoice_id = ?
+            ORDER BY a.created_at DESC
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, invoiceId)
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) {
+                        add(
+                            ArCollectionActivityResponse(
+                                id = result.getObject("id", UUID::class.java).toString(),
+                                invoiceId = result.getObject("invoice_id", UUID::class.java).toString(),
+                                activityType = result.getString("activity_type"),
+                                note = result.getString("note"),
+                                promisedPaymentDate = result.getObject("promised_payment_date", LocalDate::class.java)?.toString(),
+                                nextFollowUpDate = result.getObject("next_follow_up_date", LocalDate::class.java)?.toString(),
+                                createdByName = result.getString("created_by_name")?.trim()?.takeIf { it.isNotBlank() },
+                                createdAt = result.getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun createCollectionActivity(
+        companyId: UUID,
+        invoiceId: UUID,
+        employeeId: UUID,
+        activityType: String,
+        note: String,
+        promisedPaymentDate: LocalDate?,
+        nextFollowUpDate: LocalDate?,
+    ): ArCollectionActivityResponse? = dbQuery {
+        val connection = currentConnection()
+        val invoiceExists = connection.prepareStatement(
+            "SELECT 1 FROM invoices WHERE id = ? AND company_id = ? AND status = 'FINALIZED'"
+        ).use { statement ->
+            statement.setObject(1, invoiceId)
+            statement.setObject(2, companyId)
+            statement.executeQuery().use { it.next() }
+        }
+        if (!invoiceExists) return@dbQuery null
+
+        val id = UUID.randomUUID()
+        connection.prepareStatement(
+            """
+            INSERT INTO ar_collection_activities (
+                id, company_id, invoice_id, activity_type, note,
+                promised_payment_date, next_follow_up_date,
+                created_by_employee_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, id)
+            statement.setObject(2, companyId)
+            statement.setObject(3, invoiceId)
+            statement.setString(4, activityType)
+            statement.setString(5, note)
+            statement.setObject(6, promisedPaymentDate)
+            statement.setObject(7, nextFollowUpDate)
+            statement.setObject(8, employeeId)
+            statement.executeUpdate()
+        }
+
+        connection.prepareStatement(
+            """
+            SELECT a.id, a.invoice_id, a.activity_type, a.note,
+                   a.promised_payment_date, a.next_follow_up_date, a.created_at,
+                   CONCAT_WS(' ', e.first_name, e.last_name) AS created_by_name
+            FROM ar_collection_activities a
+            LEFT JOIN employees e ON e.id = a.created_by_employee_id
+            WHERE a.id = ? AND a.company_id = ?
+            """.trimIndent()
+        ).use { statement ->
+            statement.setObject(1, id)
+            statement.setObject(2, companyId)
+            statement.executeQuery().use { result ->
+                if (!result.next()) return@dbQuery null
+                ArCollectionActivityResponse(
+                    id = result.getObject("id", UUID::class.java).toString(),
+                    invoiceId = result.getObject("invoice_id", UUID::class.java).toString(),
+                    activityType = result.getString("activity_type"),
+                    note = result.getString("note"),
+                    promisedPaymentDate = result.getObject("promised_payment_date", LocalDate::class.java)?.toString(),
+                    nextFollowUpDate = result.getObject("next_follow_up_date", LocalDate::class.java)?.toString(),
+                    createdByName = result.getString("created_by_name")?.trim()?.takeIf { it.isNotBlank() },
+                    createdAt = result.getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
+                )
+            }
+        }
+    }
+
     private fun ResultSet.toPayment() = InvoicePaymentResponse(
         id = getObject("id", UUID::class.java).toString(),
         paymentDate = getObject("payment_date", LocalDate::class.java).toString(),

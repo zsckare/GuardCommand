@@ -5,12 +5,14 @@ import {
 } from '@tanstack/react-query'
 
 import {
+    createArCollectionActivity,
     createCreditMemo,
     createInvoicePayment,
     deleteCreditMemo,
     deleteInvoicePayment,
     finalizeCreditMemo,
     getAccountsReceivable,
+    getArCollectionActivities,
     getCreditMemos,
     getInvoicePaymentSummary,
     getInvoicePayments,
@@ -19,6 +21,7 @@ import {
     voidCreditMemo,
 } from '../api/billingFinanceApi'
 import type {
+    CreateArCollectionActivityRequest,
     CreateCreditMemoRequest,
     CreateInvoicePaymentRequest,
     AccountsReceivableFilters,
@@ -33,6 +36,7 @@ export const financeKeys = {
     payments: (invoiceId: string) => [...financeKeys.all, 'payments', invoiceId] as const,
     summary: (invoiceId: string) => [...financeKeys.all, 'summary', invoiceId] as const,
     credits: (invoiceId: string) => [...financeKeys.all, 'credits', invoiceId] as const,
+    collections: (invoiceId: string) => [...financeKeys.all, 'collections', invoiceId] as const,
 }
 
 export const useAccountsReceivable = (
@@ -63,6 +67,24 @@ export const useInvoicePaymentSummary = (invoiceId: string, enabled = true) =>
         queryFn: () => getInvoicePaymentSummary(invoiceId),
         enabled: Boolean(invoiceId) && enabled,
     })
+
+export const useArCollectionActivities = (invoiceId: string, enabled = true) =>
+    useQuery({
+        queryKey: financeKeys.collections(invoiceId),
+        queryFn: () => getArCollectionActivities(invoiceId),
+        enabled: Boolean(invoiceId) && enabled,
+    })
+
+export function useCreateArCollectionActivity(invoiceId: string) {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: (request: CreateArCollectionActivityRequest) =>
+            createArCollectionActivity(invoiceId, request),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: financeKeys.collections(invoiceId) })
+        },
+    })
+}
 
 export const useCreditMemos = (invoiceId: string, enabled = true) =>
     useQuery({

@@ -42,10 +42,13 @@ export function AccountsReceivablePage() {
                     <h1 className="mt-1 text-2xl font-semibold text-gray-900">Accounts Receivable</h1>
                     <p className="mt-2 text-sm text-gray-500">Outstanding balances after finalized Credit Memos and recorded payments.</p>
                 </div>
-                <div className="text-left sm:text-right">
+                <div className="flex items-end gap-4">
+                    <button type="button" className={secondaryButton} disabled={!ar.invoices.length} onClick={() => exportArCsv(ar.invoices)}>Export CSV</button>
+                    <div className="text-left sm:text-right">
                     <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Outstanding</p>
                     <p className="mt-1 text-3xl font-semibold text-gray-900">{money(ar.outstandingTotal)}</p>
                     <p className="mt-1 text-sm text-red-600">{money(ar.overdueTotal)} overdue</p>
+                    </div>
                 </div>
             </div>
 
@@ -135,3 +138,23 @@ const secondaryButton = 'inline-flex h-10 items-center justify-center rounded-lg
 const money = (value: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value))
 const date = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`))
 const bucketLabel = (bucket: string, days: number) => bucket === 'CURRENT' ? 'Current' : `${days} day${days === 1 ? '' : 's'} overdue`
+
+
+function exportArCsv(invoices: import('../types').AccountsReceivableInvoice[]) {
+    const header = ['Invoice', 'Client', 'Invoice Date', 'Due Date', 'Aging', 'Days Overdue', 'Original', 'Credits', 'Paid', 'Balance']
+    const rows = invoices.map((invoice) => [invoice.invoiceNumber, invoice.clientName, invoice.invoiceDate, invoice.dueDate ?? '', invoice.agingBucket, String(invoice.daysOverdue), invoice.originalTotal, invoice.creditedTotal, invoice.paidTotal, invoice.balanceDue])
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `accounts-receivable-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+}
+
+function csvCell(value: string) {
+    return `"${value.replaceAll('"', '""')}"`
+}

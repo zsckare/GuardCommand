@@ -14,6 +14,8 @@ import {
     downloadPaymentReceipt,
 } from '../api/billingFinanceApi'
 import {
+    useArCollectionActivities,
+    useCreateArCollectionActivity,
     useCreateCreditMemo,
     useCreateInvoicePayment,
     useCreditMemos,
@@ -26,6 +28,7 @@ import {
     useVoidCreditMemo,
 } from '../hooks/useBillingFinance'
 import type {
+    ArCollectionActivityType,
     CreditMemo,
     InvoiceDetail,
     InvoicePaymentMethod,
@@ -42,8 +45,10 @@ export function InvoiceFinancePanel({ invoice }: { invoice: InvoiceDetail }) {
     )
     const paymentsQuery = useInvoicePayments(invoice.id, enabled && hasPermission('billing.payment.view'))
     const creditsQuery = useCreditMemos(invoice.id, enabled && hasPermission('billing.credit.view'))
+    const collectionsQuery = useArCollectionActivities(invoice.id, enabled && hasPermission('billing.collections.view'))
 
     const createPayment = useCreateInvoicePayment(invoice.id)
+    const createCollection = useCreateArCollectionActivity(invoice.id)
     const deletePayment = useDeleteInvoicePayment(invoice.id)
     const createCredit = useCreateCreditMemo(invoice.id)
     const updateCredit = useUpdateCreditMemo(invoice.id)
@@ -52,6 +57,11 @@ export function InvoiceFinancePanel({ invoice }: { invoice: InvoiceDetail }) {
     const deleteCredit = useDeleteCreditMemo(invoice.id)
 
     const [showPaymentForm, setShowPaymentForm] = useState(false)
+    const [showCollectionForm, setShowCollectionForm] = useState(false)
+    const [collectionType, setCollectionType] = useState<ArCollectionActivityType>('NOTE')
+    const [collectionNote, setCollectionNote] = useState('')
+    const [promisedPaymentDate, setPromisedPaymentDate] = useState('')
+    const [nextFollowUpDate, setNextFollowUpDate] = useState('')
     const [showCreditForm, setShowCreditForm] = useState(false)
     const [editingCredit, setEditingCredit] = useState<CreditMemo | null>(null)
     const [documentError, setDocumentError] = useState<string | null>(null)
@@ -123,6 +133,27 @@ export function InvoiceFinancePanel({ invoice }: { invoice: InvoiceDetail }) {
                         <MoneyRow label="Paid" value={summary.paidTotal} />
                         <div className="border-t border-gray-200 pt-2"><MoneyRow label="Balance due" value={summary.balanceDue} strong /></div>
                     </div>
+                </div>
+            )}
+
+            {hasPermission('billing.collections.view') && (
+                <div className="rounded-xl border border-gray-200 bg-white shadow-xs">
+                    <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-5 py-4">
+                        <div><h3 className="text-sm font-semibold text-gray-900">Collections</h3><p className="mt-1 text-xs text-gray-500">Follow-up history, payment promises and disputes for this invoice.</p></div>
+                        {canTransact && hasPermission('billing.collections.manage') && (
+                            <button type="button" className={secondaryButton} onClick={() => setShowCollectionForm((value) => !value)}>+ Activity</button>
+                        )}
+                    </div>
+                    {showCollectionForm && canTransact && hasPermission('billing.collections.manage') && (
+                        <div className="space-y-3 border-b border-gray-200 bg-gray-50/60 px-5 py-4">
+                            <Field label="Activity type"><select className={inputClass} value={collectionType} onChange={(event) => setCollectionType(event.target.value as ArCollectionActivityType)}><option value="NOTE">Note</option><option value="EMAIL">Email</option><option value="PHONE_CALL">Phone call</option><option value="PAYMENT_PROMISE">Payment promise</option><option value="DISPUTE">Dispute</option><option value="OTHER">Other</option></select></Field>
+                            <Field label="Note"><textarea className={inputClass} rows={3} value={collectionNote} onChange={(event) => setCollectionNote(event.target.value)} /></Field>
+                            <div className="grid gap-3 sm:grid-cols-2"><Field label="Promised payment date"><DatePicker value={promisedPaymentDate} onChange={setPromisedPaymentDate} /></Field><Field label="Next follow-up"><DatePicker value={nextFollowUpDate} onChange={setNextFollowUpDate} /></Field></div>
+                            {createCollection.isError && <ErrorText error={createCollection.error} />}
+                            <div className="flex justify-end gap-2"><button type="button" className={secondaryButton} onClick={() => setShowCollectionForm(false)}>Cancel</button><button type="button" className={primaryButton} disabled={createCollection.isPending || !collectionNote.trim()} onClick={async () => { await createCollection.mutateAsync({ activityType: collectionType, note: collectionNote, promisedPaymentDate: promisedPaymentDate || null, nextFollowUpDate: nextFollowUpDate || null }); setCollectionNote(''); setPromisedPaymentDate(''); setNextFollowUpDate(''); setShowCollectionForm(false) }}>{createCollection.isPending ? 'Saving...' : 'Save activity'}</button></div>
+                        </div>
+                    )}
+                    {collectionsQuery.data?.length ? <div className="divide-y divide-gray-100">{collectionsQuery.data.map((activity) => <div key={activity.id} className="px-5 py-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-gray-900">{activity.activityType.replaceAll('_', ' ')}</p><p className="mt-1 text-sm text-gray-600">{activity.note}</p><p className="mt-2 text-xs text-gray-500">{activity.createdByName ?? 'User'} • {dateTime(activity.createdAt)}</p></div></div>{(activity.promisedPaymentDate || activity.nextFollowUpDate) && <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500">{activity.promisedPaymentDate && <span>Promise: {date(activity.promisedPaymentDate)}</span>}{activity.nextFollowUpDate && <span>Follow-up: {date(activity.nextFollowUpDate)}</span>}</div>}</div>)}</div> : <div className="px-5 py-8 text-center text-sm text-gray-500">No collection activity.</div>}
                 </div>
             )}
 
@@ -310,6 +341,7 @@ const today = () => {
 
     return `${year}-${month}-${day}`
 }
+const dateTime = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 const money = (value: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value))
 const date = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`))
 

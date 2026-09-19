@@ -123,3 +123,23 @@ data class AccountsReceivableFilter(
     val agingBucket: String? = null,
     val search: String? = null,
 )
+
+@Serializable
+data class ArCollectionActivityResponse(
+    val id: String,
+    val invoiceId: String,
+    val activityType: String,
+    val note: String,
+    val promisedPaymentDate: String?,
+    val nextFollowUpDate: String?,
+    val createdByName: String?,
+    val createdAt: String,
+)
+
+@Serializable
+data class CreateArCollectionActivityRequest(
+    val activityType: String,
+    val note: String,
+    val promisedPaymentDate: String? = null,
+    val nextFollowUpDate: String? = null,
+)

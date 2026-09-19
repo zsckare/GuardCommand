@@ -1,6 +1,8 @@
 import { apiClient } from '../../api/apiClient'
 import type {
     AccountsReceivable,
+    ArCollectionActivity,
+    CreateArCollectionActivityRequest,
     AccountsReceivableFilters,
     CreateCreditMemoRequest,
     CreateInvoicePaymentRequest,
@@ -105,4 +107,19 @@ export const downloadPaymentReceipt = (paymentId: string) =>
 export const downloadCreditMemoPdf = (creditMemoId: string) =>
     apiClient.getBlob(
         `/api/v1/billing/credit-memos/${creditMemoId}/pdf`,
+    )
+
+
+export const getArCollectionActivities = (invoiceId: string) =>
+    apiClient.get<ArCollectionActivity[]>(
+        `/api/v1/billing/invoices/${invoiceId}/collection-activities`,
+    )
+
+export const createArCollectionActivity = (
+    invoiceId: string,
+    request: CreateArCollectionActivityRequest,
+) =>
+    apiClient.post<ArCollectionActivity>(
+        `/api/v1/billing/invoices/${invoiceId}/collection-activities`,
+        request,
     )

@@ -87,6 +87,39 @@ class BillingFinanceService(
         )
     }
 
+    suspend fun collectionActivities(companyId: UUID, invoiceId: UUID): List<ArCollectionActivityResponse> {
+        invoiceService.findDetail(companyId, invoiceId)
+        return repository.listCollectionActivities(companyId, invoiceId)
+    }
+
+    suspend fun createCollectionActivity(
+        companyId: UUID,
+        invoiceId: UUID,
+        employeeId: UUID,
+        request: CreateArCollectionActivityRequest,
+    ): ArCollectionActivityResponse {
+        val activityType = request.activityType.trim().uppercase()
+        if (activityType !in setOf("NOTE", "EMAIL", "PHONE_CALL", "PAYMENT_PROMISE", "DISPUTE", "OTHER")) {
+            throw ValidationException(message = "Invalid collection activity type.")
+        }
+        val note = request.note.trim()
+        if (note.isBlank()) throw ValidationException(message = "Collection note is required.")
+        if (note.length > 4000) throw ValidationException(message = "Collection note cannot exceed 4000 characters.")
+
+        val promised = request.promisedPaymentDate?.trim()?.takeIf { it.isNotBlank() }?.let { parseDate(it, "promisedPaymentDate") }
+        val followUp = request.nextFollowUpDate?.trim()?.takeIf { it.isNotBlank() }?.let { parseDate(it, "nextFollowUpDate") }
+
+        return repository.createCollectionActivity(
+            companyId = companyId,
+            invoiceId = invoiceId,
+            employeeId = employeeId,
+            activityType = activityType,
+            note = note,
+            promisedPaymentDate = promised,
+            nextFollowUpDate = followUp,
+        ) ?: throw ValidationException(message = "Collection activity can only be recorded against a Finalized invoice.")
+    }
+
     suspend fun creditMemos(companyId: UUID, invoiceId: UUID): List<CreditMemoResponse> {
         invoiceService.findDetail(companyId, invoiceId)
         return repository.listCreditMemos(companyId, invoiceId)
