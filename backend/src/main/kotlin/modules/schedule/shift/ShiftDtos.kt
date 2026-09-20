@@ -95,6 +95,9 @@ data class CreateShiftRequest(
 
     val notes: String? = null,
 
+    // Required when editing a shift that is already published.
+    val changeReason: String? = null,
+
     val breaks:
     List<CreateShiftBreakRequest> =
         emptyList(),
@@ -135,6 +138,8 @@ data class UpdateShiftRequest(
     val breaks:
     List<CreateShiftBreakRequest> =
         emptyList(),
+
+    val changeReason: String? = null,
 )
 
 @Serializable

@@ -112,6 +112,9 @@ export type UpdateShiftRequest = {
     notes:
         string | null
 
+    changeReason?:
+    string | null
+
     breaks: {
         breakTypeId: string
 
@@ -123,6 +126,8 @@ export type UpdateShiftRequest = {
 
         durationMinutes: number
     }[]
+
+    
 }
 
 export async function updateShift(

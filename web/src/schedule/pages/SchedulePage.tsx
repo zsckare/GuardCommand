@@ -137,6 +137,9 @@ import {
 
 import { getApiErrorMessage } from '../api/getApiErrorMessage'
 
+import { preflightScheduleWeek } from '../api/schedulingV2'
+import { SchedulingV2Panel } from '../components/SchedulingV2Panel'
+
 import {
     checkShiftConflict,
 } from '../api/shifts'
@@ -1069,6 +1072,24 @@ export function SchedulePage() {
                     ),
             )
 
+        let changeReason: string | null = null
+
+        if (editShift.publicationStatus === 'PUBLISHED') {
+            changeReason = window.prompt(
+                'This shift is already published. Enter the reason for this schedule change:',
+                '',
+            )?.trim() ?? null
+
+            if (!changeReason) {
+                notify({
+                    tone: 'warning',
+                    title: 'Change reason required',
+                    message: 'Published schedule changes require a reason and were not saved.',
+                })
+                return
+            }
+        }
+
         try {
 
             await updateShift
@@ -1107,6 +1128,8 @@ export function SchedulePage() {
 
                         notes:
                             value.notes,
+
+                        changeReason,
 
                         breaks,
                     },
@@ -1693,12 +1716,37 @@ export function SchedulePage() {
             return
         }
 
+        let preflight
+
+        try {
+            preflight = await preflightScheduleWeek({
+                branchId: schedule.selectedBranchId,
+                localDateTime: weekStateLocalDateTime,
+            })
+        } catch (error) {
+            notify({
+                tone: 'error',
+                title: 'Unable to validate schedule',
+                message: getApiErrorMessage(error, 'Schedule preflight failed.'),
+            })
+            return
+        }
+
+        if (!preflight.readyToPublish) {
+            notify({
+                tone: 'error',
+                title: 'Schedule is not ready to publish',
+                message: `${preflight.blockingIssues} blocking issue(s) must be resolved first.`,
+            })
+            return
+        }
+
         const confirmed =
             await confirm({
                 title:
                     'Publish this week?',
                 description:
-                    'All draft shifts in this schedule week will become published.',
+                    `Preflight passed for ${preflight.totalShifts} shift(s) with ${preflight.warnings} warning(s). All draft shifts in this schedule week will become published.`,
                 confirmLabel:
                     'Publish week',
             })
@@ -2397,6 +2445,12 @@ export function SchedulePage() {
                 }
                 from={from}
                 to={to}
+            />
+
+            <SchedulingV2Panel
+                branchId={schedule.selectedBranchId}
+                selectedDate={schedule.selectedDate}
+                onChanged={() => { void shiftsQuery.refetch() }}
             />
 
             {/* Schedule */}

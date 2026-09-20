@@ -9,6 +9,7 @@ import com.modules.location.LocationRepository
 import com.modules.schedule.breaktype.BreakTypeRepository
 import com.modules.schedule.breaktype.BreakTypeStatus
 import com.modules.schedule.week.ScheduleWeekStateService
+import com.modules.schedule.week.PublishedScheduleChangeRepository
 import com.modules.schedule.shift.hours_calculation.ShiftHoursCalculationService
 import com.modules.site.SiteRepository
 import com.modules.selfservice.EmployeeShiftEligibilityService
@@ -49,6 +50,9 @@ class ShiftService(
 
     private val employeeShiftEligibilityService:
     EmployeeShiftEligibilityService,
+
+    private val publishedScheduleChangeRepository:
+    PublishedScheduleChangeRepository,
 ) {
 
     /*
@@ -547,6 +551,31 @@ class ShiftService(
             )
         }
 
+        val publishedChangeReason =
+            if (
+                current.publicationStatus ==
+                ShiftPublicationStatus.PUBLISHED
+            ) {
+                request.changeReason
+                    ?.trim()
+                    ?.takeIf {
+                        it.isNotEmpty()
+                    }
+                    ?: throw ValidationException(
+                        message =
+                            "A reason is required when changing a published Shift.",
+
+                        details =
+                            mapOf(
+                                "changeReason" to
+                                        "required",
+                            ),
+                    )
+            } else {
+                null
+            }
+
+
         /*
          * ------------------------------------------------
          * Attendance / historical integrity guard
@@ -843,6 +872,16 @@ class ShiftService(
                                         .durationMinutes,
                             )
                     }
+
+                if (publishedChangeReason != null) {
+                    publishedScheduleChangeRepository.recordInTransaction(
+                        companyId = companyId,
+                        before = current,
+                        after = updated,
+                        actorEmployeeId = updatedByEmployeeId,
+                        reason = publishedChangeReason,
+                    )
+                }
 
                 ShiftDetails(
                     shift =

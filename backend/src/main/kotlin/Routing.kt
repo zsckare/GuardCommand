@@ -212,6 +212,9 @@ import com.modules.schedule.week.OperationalWeekResolver
 import com.modules.schedule.week.ScheduleWeekStateRepository
 import com.modules.schedule.week.ScheduleWeekStateService
 import com.modules.schedule.week.scheduleWeekRoutes
+import com.modules.schedule.week.SchedulingV2Service
+import com.modules.schedule.week.PublishedScheduleChangeRepository
+import com.modules.schedule.week.schedulingV2Routes
 import com.modules.site.SiteRepository
 import com.modules.site.SiteService
 import com.modules.site.siteRoutes
@@ -965,8 +968,6 @@ fun Application.configureRouting() {
                 shiftRepository,
         )
 
-
-
     /*
      * Post Orders.
      *
@@ -1001,6 +1002,18 @@ fun Application.configureRouting() {
     val shiftBreakRepository =
         ShiftBreakRepository()
 
+    /*
+     * Professional Scheduling V2.
+     * Must be initialized after ShiftBreakRepository.
+     */
+    val schedulingV2Service =
+        SchedulingV2Service(
+            weekStateService = scheduleWeekStateService,
+            shiftRepository = shiftRepository,
+            shiftBreakRepository = shiftBreakRepository,
+            eligibilityService = employeeShiftEligibilityService,
+        )
+
     val shiftHoursCalculationRepository =
         ShiftHoursCalculationRepository()
 
@@ -1021,6 +1034,9 @@ fun Application.configureRouting() {
             service = shiftHoursCalculationService,
             consoleLogger = shiftHoursCalculationConsoleLogger,
         )
+
+    val publishedScheduleChangeRepository =
+        PublishedScheduleChangeRepository()
 
     val shiftService =
         ShiftService(
@@ -1056,6 +1072,9 @@ fun Application.configureRouting() {
 
             employeeShiftEligibilityService =
                 employeeShiftEligibilityService,
+
+            publishedScheduleChangeRepository =
+                publishedScheduleChangeRepository,
         )
 
     /*
@@ -2056,6 +2075,11 @@ fun Application.configureRouting() {
 
             realtimeHub =
                 scheduleRealtimeHub,
+        )
+
+        schedulingV2Routes(
+            service = schedulingV2Service,
+            authorizationService = authorizationService,
         )
 
         scheduleRealtimeRoutes(
