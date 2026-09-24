@@ -358,9 +358,7 @@ export function Sidebar() {
               )
             }
           >
-            <SidebarSubItem
-              label="General"
-            />
+
             {hasPermission(
               'audit.view',
             ) && (
