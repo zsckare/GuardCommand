@@ -51,10 +51,6 @@ class CredentialsService(
             employeeId = employeeId,
             passwordHash = passwordHash,
         )
-        credentialsRepository.create(
-            employeeId = employeeId,
-            passwordHash = passwordHash,
-        )
 
         employeeRepository.updateAccessStatus(
             id = employeeId,

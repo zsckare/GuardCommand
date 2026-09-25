@@ -1,0 +1,430 @@
+# =====================================================================
+# GuardCommand - Docker Compose
+# =====================================================================
+#
+# EN:
+# This file defines the services required to run GuardCommand locally
+# using Docker.
+#
+# Docker Compose will start three containers:
+#
+#   1. postgres -> PostgreSQL database
+#   2. backend  -> Kotlin / Ktor API
+#   3. web      -> React application served by Nginx
+#
+# ES:
+# Este archivo define los servicios necesarios para ejecutar GuardCommand
+# localmente utilizando Docker.
+#
+# Docker Compose iniciará tres contenedores:
+#
+#   1. postgres -> Base de datos PostgreSQL
+#   2. backend  -> API Kotlin / Ktor
+#   3. web      -> Aplicación React servida por Nginx
+#
+# Architecture / Arquitectura:
+#
+# Browser
+#    |
+#    v
+# Web (Nginx + React) :5173
+#    |
+#    v
+# Backend (Ktor) :8080
+#    |
+#    v
+# PostgreSQL :5432
+#
+# =====================================================================
+
+services:
+
+  # ===================================================================
+  # PostgreSQL Database
+  # Base de datos PostgreSQL
+  # ===================================================================
+
+  postgres:
+
+    # EN: Official PostgreSQL 17 Docker image.
+    # ES: Imagen oficial de PostgreSQL 17 para Docker.
+    image: postgres:17
+
+    # EN: Name shown by commands such as "docker ps".
+    # ES: Nombre que aparecerá en comandos como "docker ps".
+    container_name: guardcommand-postgres
+
+    # EN:
+    # Restart the container automatically if it crashes or Docker
+    # restarts. It will not restart if we manually stop it.
+    #
+    # ES:
+    # Reinicia automáticamente el contenedor si falla o Docker se
+    # reinicia. No lo reinicia si nosotros lo detenemos manualmente.
+    restart: unless-stopped
+
+    environment:
+
+      # EN:
+      # PostgreSQL creates this database when it initializes.
+      # The actual value comes from the root .env file.
+      #
+      # ES:
+      # PostgreSQL crea esta base de datos cuando se inicializa.
+      # El valor real viene del archivo .env de la raíz.
+      POSTGRES_DB: ${POSTGRES_DB}
+
+      # EN: PostgreSQL administrator/application user.
+      # ES: Usuario de PostgreSQL utilizado por la aplicación.
+      POSTGRES_USER: ${POSTGRES_USER}
+
+      # EN: Password for the PostgreSQL user.
+      # ES: Contraseña del usuario de PostgreSQL.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+
+      # EN:
+      # Maps port 5432 on your Mac to port 5432 inside the container.
+      #
+      # This allows tools running on your Mac to connect using:
+      # localhost:5432
+      #
+      # ES:
+      # Mapea el puerto 5432 de tu Mac al puerto 5432 del contenedor.
+      #
+      # Esto permite conectarnos desde herramientas de nuestra Mac usando:
+      # localhost:5432
+      - "5432:5432"
+
+    volumes:
+
+      # EN:
+      # Stores PostgreSQL data outside the container.
+      #
+      # This is VERY important. Without this volume, deleting the
+      # PostgreSQL container could also delete our database.
+      #
+      # ES:
+      # Guarda los datos de PostgreSQL fuera del contenedor.
+      #
+      # Esto es MUY importante. Sin este volumen, eliminar el contenedor
+      # de PostgreSQL podría provocar que perdiéramos la base de datos.
+      - guardcommand-postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+
+      # EN:
+      # Docker periodically asks PostgreSQL if it is ready to accept
+      # connections.
+      #
+      # The backend waits for this healthcheck before starting.
+      #
+      # ES:
+      # Docker pregunta periódicamente a PostgreSQL si ya está listo
+      # para aceptar conexiones.
+      #
+      # El backend espera este healthcheck antes de iniciar.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
+        ]
+
+      # EN: Check every 5 seconds.
+      # ES: Verificar cada 5 segundos.
+      interval: 5s
+
+      # EN: Each check may take a maximum of 5 seconds.
+      # ES: Cada verificación puede tardar máximo 5 segundos.
+      timeout: 5s
+
+      # EN: Consider PostgreSQL unhealthy after 10 failed attempts.
+      # ES: Considerar PostgreSQL no saludable después de 10 intentos.
+      retries: 10
+
+
+  # ===================================================================
+  # GuardCommand Backend
+  # Backend de GuardCommand
+  # ===================================================================
+
+  backend:
+
+    # EN:
+    # Build our own Docker image instead of downloading one.
+    #
+    # "context" tells Docker which directory contains the files.
+    # "dockerfile" tells Docker which instructions to use.
+    #
+    # ES:
+    # Construye nuestra propia imagen Docker en lugar de descargar una.
+    #
+    # "context" indica dónde están los archivos del backend.
+    # "dockerfile" indica qué instrucciones debe utilizar Docker.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    # EN: Friendly name for the backend container.
+    # ES: Nombre fácil de identificar para el contenedor del backend.
+    container_name: guardcommand-backend
+
+    # EN: Automatically restart the backend when necessary.
+    # ES: Reinicia automáticamente el backend cuando sea necesario.
+    restart: unless-stopped
+
+    depends_on:
+
+      # EN:
+      # Do not start the backend until PostgreSQL reports that it is
+      # healthy.
+      #
+      # ES:
+      # No iniciar el backend hasta que PostgreSQL reporte que está
+      # listo para recibir conexiones.
+      postgres:
+        condition: service_healthy
+
+    environment:
+
+      # -----------------------------------------------------------------
+      # Database / Base de datos
+      # -----------------------------------------------------------------
+
+      # EN:
+      # JDBC connection used by Kotlin/Ktor.
+      #
+      # IMPORTANT:
+      # "postgres" here is NOT a hostname on your Mac.
+      # It is the Docker Compose service name defined above.
+      #
+      # Docker provides an internal network where containers can find
+      # each other using their service names.
+      #
+      # ES:
+      # Conexión JDBC utilizada por Kotlin/Ktor.
+      #
+      # IMPORTANTE:
+      # "postgres" aquí NO es un hostname de tu Mac.
+      # Es el nombre del servicio Docker definido arriba.
+      #
+      # Docker crea una red interna donde los contenedores pueden
+      # encontrarse utilizando sus nombres de servicio.
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+
+      # EN: Database username from .env.
+      # ES: Usuario de la base de datos obtenido de .env.
+      DATABASE_USERNAME: ${POSTGRES_USER}
+
+      # EN: Database password from .env.
+      # ES: Contraseña de la base de datos obtenida de .env.
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+
+
+      # -----------------------------------------------------------------
+      # Development Administrator Bootstrap
+      # Inicialización del administrador de desarrollo
+      # -----------------------------------------------------------------
+
+      # EN:
+      # Enables the automatic development administrator bootstrap.
+      #
+      # When true, the backend checks PLATFORM-001 during startup.
+      #
+      # ES:
+      # Habilita la inicialización automática del administrador de
+      # desarrollo.
+      #
+      # Cuando es true, el backend revisa PLATFORM-001 al iniciar.
+      DEV_BOOTSTRAP_ENABLED: ${DEV_BOOTSTRAP_ENABLED:-false}
+
+      # EN:
+      # Tenant where the development administrator exists.
+      #
+      # ": -GUARD" means that GUARD will be used as the default value
+      # if DEV_ADMIN_TENANT_CODE was not configured.
+      #
+      # ES:
+      # Tenant donde existe el administrador de desarrollo.
+      #
+      # ": -GUARD" significa que GUARD será utilizado como valor
+      # predeterminado si DEV_ADMIN_TENANT_CODE no fue configurado.
+      DEV_ADMIN_TENANT_CODE: ${DEV_ADMIN_TENANT_CODE:-GUARD}
+
+      # EN: Default development administrator employee number.
+      # ES: Número de empleado del administrador de desarrollo.
+      DEV_ADMIN_EMPLOYEE_NUMBER: ${DEV_ADMIN_EMPLOYEE_NUMBER:-PLATFORM-001}
+
+      # EN:
+      # Development administrator password.
+      #
+      # The password itself is stored in .env instead of this file.
+      #
+      # ES:
+      # Contraseña del administrador de desarrollo.
+      #
+      # La contraseña real se guarda en .env en lugar de escribirla
+      # directamente en este archivo.
+      DEV_ADMIN_PASSWORD: ${DEV_ADMIN_PASSWORD:-}
+
+
+      # -----------------------------------------------------------------
+      # Security / Seguridad
+      # -----------------------------------------------------------------
+
+      # EN:
+      # Secret used by Ktor to sign and validate JWT authentication
+      # tokens.
+      #
+      # ES:
+      # Secreto utilizado por Ktor para firmar y validar los tokens JWT
+      # de autenticación.
+      JWT_SECRET: ${JWT_SECRET}
+
+      # EN:
+      # Encryption key used for sensitive employee information (PII).
+      #
+      # ES:
+      # Llave utilizada para cifrar información sensible (PII) de los
+      # empleados.
+      EMPLOYEE_PII_ENCRYPTION_KEY: ${EMPLOYEE_PII_ENCRYPTION_KEY}
+
+    ports:
+
+      # EN:
+      # Ktor runs on port 8080 inside Docker.
+      # We expose it as port 8080 on the Mac.
+      #
+      # Therefore:
+      #
+      # http://localhost:8080
+      #
+      # reaches the Ktor application.
+      #
+      # ES:
+      # Ktor utiliza el puerto 8080 dentro de Docker.
+      # Lo exponemos como puerto 8080 de nuestra Mac.
+      #
+      # Por lo tanto:
+      #
+      # http://localhost:8080
+      #
+      # llega a nuestra aplicación Ktor.
+      - "8080:8080"
+
+    volumes:
+
+      # EN:
+      # Maps backend/data from our Mac into /app/data inside Docker.
+      #
+      # Files generated by GuardCommand (documents, reports, uploads,
+      # etc.) therefore survive container recreation.
+      #
+      # ES:
+      # Mapea backend/data de nuestra Mac hacia /app/data dentro de
+      # Docker.
+      #
+      # Los archivos generados por GuardCommand (documentos, reportes,
+      # uploads, etc.) sobreviven aunque recreemos el contenedor.
+      - ./backend/data:/app/data
+
+
+  # ===================================================================
+  # GuardCommand Web
+  # Aplicación web de GuardCommand
+  # ===================================================================
+
+  web:
+
+    # EN:
+    # Build the React frontend using web/Dockerfile.
+    #
+    # The Dockerfile first builds React/Vite and then copies the
+    # generated files into an Nginx image.
+    #
+    # ES:
+    # Construye el frontend React utilizando web/Dockerfile.
+    #
+    # El Dockerfile primero compila React/Vite y después copia el
+    # resultado dentro de una imagen de Nginx.
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+
+    # EN: Friendly name for the web container.
+    # ES: Nombre fácil de identificar para el contenedor web.
+    container_name: guardcommand-web
+
+    # EN: Automatically restart when necessary.
+    # ES: Reiniciar automáticamente cuando sea necesario.
+    restart: unless-stopped
+
+    # EN:
+    # The web application depends on the backend service.
+    #
+    # NOTE:
+    # This only controls startup ordering. Unlike the PostgreSQL
+    # configuration above, it does not currently wait for a backend
+    # healthcheck.
+    #
+    # ES:
+    # La aplicación web depende del servicio backend.
+    #
+    # NOTA:
+    # Esto controla el orden de inicio. A diferencia de PostgreSQL,
+    # actualmente no espera un healthcheck del backend.
+    depends_on:
+      - backend
+
+    ports:
+
+      # EN:
+      # Nginx listens on port 80 inside its container.
+      #
+      # Docker exposes it as port 5173 on our Mac.
+      #
+      # Browser:
+      # http://localhost:5173
+      #
+      #          Mac       Docker
+      #           5173 ---> 80
+      #
+      # ES:
+      # Nginx escucha en el puerto 80 dentro de su contenedor.
+      #
+      # Docker lo expone como puerto 5173 en nuestra Mac.
+      #
+      # Navegador:
+      # http://localhost:5173
+      #
+      #          Mac       Docker
+      #           5173 ---> 80
+      - "5173:80"
+
+
+# =====================================================================
+# Docker Volumes
+# Volúmenes de Docker
+# =====================================================================
+
+volumes:
+
+  # EN:
+  # Named volume used to persist the PostgreSQL database.
+  #
+  # "docker compose down" does NOT normally delete this volume.
+  #
+  # WARNING:
+  # "docker compose down -v" DOES delete volumes and therefore can
+  # delete the local PostgreSQL database.
+  #
+  # ES:
+  # Volumen con nombre utilizado para conservar la base de datos.
+  #
+  # "docker compose down" normalmente NO elimina este volumen.
+  #
+  # ADVERTENCIA:
+  # "docker compose down -v" SÍ elimina los volúmenes y por lo tanto
+  # puede eliminar nuestra base de datos PostgreSQL.
+  guardcommand-postgres-data:

@@ -9,6 +9,7 @@ ktor:
       - com.StatusPagesKt.configureStatusPages
       - com.CorsKt.configureCors
       - com.database.DatabaseFactoryKt.configureDatabase
+      - com.modules.dev.DevelopmentAdminBootstrapKt.configureDevelopmentAdminBootstrap
       - com.HealthKt.configureHealth
       - com.security.AuthenticationKt.configureAuthentication
       - com.WebSocketsKt.configureWebSockets

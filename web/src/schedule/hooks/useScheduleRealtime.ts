@@ -29,29 +29,30 @@ export type ScheduleRealtimeStatus =
 
 export type ScheduleRealtimeEvent = {
     type:
-        | 'CONNECTED'
-        | 'SHIFT_CREATED'
-        | 'SHIFT_UPDATED'
-        | 'SHIFT_BREAK_UPDATED'
-        | 'SHIFT_CONFIRMATION_UPDATED'
-        | 'SHIFT_CANCELLED'
-        | 'SCHEDULE_WEEK_PUBLISHED'
-        | 'SCHEDULE_WEEK_UNPUBLISHED'
+    | 'CONNECTED'
+    | 'SHIFT_CREATED'
+    | 'SHIFT_UPDATED'
+    | 'SHIFT_BREAK_UPDATED'
+    | 'SHIFT_CONFIRMATION_UPDATED'
+    | 'SHIFT_CANCELLED'
+    | 'SCHEDULE_WEEK_PUBLISHED'
+    | 'SCHEDULE_WEEK_UNPUBLISHED'
 
     branchId: string
 
     shiftId:
-        string | null
+    string | null
 
     actorEmployeeId:
-        string | null
+    string | null
 
     occurredAt: string
 }
 
 const API_BASE_URL =
-    import.meta.env.VITE_API_BASE_URL
-
+    import.meta.env.VITE_API_BASE_URL ||
+    window.location.origin
+    
 const MIN_RECONNECT_DELAY_MS =
     1_000
 
@@ -198,7 +199,7 @@ export function useScheduleRealtime(
                         if (
                             disposed ||
                             socket !==
-                                nextSocket
+                            nextSocket
                         ) {
                             return
                         }
@@ -221,7 +222,7 @@ export function useScheduleRealtime(
                         if (
                             disposed ||
                             socket !==
-                                nextSocket
+                            nextSocket
                         ) {
                             return
                         }
@@ -234,13 +235,13 @@ export function useScheduleRealtime(
                         if (
                             !event ||
                             event.branchId !==
-                                branchId
+                            branchId
                         ) {
                             return
                         }
 
                         switch (
-                            event.type
+                        event.type
                         ) {
 
                             case 'CONNECTED':
@@ -323,7 +324,7 @@ export function useScheduleRealtime(
                         if (
                             disposed ||
                             socket !==
-                                nextSocket
+                            nextSocket
                         ) {
                             return
                         }
@@ -345,7 +346,7 @@ export function useScheduleRealtime(
                 if (
                     disposed ||
                     reconnectTimer !=
-                        null
+                    null
                 ) {
                     return
                 }
@@ -357,7 +358,7 @@ export function useScheduleRealtime(
                 const delay =
                     Math.min(
                         MIN_RECONNECT_DELAY_MS *
-                            2 ** attempt,
+                        2 ** attempt,
                         MAX_RECONNECT_DELAY_MS,
                     )
 
@@ -480,11 +481,11 @@ function parseRealtimeEvent(
 
         if (
             typeof parsed.type !==
-                'string' ||
+            'string' ||
             typeof parsed.branchId !==
-                'string' ||
+            'string' ||
             typeof parsed.occurredAt !==
-                'string'
+            'string'
         ) {
             return null
         }

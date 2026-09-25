@@ -4,7 +4,10 @@ import { authStorage } from '../../auth/authStorage'
 import { notificationKeys } from './useNotifications'
 import type { NotificationRealtimeEvent } from '../types'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL
+const API_BASE_URL =
+    import.meta.env.VITE_API_BASE_URL ||
+    window.location.origin
+    
 const MIN_RECONNECT_DELAY_MS = 1_000
 const MAX_RECONNECT_DELAY_MS = 30_000
 
