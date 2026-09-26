@@ -1,0 +1,163 @@
+# =====================================================================
+# GuardCommand - Production Docker Compose
+# Oracle Cloud / Ubuntu / ARM64
+# =====================================================================
+#
+# EN:
+# Production-oriented Docker configuration for GuardCommand.
+#
+# Unlike the development configuration:
+#
+# - PostgreSQL is NOT exposed to the Internet.
+# - Ktor is NOT exposed directly to the Internet.
+# - Development admin bootstrap is disabled by default.
+# - Only the web/reverse-proxy service is publicly exposed.
+#
+# ES:
+# Configuración Docker orientada a producción para GuardCommand.
+#
+# A diferencia de desarrollo:
+#
+# - PostgreSQL NO se expone a Internet.
+# - Ktor NO se expone directamente a Internet.
+# - El bootstrap de desarrollo está deshabilitado por defecto.
+# - Solamente el servicio web/reverse-proxy se expone públicamente.
+# =====================================================================
+
+services:
+
+  # ===================================================================
+  # PostgreSQL
+  # ===================================================================
+
+  postgres:
+    image: postgres:17
+    container_name: guardcommand-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    # EN:
+    # IMPORTANT: PostgreSQL has NO public "ports" configuration.
+    # Only containers inside this Docker network can access port 5432.
+    #
+    # ES:
+    # IMPORTANTE: PostgreSQL NO publica ningún puerto.
+    # Solamente los contenedores de esta red Docker pueden acceder a 5432.
+
+    volumes:
+      - guardcommand-postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - guardcommand-network
+
+
+  # ===================================================================
+  # Kotlin / Ktor Backend
+  # ===================================================================
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: guardcommand-backend
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    environment:
+
+      # Database
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      DATABASE_USERNAME: ${POSTGRES_USER}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+
+      # Security
+      JWT_SECRET: ${JWT_SECRET}
+      EMPLOYEE_PII_ENCRYPTION_KEY: ${EMPLOYEE_PII_ENCRYPTION_KEY}
+
+      # EN:
+      # Development bootstrap must normally remain disabled in production.
+      #
+      # ES:
+      # El bootstrap de desarrollo normalmente debe permanecer
+      # deshabilitado en producción.
+      DEV_BOOTSTRAP_ENABLED: ${DEV_BOOTSTRAP_ENABLED:-false}
+
+    # EN:
+    # Port 8080 is NOT published to the Internet.
+    # Nginx communicates with Ktor through the internal Docker network.
+    #
+    # ES:
+    # El puerto 8080 NO se publica a Internet.
+    # Nginx se comunica con Ktor mediante la red interna de Docker.
+
+    volumes:
+      - ./backend/data:/app/data
+
+    networks:
+      - guardcommand-network
+
+
+  # ===================================================================
+  # React + Nginx
+  # ===================================================================
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+
+    container_name: guardcommand-web
+    restart: unless-stopped
+
+    depends_on:
+      - backend
+
+    # EN:
+    # This is currently the only application container exposed
+    # outside the Docker network.
+    #
+    # ES:
+    # Actualmente este es el único contenedor de la aplicación
+    # expuesto fuera de la red Docker.
+    ports:
+      - "80:80"
+
+    networks:
+      - guardcommand-network
+
+
+# =====================================================================
+# Persistent Volumes
+# Volúmenes Persistentes
+# =====================================================================
+
+volumes:
+  guardcommand-postgres-data:
+
+
+# =====================================================================
+# Internal Docker Network
+# Red Interna Docker
+# =====================================================================
+
+networks:
+  guardcommand-network:
+    driver: bridge

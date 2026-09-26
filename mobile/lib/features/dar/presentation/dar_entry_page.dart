@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -221,6 +222,7 @@ class _DarEntryPageState extends State<DarEntryPage> {
         mimeType:
             result.mimeType ??
             _mimeFromName(result.name, fallback: 'image/jpeg'),
+        bytes: kIsWeb ? await result.readAsBytes() : null,
       ),
     );
   }
@@ -242,6 +244,7 @@ class _DarEntryPageState extends State<DarEntryPage> {
         mimeType:
             result.mimeType ??
             _mimeFromName(result.name, fallback: 'image/jpeg'),
+        bytes: kIsWeb ? await result.readAsBytes() : null,
       ),
     );
   }
@@ -251,19 +254,21 @@ class _DarEntryPageState extends State<DarEntryPage> {
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       allowMultiple: false,
+      withData: kIsWeb,
     );
 
     final file = result?.files.single;
 
-    if (file == null || file.path == null) {
+    if (file == null || (!kIsWeb && file.path == null)) {
       return;
     }
 
     _addPending(
       DarPendingAttachment(
-        path: file.path!,
+        path: file.path ?? '',
         fileName: file.name,
         mimeType: _mimeFromName(file.name),
+        bytes: kIsWeb ? file.bytes?.toList(growable: false) : null,
       ),
     );
   }

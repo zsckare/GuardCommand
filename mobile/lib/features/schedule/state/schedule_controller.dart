@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
-import 'package:open_filex/open_filex.dart';
-
 import '../../../core/api/api_exception.dart';
+import '../../../core/platform/files/downloaded_file_opener.dart';
 import '../../dar/models/dar_entry.dart';
 import '../../incidents/models/incident_report.dart';
 import '../../patrols/models/shift_patrol.dart';
@@ -451,39 +448,15 @@ class ScheduleController extends ChangeNotifier {
             postOrder.versionId,
       );
 
-      final safeName =
-          postOrder.originalFileName
-              .replaceAll(
-                RegExp(
-                  r'[^A-Za-z0-9._-]',
-                ),
-                '_',
-              );
-
-      final file =
-          File(
-        '${Directory.systemTemp.path}/gc_${postOrder.versionId}_$safeName',
+      final openError = await openDownloadedFile(
+        bytes: bytes,
+        fileName: postOrder.originalFileName,
+        mimeType: 'application/pdf',
+        id: postOrder.versionId,
       );
 
-      await file.writeAsBytes(
-        bytes,
-        flush: true,
-      );
-
-      final result =
-          await OpenFilex.open(
-        file.path,
-        type: 'application/pdf',
-      );
-
-      if (
-        result.type !=
-        ResultType.done
-      ) {
-        _postOrdersErrors[shift.id] =
-            result.message.isNotEmpty
-                ? result.message
-                : 'Unable to open the PDF.';
+      if (openError != null) {
+        _postOrdersErrors[shift.id] = openError;
         return false;
       }
 
@@ -806,39 +779,15 @@ class ScheduleController extends ChangeNotifier {
             attachment.id,
       );
 
-      final safeName =
-          attachment.originalFileName
-              .replaceAll(
-                RegExp(
-                  r'[^A-Za-z0-9._-]',
-                ),
-                '_',
-              );
-
-      final file =
-          File(
-        '${Directory.systemTemp.path}/gc_dar_${attachment.id}_$safeName',
+      final openError = await openDownloadedFile(
+        bytes: bytes,
+        fileName: attachment.originalFileName,
+        mimeType: attachment.mimeType,
+        id: 'dar_${attachment.id}',
       );
 
-      await file.writeAsBytes(
-        bytes,
-        flush: true,
-      );
-
-      final result =
-          await OpenFilex.open(
-        file.path,
-        type: attachment.mimeType,
-      );
-
-      if (
-        result.type !=
-        ResultType.done
-      ) {
-        _darErrors[shift.id] =
-            result.message.isNotEmpty
-                ? result.message
-                : 'Unable to open the attachment.';
+      if (openError != null) {
+        _darErrors[shift.id] = openError;
         return false;
       }
 
@@ -1606,39 +1555,15 @@ class ScheduleController extends ChangeNotifier {
             attachment.id,
       );
 
-      final safeName =
-          attachment.originalFileName
-              .replaceAll(
-                RegExp(
-                  r'[^A-Za-z0-9._-]',
-                ),
-                '_',
-              );
-
-      final file =
-          File(
-        '${Directory.systemTemp.path}/gc_incident_${attachment.id}_$safeName',
+      final openError = await openDownloadedFile(
+        bytes: bytes,
+        fileName: attachment.originalFileName,
+        mimeType: attachment.mimeType,
+        id: 'incident_${attachment.id}',
       );
 
-      await file.writeAsBytes(
-        bytes,
-        flush: true,
-      );
-
-      final result =
-          await OpenFilex.open(
-        file.path,
-        type: attachment.mimeType,
-      );
-
-      if (
-        result.type !=
-        ResultType.done
-      ) {
-        _incidentReportErrors[shift.id] =
-            result.message.isNotEmpty
-                ? result.message
-                : 'Unable to open the attachment.';
+      if (openError != null) {
+        _incidentReportErrors[shift.id] = openError;
         return false;
       }
 

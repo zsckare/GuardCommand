@@ -10,6 +10,7 @@ import '../features/time_off/state/time_off_controller.dart';
 import '../features/notifications/state/notifications_controller.dart';
 import '../features/self_service/data/mobile_self_service_repository.dart';
 import 'theme/app_theme.dart';
+import 'widgets/web_demo_frame.dart';
 
 /// Root widget for GuardCommand Mobile.
 class GuardCommandApp extends StatelessWidget {
@@ -40,7 +41,8 @@ class GuardCommandApp extends StatelessWidget {
       title: 'GuardCommand',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: AuthGate(
+      home: WebDemoFrame(
+        child: AuthGate(
         authController: authController,
         scheduleController: scheduleController,
         connectivityController: connectivityController,
@@ -48,7 +50,8 @@ class GuardCommandApp extends StatelessWidget {
         syncEngine: syncEngine,
         timeOffController: timeOffController,
         notificationsController: notificationsController,
-        mobileSelfServiceRepository: mobileSelfServiceRepository,
+          mobileSelfServiceRepository: mobileSelfServiceRepository,
+        ),
       ),
     );
   }

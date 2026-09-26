@@ -32,7 +32,9 @@ auth:
 cors:
   allowedOrigins:
     - http://localhost:5173
+    - http://localhost:5174
     - http://antonios-mac-mini.tail4c6258.ts.net:5173
+    - http://antonios-mac-mini.tail4c6258.ts.net:5174
 security:
   pii:
     encryptionKey: ${EMPLOYEE_PII_ENCRYPTION_KEY}

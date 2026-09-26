@@ -213,11 +213,16 @@ class DarPendingAttachment {
     required this.path,
     required this.fileName,
     required this.mimeType,
+    this.bytes,
   });
 
   final String path;
   final String fileName;
   final String mimeType;
+
+  /// Browser-selected files may not expose a native filesystem path.
+  /// In Flutter Web their bytes are kept in memory for the immediate upload.
+  final List<int>? bytes;
 
   bool get isPhoto =>
       mimeType.startsWith('image/');

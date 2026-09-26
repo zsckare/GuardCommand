@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -560,6 +561,7 @@ class _IncidentReportPageState extends State<IncidentReportPage> {
         path: file.path,
         fileName: file.name,
         mimeType: _mimeFromName(file.name),
+        bytes: kIsWeb ? await file.readAsBytes() : null,
       ),
     );
   }
@@ -569,19 +571,21 @@ class _IncidentReportPageState extends State<IncidentReportPage> {
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       allowMultiple: false,
+      withData: kIsWeb,
     );
 
     final file = result?.files.single;
 
-    if (file == null || file.path == null || !mounted) {
+    if (file == null || (!kIsWeb && file.path == null) || !mounted) {
       return;
     }
 
     _addPending(
       IncidentPendingAttachment(
-        path: file.path!,
+        path: file.path ?? '',
         fileName: file.name,
         mimeType: _mimeFromName(file.name),
+        bytes: kIsWeb ? file.bytes?.toList(growable: false) : null,
       ),
     );
   }

@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'dart:math';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/offline/attachments/offline_attachment_store.dart';
+import '../../../core/platform/files/local_file_size.dart';
 import '../../../core/offline/connectivity/connectivity_controller.dart';
 import '../../../core/offline/database/app_database.dart';
 import '../../../core/offline/scope/offline_scope_provider.dart';
@@ -347,6 +347,13 @@ class ScheduleRepository {
         '/api/v1/mobile/me/shifts/$shiftId/dar/$entryId/attachments';
 
     Future<DarAttachment> queueOffline() async {
+      if (attachment.bytes != null || attachment.path.isEmpty) {
+        throw const ApiException(
+          statusCode: 0,
+          message: 'This demo requires an internet connection to upload files.',
+        );
+      }
+
       final durablePath = await _attachmentStore.persist(
         sourcePath: attachment.path,
         attachmentId: attachmentId,
@@ -370,7 +377,7 @@ class ScheduleRepository {
             attachment.mimeType.startsWith('image/') ? 'PHOTO' : 'FILE',
         'originalFileName': attachment.fileName,
         'mimeType': attachment.mimeType,
-        'fileSizeBytes': await File(durablePath).length(),
+        'fileSizeBytes': await localFileSize(durablePath),
         'createdAt': DateTime.now().toUtc().toIso8601String(),
       });
     }
@@ -384,6 +391,7 @@ class ScheduleRepository {
         path,
         filePath: attachment.path,
         fileName: attachment.fileName,
+        fileBytes: attachment.bytes,
         mimeType: attachment.mimeType,
         fields: {'clientGeneratedId': attachmentId},
       );
@@ -587,6 +595,13 @@ class ScheduleRepository {
         '/api/v1/mobile/me/shifts/$shiftId/incident-reports/$reportId/attachments';
 
     Future<IncidentAttachment> queueOffline() async {
+      if (attachment.bytes != null || attachment.path.isEmpty) {
+        throw const ApiException(
+          statusCode: 0,
+          message: 'This demo requires an internet connection to upload files.',
+        );
+      }
+
       final durablePath = await _attachmentStore.persist(
         sourcePath: attachment.path,
         attachmentId: attachmentId,
@@ -610,7 +625,7 @@ class ScheduleRepository {
             attachment.mimeType.startsWith('image/') ? 'PHOTO' : 'FILE',
         'originalFileName': attachment.fileName,
         'mimeType': attachment.mimeType,
-        'fileSizeBytes': await File(durablePath).length(),
+        'fileSizeBytes': await localFileSize(durablePath),
         'createdAt': DateTime.now().toUtc().toIso8601String(),
       });
     }
@@ -624,6 +639,7 @@ class ScheduleRepository {
         path,
         filePath: attachment.path,
         fileName: attachment.fileName,
+        fileBytes: attachment.bytes,
         mimeType: attachment.mimeType,
         fields: {'clientGeneratedId': attachmentId},
       );

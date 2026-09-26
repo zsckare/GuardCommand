@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/storage/secure_storage.dart';
+import '../../../core/platform/realtime/realtime_socket.dart';
 
 /// Lightweight employee-scoped WebSocket client for notification invalidation.
 /// Cliente WebSocket ligero aislado por empleado para refrescar notificaciones.
@@ -17,7 +17,7 @@ class NotificationRealtimeClient {
       : _secureStorage = secureStorage;
 
   final SecureStorage _secureStorage;
-  WebSocket? _socket;
+  RealtimeSocket? _socket;
   Timer? _reconnectTimer;
   bool _disposed = false;
   int _attempt = 0;
@@ -45,15 +45,15 @@ class NotificationRealtimeClient {
         path: '/api/v1/notifications/realtime',
         query: null,
       );
-      final socket = await WebSocket.connect(uri.toString());
+      final socket = await connectRealtimeSocket(uri);
       if (_disposed) {
         await socket.close();
         return;
       }
       _socket = socket;
       _attempt = 0;
-      socket.add(jsonEncode({'type': 'AUTHENTICATE', 'accessToken': token}));
-      socket.listen(
+      socket.send(jsonEncode({'type': 'AUTHENTICATE', 'accessToken': token}));
+      socket.messages.listen(
         (_) => _changes.add(null),
         onDone: _handleClosed,
         onError: (_) => _handleClosed(),

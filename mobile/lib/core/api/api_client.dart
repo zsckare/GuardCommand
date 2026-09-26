@@ -114,6 +114,7 @@ class ApiClient {
     String path, {
     required String filePath,
     required String fileName,
+    List<int>? fileBytes,
     required String mimeType,
     String fieldName = 'file',
     Map<String, String>? fields,
@@ -134,14 +135,28 @@ class ApiClient {
       }
 
       final parts = mimeType.split('/');
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          fieldName,
-          filePath,
-          filename: fileName,
-          contentType: parts.length == 2 ? MediaType(parts[0], parts[1]) : null,
-        ),
-      );
+      final contentType =
+          parts.length == 2 ? MediaType(parts[0], parts[1]) : null;
+
+      if (fileBytes != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            fieldName,
+            fileBytes,
+            filename: fileName,
+            contentType: contentType,
+          ),
+        );
+      } else {
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            fieldName,
+            filePath,
+            filename: fileName,
+            contentType: contentType,
+          ),
+        );
+      }
 
       try {
         final streamed = await _httpClient.send(request);
