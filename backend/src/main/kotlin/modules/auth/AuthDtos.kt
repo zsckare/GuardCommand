@@ -57,6 +57,7 @@ data class MeResponse(
     val lastName: String,
     val email: String?,
     val permissions: List<String>,
+    val isPlatformSuperAdmin: Boolean = false,
 )
 @Serializable
 data class RefreshRequest(
@@ -90,4 +91,26 @@ data class EmailVerificationResponse(
 @Serializable
 data class DevelopmentVerificationTokenResponse(
     val token: String,
+)
+/** Tenant selection contract / Contrato para selección de tenants. */
+@Serializable
+data class SwitchTenantRequest(val companyId: String)
+
+@Serializable
+data class TenantSummary(
+    val id: String,
+    val name: String,
+    val tenantCode: String,
+)
+
+@Serializable
+data class AvailableTenantsResponse(val tenants: List<TenantSummary>)
+
+@Serializable
+data class TenantSwitchResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val tokenType: String = "Bearer",
+    val expiresIn: Long,
+    val companyId: String,
 )

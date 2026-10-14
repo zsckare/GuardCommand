@@ -144,6 +144,30 @@ fun Route.authRoutes(
          */
         authenticate("auth-jwt") {
 
+            // Platform tenant discovery / Descubrimiento de tenants globales.
+            get("/tenants") {
+                val user = call.authenticatedUser()
+                call.respond(HttpStatusCode.OK, authService.listAvailableTenants(user.employeeId))
+            }
+
+            // The authenticated JWT supplies identity and session; the request
+            // can select only the destination tenant.
+            // La identidad y sesión provienen del JWT, nunca del body.
+            post("/switch-tenant") {
+                val user = call.authenticatedUser()
+                val request = call.receive<SwitchTenantRequest>()
+                val targetId = try {
+                    UUID.fromString(request.companyId)
+                } catch (_: IllegalArgumentException) {
+                    throw ValidationException(message = "Invalid company ID.")
+                }
+                call.respond(HttpStatusCode.OK, authService.switchTenant(
+                    employeeId = user.employeeId,
+                    sessionId = user.sessionId,
+                    companyId = targetId,
+                ))
+            }
+
             get(
                 "/employee-access/{employeeId}"
             ) {
@@ -262,7 +286,8 @@ fun Route.authRoutes(
 
                 val response =
                     authService.me(
-                        user.employeeId
+                        user.employeeId,
+                        user.companyId,
                     )
 
                 call.respond(

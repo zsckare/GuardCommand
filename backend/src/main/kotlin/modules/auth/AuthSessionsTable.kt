@@ -13,6 +13,8 @@ object AuthSessionsTable : Table("auth_sessions") {
         javaUUID("employee_id")
             .references(EmployeesTable.id)
 
+    val activeCompanyId = javaUUID("active_company_id").nullable()
+
     val createdAt =
         timestampWithTimeZone("created_at")
 

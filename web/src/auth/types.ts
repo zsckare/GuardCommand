@@ -30,4 +30,15 @@ export type CurrentUser = {
   lastName: string
   email: string | null
   permissions: string[]
+  isPlatformSuperAdmin: boolean
 }
+
+export type TenantSummary = {
+  id: string
+  name: string
+  tenantCode: string
+}
+
+export type AvailableTenantsResponse = { tenants: TenantSummary[] }
+
+export type TenantSwitchResponse = LoginResponse & { companyId: string }

@@ -3,6 +3,10 @@ package com.security
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import com.modules.auth.SessionRepository
+import com.modules.authorization.EmployeeRoleRepository
+import com.modules.authorization.SystemRoleService
+import com.modules.company.CompanyRepository
+import com.modules.company.CompanyStatus
 import com.modules.clientportal.ClientPortalRepository
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.EmployeeRepository
@@ -237,11 +241,24 @@ fun Application.configureAuthentication() {
                  * Prevent cross-company identity
                  * inconsistencies.
                  */
-                if (
-                    employee.companyId !=
-                    companyId
-                ) {
+                // A token is valid only for the active tenant stored in its session.
+                // El JWT debe coincidir con el tenant activo de la sesión.
+                val activeCompanyId = session.activeCompanyId ?: employee.companyId
+                if (companyId != activeCompanyId) {
                     return@validate null
+                }
+                if (activeCompanyId != employee.companyId) {
+                    // Recheck the PLATFORM role on every request: revoking the role
+                    // immediately revokes cross-tenant access.
+                    // Comprobamos el rol global en cada petición.
+                    if (!SystemRoleService(EmployeeRoleRepository())
+                            .isSuperAdmin(employeeId)
+                    ) {
+                        return@validate null
+                    }
+                    if (CompanyRepository().findById(activeCompanyId)?.status != CompanyStatus.ACTIVE) {
+                        return@validate null
+                    }
                 }
 
                 /*

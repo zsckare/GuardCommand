@@ -6,6 +6,9 @@ import java.time.Instant
 data class AuthSession(
     val id: UUID,
     val employeeId: UUID,
+    // Active operational tenant; distinct from the employee home tenant.
+    // Tenant operativo activo, distinto del tenant original del empleado.
+    val activeCompanyId: UUID?,
     val createdAt: Instant,
     val expiresAt: Instant,
     val lastUsedAt: Instant,

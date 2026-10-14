@@ -63,7 +63,7 @@ export function Sidebar() {
 
         <nav className="space-y-1">
           <SidebarLink
-            to="/"
+            to="/dashboard"
             label="Overview"
             icon={
               <HomeLine className="size-5" />

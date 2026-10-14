@@ -4,6 +4,7 @@ import com.database.dbQuery
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
@@ -25,6 +26,9 @@ class SessionRepository {
         AuthSessionsTable.insert {
             it[AuthSessionsTable.id] = id
             it[AuthSessionsTable.employeeId] = employeeId
+            // Null means the employee home tenant for legacy sessions.
+            // Null representa el tenant original en sesiones anteriores.
+            it[AuthSessionsTable.activeCompanyId] = null
             it[AuthSessionsTable.createdAt] = now
             it[AuthSessionsTable.expiresAt] = expiresAt
             it[AuthSessionsTable.lastUsedAt] = now
@@ -36,6 +40,7 @@ class SessionRepository {
         AuthSession(
             id = id,
             employeeId = employeeId,
+            activeCompanyId = null,
             createdAt = now.toInstant(),
             expiresAt = expiresAt.toInstant(),
             lastUsedAt = now.toInstant(),
@@ -90,6 +95,30 @@ class SessionRepository {
         }
     }
 
+    /**
+     * Persist the tenant selected by an already-authorized platform administrator.
+     * Persiste el tenant elegido por un administrador global previamente autorizado.
+     *
+     * IMPORTANT: This method is a persistence primitive, NOT an authorization boundary.
+     * IMPORTANTE: este método no sustituye la autorización en AuthService.
+     */
+    suspend fun updateActiveCompanyId(
+        sessionId: UUID,
+        activeCompanyId: UUID,
+    ): Boolean = dbQuery {
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        AuthSessionsTable.update(
+            where = {
+                (AuthSessionsTable.id eq sessionId) and
+                    (AuthSessionsTable.revokedAt eq null) and
+                    (AuthSessionsTable.expiresAt greater now)
+            }
+        ) {
+            it[AuthSessionsTable.activeCompanyId] = activeCompanyId
+            it[AuthSessionsTable.lastUsedAt] = now
+        } > 0
+    }
+
     suspend fun updateLastUsed(
         id: UUID,
     ): Boolean = dbQuery {
@@ -108,6 +137,7 @@ class SessionRepository {
         AuthSession(
             id = this[AuthSessionsTable.id],
             employeeId = this[AuthSessionsTable.employeeId],
+            activeCompanyId = this[AuthSessionsTable.activeCompanyId],
             createdAt = this[AuthSessionsTable.createdAt].toInstant(),
             expiresAt = this[AuthSessionsTable.expiresAt].toInstant(),
             lastUsedAt = this[AuthSessionsTable.lastUsedAt].toInstant(),

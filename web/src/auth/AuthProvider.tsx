@@ -28,6 +28,8 @@ type AuthContextValue = {
 
   logout: () => Promise<void>
 
+  switchTenant: (companyId: string) => Promise<void>
+
   hasPermission: (
     permission: string,
   ) => boolean
@@ -105,6 +107,17 @@ export function AuthProvider({
       }
     }, [queryClient])
 
+  const switchTenant = useCallback(async (companyId: string): Promise<void> => {
+    // Rotate credentials first; the backend verifies the global role.
+    // Rotar credenciales primero; el backend verifica el rol global.
+    const response = await authApi.switchTenant(companyId)
+    authStorage.setTokens(response.accessToken, response.refreshToken)
+    // A hard navigation discards all in-flight tenant-specific UI state.
+    // La navegación completa elimina estados y solicitudes del tenant anterior.
+    queryClient.clear()
+    window.location.replace('/dashboard')
+  }, [queryClient])
+
   const hasPermission =
     useCallback(
       (permission: string): boolean => {
@@ -125,6 +138,7 @@ export function AuthProvider({
         isLoading,
         login,
         logout,
+        switchTenant,
         hasPermission,
       }),
       [
@@ -132,6 +146,7 @@ export function AuthProvider({
         isLoading,
         login,
         logout,
+        switchTenant,
         hasPermission,
       ],
     )

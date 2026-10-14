@@ -1,10 +1,14 @@
 package com.modules.auth
 
+import com.common.ForbiddenException
 import com.common.ApiException
 import com.common.NotFoundException
 import com.common.ValidationException
 import com.modules.authorization.AuthorizationService
 import com.modules.company.CompanyRepository
+import com.modules.company.CompanyStatus
+import com.modules.authorization.EmployeeRoleRepository
+import com.modules.authorization.SystemRoleService
 import com.modules.employee.EmployeeAccessStatus
 import com.modules.employee.Employee
 import com.modules.employee.EmployeeRepository
@@ -47,8 +51,91 @@ class AuthService(
     AuthorizationService,
 ) {
 
+    /**
+     * Lists active tenants for a PLATFORM SUPER_ADMIN only.
+     * Lista los tenants activos exclusivamente para SUPER_ADMIN global.
+     */
+    suspend fun listAvailableTenants(employeeId: UUID): AvailableTenantsResponse {
+        requirePlatformSuperAdmin(employeeId)
+        return AvailableTenantsResponse(
+            tenants = companyRepository.findAll()
+                .filter { it.status == CompanyStatus.ACTIVE }
+                .sortedBy { it.name.lowercase() }
+                .map { TenantSummary(it.id.toString(), it.name, it.tenantCode) },
+        )
+    }
+
+    /**
+     * Changes the operational tenant of the current session.
+     * Cambia el tenant operativo de la sesión actual.
+     *
+     * The caller's identity and PLATFORM role are checked server-side.
+     * Never accept an employee ID or session ID from the request body.
+     */
+    suspend fun switchTenant(
+        employeeId: UUID,
+        sessionId: UUID,
+        companyId: UUID,
+    ): TenantSwitchResponse {
+        val employee = requirePlatformSuperAdmin(employeeId)
+        val session = sessionRepository.findById(sessionId)
+            ?: throw UnauthorizedException("INVALID_SESSION", "Session is no longer valid.")
+        if (session.employeeId != employeeId || session.revokedAt != null ||
+            !session.expiresAt.isAfter(Instant.now())) {
+            throw UnauthorizedException("INVALID_SESSION", "Session is no longer valid.")
+        }
+        val target = companyRepository.findById(companyId)
+            ?: throw NotFoundException("TENANT_NOT_FOUND", "Tenant not found.")
+        if (target.status != CompanyStatus.ACTIVE) {
+            throw ValidationException("TENANT_INACTIVE", "The selected tenant is inactive.")
+        }
+
+        // Prepare credentials before entering the transaction. Any database failure
+        // rolls back the context, refresh-token rotation and audit together.
+        // Preparamos credenciales; un fallo revierte todos los cambios atómicamente.
+        val rawRefreshToken = secureTokenGenerator.generate()
+        val refreshHash = secureTokenGenerator.hash(rawRefreshToken)
+        val previousCompanyId = session.activeCompanyId ?: employee.companyId
+        val switched = TenantSwitchRepository().switchAtomically(
+            sessionId = sessionId,
+            employeeId = employeeId,
+            previousCompanyId = previousCompanyId,
+            targetCompanyId = companyId,
+            refreshTokenHash = refreshHash,
+            refreshExpiresAt = OffsetDateTime.ofInstant(session.expiresAt, ZoneOffset.UTC),
+        )
+        if (!switched) {
+            throw UnauthorizedException("INVALID_SESSION", "Session changed or is no longer valid.")
+        }
+        val accessToken = tokenService.createAccessToken(
+            employeeId = employee.id,
+            companyId = companyId,
+            sessionId = sessionId,
+        )
+        return TenantSwitchResponse(
+            accessToken = accessToken,
+            refreshToken = rawRefreshToken,
+            expiresIn = tokenService.accessTokenExpiresInSeconds,
+            companyId = companyId.toString(),
+        )
+    }
+
+    private suspend fun requirePlatformSuperAdmin(employeeId: UUID): Employee {
+        val employee = employeeRepository.findById(employeeId)
+            ?: throw UnauthorizedException("INVALID_SESSION", "Session is no longer valid.")
+        if (employee.status != EmployeeStatus.ACTIVE ||
+            employee.accessStatus != EmployeeAccessStatus.ACTIVE) {
+            throw UnauthorizedException("INVALID_SESSION", "Session is no longer valid.")
+        }
+        if (!SystemRoleService(EmployeeRoleRepository()).isSuperAdmin(employeeId)) {
+            throw ForbiddenException("PLATFORM_ADMIN_REQUIRED", "Platform SUPER_ADMIN role required.")
+        }
+        return employee
+    }
+
     suspend fun me(
         employeeId: UUID,
+        companyId: UUID,
     ): MeResponse {
 
         val employee =
@@ -94,8 +181,9 @@ class AuthService(
                 employee.id.toString(),
 
             companyId =
-                employee.companyId
-                    .toString(),
+                companyId.toString(),
+
+            isPlatformSuperAdmin = SystemRoleService(EmployeeRoleRepository()).isSuperAdmin(employeeId),
 
             employeeNumber =
                 employee.employeeNumber,
@@ -735,6 +823,23 @@ class AuthService(
                 session.id
             )
 
+        // Resolve the active tenant from the server-side session, never from a client claim.
+        // Resuelve el tenant activo desde la sesión, nunca desde una petición del cliente.
+        val activeCompanyId = session.activeCompanyId ?: employee.companyId
+        if (activeCompanyId != employee.companyId) {
+            val isPlatformAdmin = SystemRoleService(EmployeeRoleRepository())
+                .isSuperAdmin(employee.id)
+            val target = companyRepository.findById(activeCompanyId)
+            if (!isPlatformAdmin || target?.status != CompanyStatus.ACTIVE) {
+                sessionRepository.revoke(session.id)
+                refreshTokenRepository.revokeBySession(session.id)
+                throw UnauthorizedException(
+                    code = "INVALID_SESSION",
+                    message = "Session is no longer valid.",
+                )
+            }
+        }
+
         val accessToken =
             tokenService
                 .createAccessToken(
@@ -742,7 +847,7 @@ class AuthService(
                         employee.id,
 
                     companyId =
-                        employee.companyId,
+                        activeCompanyId,
 
                     sessionId =
                         session.id,

@@ -3,6 +3,8 @@ import type {
   CurrentUser,
   LoginRequest,
   LoginResponse,
+  AvailableTenantsResponse,
+  TenantSwitchResponse,
 } from '../types'
 
 export const authApi = {
@@ -23,6 +25,14 @@ export const authApi = {
     return apiClient.get<CurrentUser>(
       '/api/v1/auth/me',
     )
+  },
+
+  tenants(): Promise<AvailableTenantsResponse> {
+    return apiClient.get<AvailableTenantsResponse>('/api/v1/auth/tenants')
+  },
+
+  switchTenant(companyId: string): Promise<TenantSwitchResponse> {
+    return apiClient.post<TenantSwitchResponse>('/api/v1/auth/switch-tenant', { companyId })
   },
 
   logout(): Promise<void> {
