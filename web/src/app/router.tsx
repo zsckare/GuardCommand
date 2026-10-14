@@ -31,6 +31,7 @@ import { EditLocationPage } from '../locations/pages/EditLocationPage'
 import { AppLayout } from '../layout/AppLayout'
 
 import { ForbiddenPage } from './ForbiddenPage'
+import { LandingPage } from './LandingPage'
 import { HomePage } from '@/dashboard/pages/HomePage'
 import { SiteDetailPage } from '@/sites/pages/SiteDetailPage'
 import { EditSitePage } from '@/sites/pages/EditSitePage'
@@ -110,6 +111,7 @@ import { HrDashboardPage } from '@/hr/pages/HrDashboardPage'
 
 export const router =
   createBrowserRouter([
+    { path: '/', element: <LandingPage /> },
     {
       path: '/login',
       element: <LoginPage />,
@@ -186,7 +188,7 @@ export const router =
 
           children: [
             {
-              path: '/',
+              path: '/dashboard',
               element: <HomePage />,
             },
 
