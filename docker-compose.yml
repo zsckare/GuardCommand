@@ -6,34 +6,39 @@
 # This file defines the services required to run GuardCommand locally
 # using Docker.
 #
-# Docker Compose will start three containers:
+# Docker Compose will start four containers:
 #
-#   1. postgres -> PostgreSQL database
-#   2. backend  -> Kotlin / Ktor API
-#   3. web      -> React application served by Nginx
+#   1. postgres     -> PostgreSQL database
+#   2. backend      -> Kotlin / Ktor API
+#   3. flutter-demo -> Flutter Web demo served by Nginx
+#   4. web          -> React application + main Nginx reverse proxy
 #
 # ES:
 # Este archivo define los servicios necesarios para ejecutar GuardCommand
 # localmente utilizando Docker.
 #
-# Docker Compose iniciará tres contenedores:
+# Docker Compose iniciará cuatro contenedores:
 #
-#   1. postgres -> Base de datos PostgreSQL
-#   2. backend  -> API Kotlin / Ktor
-#   3. web      -> Aplicación React servida por Nginx
+#   1. postgres     -> Base de datos PostgreSQL
+#   2. backend      -> API Kotlin / Ktor
+#   3. flutter-demo -> Demo Flutter Web servido por Nginx
+#   4. web          -> Aplicación React + Nginx principal
 #
 # Architecture / Arquitectura:
 #
-# Browser
-#    |
-#    v
-# Web (Nginx + React) :5173
-#    |
-#    v
-# Backend (Ktor) :8080
-#    |
-#    v
-# PostgreSQL :5432
+#                         Browser
+#                            |
+#                            v
+#                   Web / Nginx :5173
+#                    /             \
+#                   /               \
+#             /api/                  \ /demo/
+#                v                    v
+#        Backend (Ktor)        Flutter Web Demo
+#             :8080                  :80
+#                |
+#                v
+#        PostgreSQL :5432
 #
 # =====================================================================
 
@@ -242,13 +247,13 @@ services:
       # EN:
       # Tenant where the development administrator exists.
       #
-      # ": -GUARD" means that GUARD will be used as the default value
+      # ":-GUARD" means that GUARD will be used as the default value
       # if DEV_ADMIN_TENANT_CODE was not configured.
       #
       # ES:
       # Tenant donde existe el administrador de desarrollo.
       #
-      # ": -GUARD" significa que GUARD será utilizado como valor
+      # ":-GUARD" significa que GUARD será utilizado como valor
       # predeterminado si DEV_ADMIN_TENANT_CODE no fue configurado.
       DEV_ADMIN_TENANT_CODE: ${DEV_ADMIN_TENANT_CODE:-GUARD}
 
@@ -331,6 +336,57 @@ services:
 
 
   # ===================================================================
+  # GuardCommand Flutter Web Demo
+  # Demo Web de Flutter de GuardCommand
+  # ===================================================================
+
+  flutter-demo:
+
+    # EN:
+    # Build the Flutter Web demo using mobile/Dockerfile.
+    #
+    # ES:
+    # Construye el demo Flutter Web utilizando mobile/Dockerfile.
+    build:
+      context: ./mobile
+      dockerfile: Dockerfile
+
+    # EN: Friendly name for the Flutter Web demo container.
+    # ES: Nombre fácil de identificar para el contenedor Flutter Web.
+    container_name: guardcommand-flutter-demo
+
+    # EN: Automatically restart when necessary.
+    # ES: Reiniciar automáticamente cuando sea necesario.
+    restart: unless-stopped
+
+    depends_on:
+      - backend
+
+    # EN:
+    # No ports are exposed to the Mac.
+    #
+    # The main Web/Nginx container communicates with this container
+    # through Docker's internal network using:
+    #
+    #   http://flutter-demo:80
+    #
+    # ES:
+    # No exponemos ningún puerto hacia la Mac.
+    #
+    # El Nginx principal accede a este contenedor utilizando la red
+    # interna de Docker.
+    #
+    # IMPORTANT / IMPORTANTE:
+    #
+    # Do NOT add:
+    #
+    # ports:
+    #   - "5174:80"
+    #
+    # Port 5174 is only used by "flutter run" during local development.
+
+
+  # ===================================================================
   # GuardCommand Web
   # Aplicación web de GuardCommand
   # ===================================================================
@@ -361,21 +417,15 @@ services:
     restart: unless-stopped
 
     # EN:
-    # The web application depends on the backend service.
-    #
-    # NOTE:
-    # This only controls startup ordering. Unlike the PostgreSQL
-    # configuration above, it does not currently wait for a backend
-    # healthcheck.
+    # The main Nginx container needs both the backend API and the
+    # Flutter Web demo.
     #
     # ES:
-    # La aplicación web depende del servicio backend.
-    #
-    # NOTA:
-    # Esto controla el orden de inicio. A diferencia de PostgreSQL,
-    # actualmente no espera un healthcheck del backend.
+    # El contenedor principal de Nginx necesita tanto el backend como
+    # el demo Flutter Web.
     depends_on:
       - backend
+      - flutter-demo
 
     ports:
 
@@ -385,6 +435,7 @@ services:
       # Docker exposes it as port 5173 on our Mac.
       #
       # Browser:
+      #
       # http://localhost:5173
       #
       #          Mac       Docker
@@ -396,6 +447,7 @@ services:
       # Docker lo expone como puerto 5173 en nuestra Mac.
       #
       # Navegador:
+      #
       # http://localhost:5173
       #
       #          Mac       Docker
